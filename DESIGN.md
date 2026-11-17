@@ -1,4 +1,4 @@
-# Munder Difflin — Design System
+# Gaffer — Design System
 
 > **Fork perso :** ce document décrit le design upstream ; le fork suit `docs/superpowers/specs/2026-11-05-ui-perso-design.md` (chantier 4).
 

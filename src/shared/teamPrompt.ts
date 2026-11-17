@@ -168,7 +168,7 @@ export interface AgentDraftInput {
 export function buildAgentDraftPrompt(input: AgentDraftInput): string {
   const lines: string[] = [];
   lines.push(
-    'Tu conçois UN agent IA (un « hire ») pour Munder Difflin, une application qui fait travailler une équipe d\'agents CLI de code.',
+    'Tu conçois UN agent IA (un « hire ») pour Gaffer, une application qui fait travailler une équipe d\'agents CLI de code.',
     ''
   );
   if (input.repoRoot) {
