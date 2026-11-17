@@ -11,13 +11,8 @@ export interface SavedTeamInfo {
 }
 import type { IntegrationRecord, IntegrationTemplate } from '../shared/integrations';
 export type { IntegrationRecord, IntegrationTemplate } from '../shared/integrations';
-import type { UpdateStatus } from '../shared/updateState';
-export type { UpdateStatus } from '../shared/updateState';
 import type { ToolStatus } from '../shared/toolCatalog';
 export type { ToolStatus } from '../shared/toolCatalog';
-import type { HeroPayload } from '../shared/heroPayload';
-export type { HeroPayload } from '../shared/heroPayload';
-import type { ModelCatalog } from '../shared/modelCatalogPayload';
 export type { ModelCatalog, CatalogModel } from '../shared/modelCatalogPayload';
 import type { HookEvent } from '../shared/hookEvents';
 import type { RawConversationItem } from '../shared/conversation';
@@ -237,11 +232,6 @@ export interface HarnessConfig {
   /** Opt-in strong keep-alive (prevent-display-sleep). Mirrors main + renderer
    *  HarnessConfig so updateConfig({ strongKeepalive }) is typed across the bridge. */
   strongKeepalive?: boolean;
-  /** Auto-update from GitHub releases (default ON; Settings → General). */
-  autoUpdate?: boolean;
-  /** Anonymous product analytics (default ON, opt-out; see TELEMETRY.md).
-   *  Mirrors main + renderer HarnessConfig. */
-  telemetryEnabled?: boolean;
   slackEnabled?: boolean;
   slackSigningSecret?: string;
   slackBotToken?: string;
@@ -514,15 +504,6 @@ export interface PreservedWorktreeSnapshot {
 const api = {
   version: __APP_VERSION__,
 
-  // ─── Analytics ───────────────────────────────────────────────────────────
-  /** Count ONE human-sent message (TELEMETRY.md → `message_sent`). Carries a
-   *  surface name and nothing else — no text, no length, no agent id — and main
-   *  accepts only 'terminal' and 'composer' here (steer and hive are counted in
-   *  main, at their own handlers). Never awaited by callers and never allowed to
-   *  throw: a telemetry hiccup must not break sending a message. */
-  trackMessageSent: (surface: 'terminal' | 'composer'): Promise<void> =>
-    ipcRenderer.invoke('analytics:messageSent', surface).then(() => undefined, () => undefined),
-
   // ─── PTY ─────────────────────────────────────────────────────────────────
   /** `cwd` in the result is the TILDE-EXPANDED absolute path main actually spawned
    *  into — the renderer stores that, not the raw `~/…` the user typed. */
@@ -732,15 +713,6 @@ const api = {
   /** Which external tools (uv, mempalace, git, each agent engine) are actually
    *  present on this machine, with a platform-resolved install command each. */
   toolsStatus: (): Promise<ToolStatus[]> => ipcRenderer.invoke('tools:status'),
-  /** Settings hero payload — plan + sponsor, fetched from the repo and cached. */
-  heroPayload: (force?: boolean): Promise<{ hero: HeroPayload; fetchedAt: number; stale: boolean }> =>
-    ipcRenderer.invoke('hero:payload', force),
-  /** The remote model catalog — the agent model presets, fetched from the repo
-   *  and cached, so a new model needs a JSON edit rather than a release. A null
-   *  catalog means the renderer keeps the list compiled into the build. */
-  modelCatalog: (force?: boolean): Promise<{
-    catalog: ModelCatalog | null; fetchedAt: number; stale: boolean;
-  }> => ipcRenderer.invoke('models:catalog', force),
   /** Skills already installed for the coding agents on this machine. */
   skillsLocal: (cwd?: string): Promise<LocalSkill[]> => ipcRenderer.invoke('skills:local', cwd),
   /** The browsable skills catalog (cached; `force` re-fetches). */
@@ -1314,49 +1286,9 @@ const api = {
   openFloorForRepo: (path: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('floor:openForRepo', path),
 
-  // ─── Auto-update (v0.3.4; full state model v0.3.7) ──────────────────────────
-  /** Push channel from main's updater — every stage of the pipeline, so the
-   *  toolbar badge can show "checking", download progress, and the staged
-   *  "restart to update" rather than only the terminal states. */
-  onUpdateStatus: (cb: (status: UpdateStatus) => void): (() => void) => {
-    const listener = (_e: IpcRendererEvent, payload: UpdateStatus) => cb(payload);
-    ipcRenderer.on('update:status', listener);
-    return () => ipcRenderer.removeListener('update:status', listener);
-  },
-  /** The last known status — a reloaded window subscribes AFTER main may have
-   *  already emitted, so it pulls the current state instead of waiting 6h. */
-  updateCurrent: (): Promise<UpdateStatus> => ipcRenderer.invoke('update:current'),
-  /** Quit and install the downloaded update — only ever called from an explicit
-   *  "restart to update" click. */
-  updateRestartAndInstall: (): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('update:restartAndInstall'),
-  /** Manual re-check. */
-  updateCheckNow: (): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('update:checkNow'),
-  /** Start the download for an already-detected update (autoDownload normally
-   *  beats the user to it; this is the explicit one-click path). */
-  updateDownload: (): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('update:download'),
-  /** Open the project's releases page for a notify-only update. */
-  updateOpenRelease: (url?: string): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke('update:openRelease', url),
   /** Which OS this window runs on, for platform-specific copy. */
   platform: process.platform as string,
-  arch: process.arch as string,
-  /** DEV ONLY — fabricate an update status so the toast can be inspected without
-   *  cutting a release. Refused (`{ok:false}`) in a packaged build; see the
-   *  handler in updater.ts. Call it from the devtools console:
-   *    await window.cth.updateSimulate()                       // notify-only digest toast
-   *    await window.cth.updateSimulate({ state: 'downloaded' }) // restart-to-update toast
-   *    await window.cth.updateSimulate({ drop: true })          // the centered release page
-   *    await window.cth.updateSimulate({ notes: '<!-- drop -->…' }) // your own drop */
-  updateSimulate: (opts?: {
-    state?: 'downloaded' | 'available-manual';
-    version?: string;
-    notes?: string;
-    /** Preview the centered release page using the default drop template. */
-    drop?: boolean;
-  }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('update:simulate', opts)
+  arch: process.arch as string
 };
 
 contextBridge.exposeInMainWorld('cth', api);
