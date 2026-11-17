@@ -71,7 +71,7 @@ export default defineConfig({
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src/renderer/src'),
-        '@brand': resolve(__dirname, 'docs'),
+        '@brand': resolve(__dirname, 'src/renderer/src/assets/brand'),
         '@shared': resolve(__dirname, 'src/shared')
       }
     }
