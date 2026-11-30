@@ -405,8 +405,8 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     setChangeHome(res.path);
   };
 
-  /** Apply the home-folder change. On success the app relaunches (never resolves);
-   *  on failure we surface the error and the existing home keeps running. */
+  /** Apply the home-folder change to this floor's hive. On success every floor of
+   *  that hive reloads (this one included); on failure we surface the error. */
   const applyChangeHome = async () => {
     if (!changeHome) return;
     setChangeBusy(true); setChangeErr('');
@@ -417,7 +417,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     try {
       const res = await window.cth.changeHome(changeHome, changeMode);
       if (!res.ok) { setChangeErr(res.error ?? 'Could not change the home folder.'); setChangeBusy(false); }
-      // ok === true never returns (the process relaunches).
+      // ok === true: this window is reloading.
     } catch (e) {
       setChangeErr(e instanceof Error ? e.message : String(e));
       setChangeBusy(false);

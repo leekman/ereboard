@@ -22,13 +22,13 @@ function folderName(path: string): string {
  * folder: its own agents, memory, tasks, and history. On reopen the user can open
  * the hive they were in (fast, in-place), jump to a recent one, browse to an
  * existing folder, or start a new one. Switching to a DIFFERENT home goes through
- * changeHome('fresh'), which tears down services and relaunches against it — so
- * every switch is a clean process restart (cheap here, before any work is live).
+ * changeHome('fresh'), which stops this floor's hive and starts it again at the
+ * new folder, reloading every floor of that hive (other hives are untouched).
  */
 export function HivePicker({ config, onOpenCurrent, onClose }: HivePickerProps) {
   const { t } = useTranslation();
-  // Other floors open in this harness close on a switch (one harness at a time):
-  // say so and ask before switching.
+  // The other floors of this hive follow it to the new folder (their agents
+  // stop, they reload): say so and ask first.
   const [otherFloors, setOtherFloors] = useState(0);
   const [confirming, setConfirming] = useState<string | undefined>();
   useEffect(() => {
@@ -44,7 +44,8 @@ export function HivePicker({ config, onOpenCurrent, onClose }: HivePickerProps) 
   const [error, setError] = useState<string | undefined>();
 
   // Open a hive. Same folder as the current one → just enter it (no relaunch).
-  // A different folder → changeHome('fresh') re-points + relaunches the process.
+  // A different folder → changeHome('fresh') re-points this hive (all its
+  // floors) at it and reloads them; other hives keep running.
   const openHive = async (path: string, confirmed = false) => {
     if (!path) return;
     if (current && path === current) { onOpenCurrent(); return; }
@@ -55,7 +56,7 @@ export function HivePicker({ config, onOpenCurrent, onClose }: HivePickerProps) 
     try {
       // The floor's repo becomes linked to this harness (main side).
       const res = await window.cth.changeHome(path, 'fresh');
-      // Success relaunches (dev: reloads). A return with ok=false is an error.
+      // Success reloads this window. A return with ok=false is an error.
       if (!res.ok) {
         setError(res.error ?? 'Could not open that folder.');
         setBusy(undefined);
@@ -165,11 +166,11 @@ export function HivePicker({ config, onOpenCurrent, onClose }: HivePickerProps) 
                 background: 'var(--cth-coral-light)', boxShadow: 'inset 0 0 0 1px var(--cth-coral)'
               }}>
                 <span style={{ fontSize: 12, color: 'var(--cth-ink-900)' }}>
-                  {t('floor.switchConfirm', { harness: folderName(confirming), count: otherFloors })}
+                  {t('floor.hiveFollowConfirm', { count: otherFloors })}
                 </span>
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                  <PixelButton variant="ghost" size="md" onClick={() => setConfirming(undefined)}>{t('floor.switchCancel')}</PixelButton>
-                  <PixelButton variant="primary" size="md" onClick={() => void openHive(confirming, true)}>{t('floor.switchGo')}</PixelButton>
+                  <PixelButton variant="ghost" size="md" onClick={() => setConfirming(undefined)}>{t('floor.cancel')}</PixelButton>
+                  <PixelButton variant="primary" size="md" onClick={() => void openHive(confirming, true)}>{t('floor.hiveFollowGo')}</PixelButton>
                 </div>
               </div>
             )}
@@ -191,7 +192,7 @@ export function HivePicker({ config, onOpenCurrent, onClose }: HivePickerProps) 
                 (bootstrapping an empty one, or reusing existing hive data in place). */}
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               {onClose && (
-                <PixelButton variant="ghost" size="md" onClick={onClose} disabled={!!busy}>{t('floor.switchCancel')}</PixelButton>
+                <PixelButton variant="ghost" size="md" onClick={onClose} disabled={!!busy}>{t('floor.cancel')}</PixelButton>
               )}
               <PixelButton variant="secondary" size="md" onClick={browse} disabled={!!busy}>
                 <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>

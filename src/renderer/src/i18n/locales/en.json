@@ -27,9 +27,14 @@
     "agents": "{{count}} agents",
     "openBadge": "open",
     "harnessLabel": "Harness: {{name}}",
-    "switchConfirm": "This repo works in the harness “{{harness}}”. Opening it switches the app to that harness and closes the {{count}} other open floor(s).",
-    "switchCancel": "Cancel",
-    "switchGo": "Switch harness"
+    "chooseHiveTitle": "Dans quel hive ouvrir ce repo ?",
+    "chooseHiveHint": "D'autres hives tournent déjà. {{repo}} peut avoir son propre hive, ou rejoindre l'équipe d'un hive ouvert : même orchestrateur, même mémoire.",
+    "chooseHiveOwn": "Son propre hive",
+    "chooseHiveOwnHint": "Un hive rien qu’à lui, isolé des autres (par défaut).",
+    "chooseHiveJoin": "Rejoindre le hive de {{repos}}",
+    "cancel": "Annuler",
+    "hiveFollowConfirm": "Les {{count}} autres étages de ce hive suivent : leurs agents s'arrêtent et ils se rechargent dans le nouveau dossier.",
+    "hiveFollowGo": "Déplacer le hive"
   },
   "team": {
     "button": "Compose the team",

@@ -309,7 +309,7 @@ export function App() {
 
   // One window = one repo, and the repo picks its harness: a window not bound
   // to a repo yet shows only the repo picker — no floor, no god boot. Choosing
-  // a repo reloads the window (or switches the app to the repo's harness).
+  // a repo reloads the window onto that repo's floor, in the repo's hive.
   if (floorRepo === null) {
     return <FloorRepoPicker />;
   }

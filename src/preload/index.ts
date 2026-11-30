@@ -574,10 +574,11 @@ const api = {
     ipcRenderer.invoke('config:update', patch),
   ensureHarnessHome: (path: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('config:ensureHome', path),
-  /** Change the harness home folder. 'move' copies the existing hive + palace
-   *  into the new folder (old kept as a safety net); 'fresh' just re-points and
-   *  bootstraps an empty home. On success the app relaunches (never resolves);
-   *  on failure (e.g. copy error) returns { ok: false, error }. */
+  /** Move THIS floor's hive to another folder (every floor and repo of that
+   *  hive follows; other hives are untouched). 'move' copies the existing hive +
+   *  palace into the new folder (old kept as a safety net); 'fresh' just
+   *  re-points and bootstraps an empty home. On success the hive's floors
+   *  reload (this one included); on failure returns { ok: false, error }. */
   changeHome: (newHome: string, mode: 'move' | 'fresh'): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('config:changeHome', { newHome, mode }),
 
@@ -1130,12 +1131,20 @@ const api = {
   },
   /** Bind THIS window to a repo, then main reloads it. `focused` = that repo is
    *  already open in another window, which was brought to the front instead. */
+  /** Bind this window to `path` in its hive. An unlinked repo, while hives are
+   *  running, first answers `chooseHive` (the running hives and their repos);
+   *  call again with `{ hive: 'own' }` or `{ hive: <home> }`. */
   chooseFloorRepo: (
     path: string,
-    opts?: { confirmSwitch?: boolean }
-  ): Promise<{ ok: true } | { ok: false; focused?: true; error?: string; switchHarness?: string; closes?: number }> =>
+    opts?: { hive?: 'own' | string }
+  ): Promise<
+    | { ok: true }
+    | { ok: false; chooseHive: { home: string; repos: string[] }[]; focused?: undefined; error?: undefined }
+    | { ok: false; focused: true; chooseHive?: undefined; error?: undefined }
+    | { ok: false; error: string; chooseHive?: undefined; focused?: undefined }
+  > =>
     ipcRenderer.invoke('floor:chooseRepo', path, opts),
-  /** The running harness + how many OTHER floors are open (they close on a switch). */
+  /** The sender floor's hive + how many OTHER floors share it (they follow a move of its folder). */
   floorHarnessInfo: (): Promise<{ harness: string | null; otherFloors: number }> =>
     ipcRenderer.invoke('floor:harnessInfo'),
   /** Sub-projects of this floor's monorepo (cached in main; `refresh` rescans). */

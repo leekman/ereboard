@@ -27,9 +27,14 @@
     "agents": "{{count}} 个智能体",
     "openBadge": "已打开",
     "harnessLabel": "Harness：{{name}}",
-    "switchConfirm": "此仓库使用 harness“{{harness}}”。打开它会将应用切换到该 harness，并关闭其他 {{count}} 个已打开的楼层。",
-    "switchCancel": "取消",
-    "switchGo": "切换 harness"
+    "chooseHiveTitle": "在哪个 hive 中打开此仓库？",
+    "chooseHiveHint": "已有其他 hive 在运行。{{repo}} 可以拥有自己的 hive，或加入一个已打开的 hive 的团队：同一个编排者，同一份记忆。",
+    "chooseHiveOwn": "它自己的 hive",
+    "chooseHiveOwnHint": "一个独立的 hive，与其他 hive 隔离（默认）。",
+    "chooseHiveJoin": "加入 {{repos}} 的 hive",
+    "cancel": "取消",
+    "hiveFollowConfirm": "此 hive 的其他 {{count}} 个楼层将随之移动：它们的智能体会停止，并在新文件夹中重新加载。",
+    "hiveFollowGo": "移动 hive"
   },
   "team": {
     "button": "组建团队",

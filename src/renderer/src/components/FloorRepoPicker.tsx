@@ -19,8 +19,10 @@ function folderName(path: string): string {
 /**
  * FloorRepoPicker — shown by a window that is not bound to a repo yet (a new
  * window, or the first launch after per-repo floors). One window = one repo:
- * picking one binds THIS window and main reloads it onto that repo's floor. If
- * the repo is already open elsewhere, main focuses that window instead.
+ * picking one binds THIS window and main reloads it onto that repo's floor, in
+ * the repo's hive (other hives keep running). An unlinked repo, while hives
+ * run, first asks which hive it opens in: its own, or one of the running ones.
+ * If the repo is already open elsewhere, main focuses that window instead.
  */
 export function FloorRepoPicker() {
   const { t } = useTranslation();
@@ -36,21 +38,21 @@ export function FloorRepoPicker() {
     return () => { cancelled = true; };
   }, []);
 
-  // A repo of another harness switches the whole app; with other floors open it
-  // asks first (they close) — `confirm` holds that pending choice.
-  const [confirm, setConfirm] = useState<{ path: string; harness: string; closes: number } | undefined>();
+  // An unlinked repo while hives are running: main asks which hive it opens in
+  // (its own, or one of the running ones) — `askHive` holds that pending choice.
+  const [askHive, setAskHive] = useState<{ path: string; hives: { home: string; repos: string[] }[] } | undefined>();
 
-  const choose = async (path: string, confirmSwitch = false) => {
+  const choose = async (path: string, hive?: 'own' | string) => {
     if (!path || busy) return;
     setNotice(undefined);
-    setConfirm(undefined);
+    setAskHive(undefined);
     setBusy(path);
     try {
-      const res = await window.cth.chooseFloorRepo(path, confirmSwitch ? { confirmSwitch: true } : undefined);
-      // Success reloads the window (or relaunches on a harness switch).
+      const res = await window.cth.chooseFloorRepo(path, hive ? { hive } : undefined);
+      // Success reloads this window onto the repo's floor.
       if (res.ok) return;
       setBusy(undefined);
-      if (res.switchHarness) setConfirm({ path, harness: res.switchHarness, closes: res.closes ?? 0 });
+      if (res.chooseHive) setAskHive({ path, hives: res.chooseHive });
       else setNotice(res.focused ? t('floor.alreadyOpen') : res.error);
     } catch (e) {
       setBusy(undefined);
@@ -133,21 +135,6 @@ export function FloorRepoPicker() {
               </div>
             )}
 
-            {confirm && (
-              <div style={{
-                display: 'flex', flexDirection: 'column', gap: 8, padding: '8px 10px',
-                background: 'var(--cth-coral-light)', boxShadow: 'inset 0 0 0 1px var(--cth-coral)'
-              }}>
-                <span style={{ fontSize: 12, color: 'var(--cth-ink-900)' }}>
-                  {t('floor.switchConfirm', { harness: folderName(confirm.harness), count: confirm.closes })}
-                </span>
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                  <PixelButton variant="ghost" size="md" onClick={() => setConfirm(undefined)}>{t('floor.switchCancel')}</PixelButton>
-                  <PixelButton variant="primary" size="md" onClick={() => void choose(confirm.path, true)}>{t('floor.switchGo')}</PixelButton>
-                </div>
-              </div>
-            )}
-
             {notice && (
               <p role="status" style={{ margin: 0, fontSize: 12, color: 'var(--cth-ink-700)' }}>
                 {notice}
@@ -164,6 +151,91 @@ export function FloorRepoPicker() {
           </div>
         </PixelPanel>
       </div>
+
+      {askHive && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('floor.chooseHiveTitle')}
+          onKeyDown={(e) => { if (e.key === 'Escape') setAskHive(undefined); }}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 10,
+            background: 'rgba(10, 10, 10, 0.45)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32
+          }}
+        >
+          <div style={{ width: 480, maxWidth: '94vw' }}>
+            <PixelPanel variant="dialog" title={t('floor.chooseHiveTitle')} noPadding>
+              <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <p style={{ margin: 0, fontSize: 12, lineHeight: '19px', color: 'var(--cth-ink-700)' }}>
+                  {t('floor.chooseHiveHint', { repo: folderName(askHive.path) })}
+                </p>
+                <HiveOption
+                  autoFocus
+                  primary
+                  title={t('floor.chooseHiveOwn')}
+                  detail={t('floor.chooseHiveOwnHint')}
+                  onClick={() => void choose(askHive.path, 'own')}
+                />
+                {askHive.hives.map((h) => (
+                  <HiveOption
+                    key={h.home}
+                    title={t('floor.chooseHiveJoin', { repos: reposLabel(h.repos, h.home) })}
+                    detail={h.home}
+                    onClick={() => void choose(askHive.path, h.home)}
+                  />
+                ))}
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <PixelButton variant="ghost" size="md" onClick={() => setAskHive(undefined)}>{t('floor.cancel')}</PixelButton>
+                </div>
+              </div>
+            </PixelPanel>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+/** "app, api, web +2" — the open/linked repos of a hive, else its folder. */
+function reposLabel(repos: string[], home: string): string {
+  const names = repos.map(folderName);
+  if (names.length === 0) return folderName(home);
+  if (names.length <= 3) return names.join(', ');
+  return `${names.slice(0, 3).join(', ')} +${names.length - 3}`;
+}
+
+function HiveOption({ title, detail, onClick, primary, autoFocus }: {
+  title: string;
+  detail: string;
+  onClick: () => void;
+  primary?: boolean;
+  autoFocus?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      autoFocus={autoFocus}
+      title={detail}
+      style={{
+        display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px',
+        background: primary ? 'var(--cth-mint-light)' : 'var(--cth-paper-100)',
+        boxShadow: `inset 0 0 0 1px ${primary ? 'var(--cth-mint)' : 'var(--cth-ink-300)'}`,
+        border: 'none', cursor: 'pointer', textAlign: 'left'
+      }}
+    >
+      <Icon name="folder" />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontFamily: 'var(--cth-font-ui)', fontSize: 12, fontWeight: 600, color: 'var(--cth-ink-900)' }}>
+          {title}
+        </div>
+        <div style={{
+          fontSize: 11, color: 'var(--cth-ink-500)',
+          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
+        }}>
+          {detail}
+        </div>
+      </div>
+    </button>
   );
 }
