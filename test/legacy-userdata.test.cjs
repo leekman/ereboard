@@ -1,8 +1,8 @@
 'use strict';
 
 // One-time carry-over of the pre-rename userData (src/main/legacyUserData.ts).
-// The migration runs at import time, so each case stubs `electron` with fresh
-// temp paths and re-loads the module.
+// The module migrates at import time (loaded once, with a stubbed `electron`);
+// each case then calls the exported function on fresh temp paths.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,17 +11,21 @@ const os = require('node:os');
 const path = require('node:path');
 const loadTs = require('./load-ts.cjs');
 
+const electron = require.resolve('electron');
+const stubRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ereboard-ud-stub-'));
+require.cache[electron] = {
+  id: electron, filename: electron, loaded: true,
+  exports: { app: { getPath: (k) => path.join(stubRoot, k === 'appData' ? '' : 'Ereboard') } }
+};
+const { migrateLegacyUserData } = loadTs('src/main/legacyUserData.ts');
+
 function run(setup) {
-  const appData = fs.mkdtempSync(path.join(os.tmpdir(), 'gaffer-ud-'));
-  const target = path.join(appData, 'Gaffer');
+  const appData = fs.mkdtempSync(path.join(os.tmpdir(), 'ereboard-ud-'));
+  const target = path.join(appData, 'Ereboard');
+  fs.mkdirSync(target); // Chromium creates userData before the migration runs
   setup(appData, target);
-  const electron = require.resolve('electron');
-  require.cache[electron] = {
-    id: electron, filename: electron, loaded: true,
-    exports: { app: { getPath: (k) => (k === 'appData' ? appData : target) } }
-  };
   const origLog = console.log; console.log = () => {};
-  try { loadTs('src/main/legacyUserData.ts'); } finally { console.log = origLog; }
+  try { migrateLegacyUserData(appData, target); } finally { console.log = origLog; }
   return { appData, target };
 }
 
@@ -47,12 +51,20 @@ test('copies the legacy folder into a userData that Chromium already created', (
   assert.ok(fs.existsSync(path.join(appData, 'munder-difflin', 'config.json')), 'the original stays');
 });
 
-test('never touches a Gaffer folder that already has its own config', () => {
+test('never touches an Ereboard folder that already has its own config', () => {
   const { target } = run((appData, target) => {
     write(path.join(appData, 'munder-difflin', 'config.json'), 'OLD');
     write(path.join(target, 'config.json'), 'MINE');
   });
   assert.equal(fs.readFileSync(path.join(target, 'config.json'), 'utf8'), 'MINE');
+});
+
+test('prefers the Gaffer folder over the older Munder Difflin one', () => {
+  const { target } = run((appData) => {
+    write(path.join(appData, 'munder-difflin', 'config.json'), 'MD');
+    write(path.join(appData, 'Gaffer', 'config.json'), 'GAFFER');
+  });
+  assert.equal(fs.readFileSync(path.join(target, 'config.json'), 'utf8'), 'GAFFER');
 });
 
 test('does nothing without a legacy folder', () => {

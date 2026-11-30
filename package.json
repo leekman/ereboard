@@ -1,6 +1,6 @@
 {
-  "name": "gaffer",
-  "productName": "Gaffer",
+  "name": "ereboard",
+  "productName": "Ereboard",
   "version": "0.4.6",
   "private": true,
   "description": "A local-first desktop app to compose, run and talk to teams of AI coding agents, one floor per repo.",

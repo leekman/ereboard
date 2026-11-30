@@ -1,6 +1,6 @@
 # The Hive — autonomous multi-agent layer
 
-> How Gaffer turns a room full of independent `claude`
+> How Ereboard turns a room full of independent `claude`
 > processes into a collaborating, self-coordinating team with persistent memory,
 > a shared blackboard, and a "god" orchestrator that runs the floor.
 

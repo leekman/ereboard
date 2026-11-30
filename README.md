@@ -1,11 +1,11 @@
-# Gaffer
+# Ereboard
 
 **Compose, fais tourner et parle à des équipes d'agents IA de code, sur ta machine.**
 
-Gaffer est une app desktop locale (Electron) qui pilote les CLI d'agents que tu as déjà
+Ereboard est une app desktop locale (Electron) qui pilote les CLI d'agents que tu as déjà
 installés : Claude Code, Codex, Gemini CLI, Grok, Kimi, Qwen, OpenCode, Crush, pi, Copilot,
-Cursor… Tu es le *gaffer* : tu composes l'équipe, tu répartis les rôles, tu parles à chaque
-agent et tu vois son vrai terminal travailler.
+Cursor… Tu composes l'équipe, tu répartis les rôles, tu parles à chaque agent et tu vois
+son vrai terminal travailler.
 
 - **Un étage par repo.** Chaque repo a son étage, son roster et ses équipes.
 - **Composer l'équipe.** Des agents nommés, avec un rôle, embauchés par repo, et un
@@ -40,8 +40,8 @@ Si `node-pty` ne se charge plus après une mise à jour d'Electron, relance `npm
 ## Données
 
 Les réglages, équipes et l'historique sont dans le dossier `userData` d'Electron
-(`~/Library/Application Support/Gaffer` sur macOS). Au premier lancement, Gaffer copie
-le dossier d'une installation Munder Difflin existante s'il en trouve un. L'original
+(`~/Library/Application Support/Ereboard` sur macOS). Au premier lancement, Ereboard copie
+le dossier d'une installation précédente (Gaffer, ou Munder Difflin) s'il en trouve un. L'original
 n'est pas modifié.
 
 ## Architecture
@@ -51,7 +51,7 @@ sont dans [`docs/superpowers/`](./docs/superpowers/).
 
 ## Origine et licence
 
-Gaffer est un fork de [Munder Difflin](https://github.com/HarnessMD/munder-difflin),
+Ereboard est un fork de [Munder Difflin](https://github.com/HarnessMD/munder-difflin),
 de Chaitanya Giri, devenu un projet indépendant. Il n'a plus de scène en pixel-art, plus de
 mode vocal, plus de télémétrie ni d'auto-update, et il ajoute les étages par repo, la
 composition d'équipes, les périmètres monorepo et l'interface conversationnelle.

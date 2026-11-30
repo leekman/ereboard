@@ -2220,7 +2220,7 @@ function floorCascade(): WindowBounds | null {
   return clampBounds({ x: b.x + OFFSET, y: b.y + OFFSET, width: b.width, height: b.height });
 }
 
-// ─── Shareable hires: gaffer:// deep link + file import ──────────────
+// ─── Shareable hires: ereboard:// deep link + file import ──────────────
 // A hire manifest NEVER auto-spawns: it is validated, then handed to the
 // renderer, which pre-fills the Add-Agent modal for human review. See
 // src/shared/hire.ts for the spec + security model.
@@ -2264,10 +2264,10 @@ async function handleHireLink(link: string): Promise<void> {
 // exe+args form or the registration points at electron.exe with no entry.
 if (process.defaultApp) {
   if (process.argv.length >= 2) {
-    app.setAsDefaultProtocolClient('gaffer', process.execPath, [resolve(process.argv[1])]);
+    app.setAsDefaultProtocolClient('ereboard', process.execPath, [resolve(process.argv[1])]);
   }
 } else {
-  app.setAsDefaultProtocolClient('gaffer');
+  app.setAsDefaultProtocolClient('ereboard');
 }
 
 // Deep links on Windows/Linux arrive as the argv of a SECOND process — take the
@@ -2284,7 +2284,7 @@ if (!gotInstanceLock) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
     }
-    const link = argv.find((a) => a.startsWith('gaffer://'));
+    const link = argv.find((a) => a.startsWith('ereboard://'));
     if (link) void handleHireLink(link);
   });
 }
@@ -2344,7 +2344,7 @@ function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): Browse
     ...(geom && geom.x !== undefined && geom.y !== undefined ? { x: geom.x, y: geom.y } : {}),
     minWidth: MIN_WIN.width,
     minHeight: MIN_WIN.height,
-    title: isFloor ? 'Gaffer — Floor' : 'Gaffer',
+    title: isFloor ? 'Ereboard — Floor' : 'Ereboard',
     // Dark by default (fork perso), matching the splash — no cream flash at boot.
     backgroundColor: '#0a0a0a',
     titleBarStyle: 'hiddenInset',
@@ -3590,7 +3590,7 @@ function senderRoster(senderId: number): RosterStore | null {
  *  chosen repo's roster. */
 const floorWritesBlocked = new Set<number>();
 function floorTitle(repoRoot: string): string {
-  return `${basename(repoRoot)} — Gaffer`;
+  return `${basename(repoRoot)} — Ereboard`;
 }
 function persistOpenFloors(): void {
   try {
@@ -5612,7 +5612,7 @@ function onSystemResume(reason: string): void {
 
 app.whenReady().then(async () => {
   // A cold-start deep link (Windows/Linux) rides in on OUR argv.
-  const startupHireLink = process.argv.find((a) => a.startsWith('gaffer://'));
+  const startupHireLink = process.argv.find((a) => a.startsWith('ereboard://'));
   if (startupHireLink) void handleHireLink(startupHireLink);
 
   // Hand every spawned agent the path to the Slack reply discovery file via the
