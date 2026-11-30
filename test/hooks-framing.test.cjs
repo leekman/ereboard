@@ -39,7 +39,7 @@ async function openServer(t) {
     sockPath: () => sock,
     appendLog: (entry) => logs.push(entry)
   };
-  const server = new HookServer(hive, () => null, () => ({ notifications: false }));
+  const server = new HookServer(hive, () => {}, () => ({ notifications: false }));
 
   // Exercise the real net.Server framing path while isolating these tests from
   // HookServer's unrelated routing behavior.

@@ -32,6 +32,7 @@ import { resolveProjectInfo, worktreeCwd, type ProjectInfo } from './projectInfo
 import { linkWorktreeDeps, unlinkWorktreeDeps } from './worktreeDeps';
 import { HiveManager, type AgentMeta, type HiveMessage, type HiveTask } from './hive';
 import { HookServer } from './hooks';
+import type { WorkerRec, PreservedWorktree } from './harnessRuntime';
 import { CircuitBreaker, type BreakerInput } from './breaker';
 import { CumulativeSampleGate, type UsageProvider } from './usage';
 import { MemoryManager } from './memory';
@@ -309,7 +310,7 @@ const workerWake = new WorkerWakeWatchdog();
 // hook returns) AND Jim's breaker (feed recordToolUse on each PostToolUse).
 const hookServer = new HookServer(
   hive,
-  () => liveWebContents(),
+  (channel, payload) => { try { liveWebContents()?.send(channel, payload); } catch { /* window tore down */ } },
   () => readConfig(),
   control,
   breaker,
@@ -378,15 +379,6 @@ const worktreeOrigins = new Map<string, string>();
  *  dirty checks. Absent when the agent works at the checkout root. */
 const worktreeSubdirs = new Map<string, string>();
 
-/** A live god-triggered ephemeral worker, tracked from spawn to teardown. */
-interface WorkerRec {
-  workerId: string;       // == the PTY id == hive agent id (`worker-<reqId>`)
-  reqId: string;          // the spawn-request id
-  name?: string;          // display name (for the worker tab)
-  baseBranch: string;     // the branch its worktree was cut from (for ahead-of-base)
-  spawnedAt: number;      // epoch ms
-  releasing?: boolean;    // kill issued; awaiting teardownPty (skip re-processing)
-}
 /** Live ephemeral workers by id. Populated by the spawn-request watcher; consulted
  *  by teardownPty so a finished/crashed/reaped worker's worktree is PRESERVED (not
  *  force-removed) when it holds unintegrated work — god is the sole integrator. */
@@ -414,18 +406,6 @@ const BACKEND_KEY_ENV: Record<string, string> = {
 };
 const providerKeyRef = (backend: string): string => `apikey:${backend}`;
 
-/** A worker worktree that teardown PRESERVED because it held unintegrated work.
- *  Tracked so the GC sweep can reclaim it (+ its scratch dir) once the work lands
- *  in base or the worktree is removed by hand — see gcPreservedWorktrees(). */
-interface PreservedWorktree {
-  workerId: string;
-  wtPath: string;
-  origCwd: string;        // the parent repo to run `git worktree remove` from
-  subdir?: string;        // sub-project node_modules link to unlink before the gc check
-  baseBranch: string;     // re-checked against this for "integrated yet?"
-  scratchDir: string | null; // HIVE_ROOT/agents/<workerId> — removed alongside the worktree
-  preservedAt: number;    // epoch ms
-}
 /** Preserved worker worktrees awaiting integration, keyed by worktree path. The GC
  *  sweep drains this: an entry is removed (worktree + scratch GC'd) only when the
  *  work is provably integrated, or when the worktree is already gone from disk. */

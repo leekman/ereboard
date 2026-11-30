@@ -24,7 +24,7 @@ function harness(initialGoal = 'Ship the release safely.') {
   };
   const server = new HookServer(
     hive,
-    () => null,
+    () => {},
     () => ({ notifications: false }),
     undefined,
     undefined,

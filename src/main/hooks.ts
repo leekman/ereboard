@@ -13,7 +13,7 @@
 import { createServer, createConnection, type Server, type Socket } from 'node:net';
 import { existsSync, rmSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { Notification, type WebContents } from 'electron';
+import { Notification } from 'electron';
 import type { HiveManager } from './hive';
 import type { HarnessConfig } from './config';
 import type { ControlRegistry } from './control';
@@ -136,7 +136,9 @@ export class HookServer {
 
   constructor(
     private hive: HiveManager,
-    private getWebContents: () => WebContents | null,
+    /** Renderer sink for this hive's floors (hook stream, context gauge,
+     *  approval requests). Never throws; a no-op in tests/headless. */
+    private emit: (channel: string, payload: unknown) => void,
     private getConfig: () => HarnessConfig,
     /** #7C — operator control state. Optional so tests can omit it. */
     private control?: ControlRegistry,
@@ -409,7 +411,7 @@ export class HookServer {
           ts: Date.now()
         });
         // … and forward live to the renderer's agent-card context gauge.
-        this.getWebContents()?.send('hive:contextUpdate', {
+        this.emit('hive:contextUpdate', {
           agentId,
           tokens: cw.total_input_tokens,
           limit: cw.context_window_size
@@ -422,7 +424,7 @@ export class HookServer {
     // drain below): stop the agent CLEANLY at this hook boundary rather than
     // killing the PTY. session_id is in the payload for a later --resume.
     if (agentId && this.control?.shouldHalt(agentId)) {
-      this.emit(agentId, event, p);
+      this.emitHook(agentId, event, p);
       return { continue: false, stopReason: 'Halted by the operator from the floor.' };
     }
 
@@ -489,13 +491,13 @@ export class HookServer {
 
     if ((event === 'Stop' || event === 'SubagentStop') && agentId) {
       // Respect any upstream Stop hook that already re-entered this boundary.
-      if (p.stop_hook_active) { this.emit(agentId, event, p); return {}; }
+      if (p.stop_hook_active) { this.emitHook(agentId, event, p); return {}; }
       // Never turn unread hive mail into a forced continuation at Stop. That old
       // path bypassed terminal-draft/HITL safety and could spend credits while a
       // user was answering a question. Inbox files remain durable; the renderer
       // wakes the agent later through its guarded idle-only delivery path.
       this.notify(agentId ?? 'Agent', 'finished — idle');
-      this.emit(agentId, event, p);
+      this.emitHook(agentId, event, p);
       return {};
     }
 
@@ -507,7 +509,7 @@ export class HookServer {
       const d = this.control.toolDecision(agentId, p.tool_name ?? '');
       if (d.deny) {
         this.emitControl(agentId, p.tool_name, d.reason);
-        this.emit(agentId, event, p);
+        this.emitHook(agentId, event, p);
         return {
           hookSpecificOutput: {
             hookEventName: 'PreToolUse',
@@ -570,7 +572,7 @@ export class HookServer {
     }
 
     if (steer || roster || goal) {
-      this.emit(agentId, event, p);
+      this.emitHook(agentId, event, p);
       return {
         hookSpecificOutput: {
           hookEventName: event,
@@ -592,7 +594,7 @@ export class HookServer {
     }
 
     // Forward everything else to the renderer so avatars reflect real activity.
-    this.emit(agentId, event, p);
+    this.emitHook(agentId, event, p);
     return {};
   }
 
@@ -610,10 +612,10 @@ export class HookServer {
   /** Tell the renderer a tool call was gated/denied (#7C.1) so it can surface it
    *  (toast / control strip) — distinct from the avatar hook stream. */
   private emitControl(agentId: string, tool: string | undefined, reason: string | undefined): void {
-    this.getWebContents()?.send('control:approvalRequest', { agentId, tool, reason });
+    this.emit('control:approvalRequest', { agentId, tool, reason });
   }
 
-  private emit(agentId: string | undefined, event: string, p: HookPayload, blocked = false): void {
+  private emitHook(agentId: string | undefined, event: string, p: HookPayload, blocked = false): void {
     const payload = {
       agentId,
       event,
@@ -627,6 +629,6 @@ export class HookServer {
       console.warn('[hive] rejected invalid hook event:', event);
       return;
     }
-    this.getWebContents()?.send('hive:hookEvent', payload);
+    this.emit('hive:hookEvent', payload);
   }
 }
