@@ -129,19 +129,69 @@ test('config:changeHome moves only the sender hive, without relaunching', () => 
   const source = main();
   const handler = handlerBody(source, "ipcMain.handle('config:changeHome'");
   assert.match(handler, /moveHiveHome\(evt\.sender, /);
-  const fn = between(source, 'async function moveHiveHome(', '\n}\n');
-  assert.doesNotMatch(fn, /app\.relaunch|app\.exit|stopAllRuntimesQuietly|allWindows|getAllWindows/);
-  assert.match(fn, /harnesses\.floorsOf\(oldHome\)/);
+  const guard = between(source, 'async function moveHiveHome(', '\n}\n');
+  const fn = between(source, 'async function moveFloorsHome(', '\n}\n');
+  for (const body of [guard, fn]) assert.doesNotMatch(body, /app\.relaunch|app\.exit|stopAllRuntimesQuietly|allWindows|getAllWindows/);
+  assert.match(guard, /harnesses\.floorsOf\(oldHome\)/);
   assert.match(fn, /harnesses\.detach\(/);
   assert.match(fn, /quietStops\.add\(rt\)/);
   assert.match(fn, /for \(const sub of \['hive', 'palace', 'roster\.json', 'roster-backups', 'rosters'\]\)/);
   // Copy failure: back to the old home, floors reloaded.
   const fail = fn.slice(fn.indexOf('catch (e)'));
   assert.match(fail.slice(0, 600), /reattachAndReload\(floorIds, oldHome\)/);
-  // Every repo of the old home is relinked; the floors follow and reload.
-  assert.match(fn, /relinkHive\(oldHome, newHome\)/);
   assert.match(fn, /reattachAndReload\(floorIds, newHome\)/);
   assert.match(fn, /await migrateLegacyRosterOfHome\(\)/);
+});
+
+test('changeHome never merges two hives: any running hive home is refused, guards on the created folder', () => {
+  const guard = between(main(), 'async function moveHiveHome(', '\n}\n');
+  const ensure = guard.indexOf('ensureHarnessHome(newRaw)');
+  assert.ok(ensure > 0 && ensure < guard.indexOf('homesNested('), 'guards run on the normalized, created folder');
+  assert.match(guard, /if \(other === newHome\) \{\s*return \{ ok: false/, 'refused in both modes');
+  assert.doesNotMatch(guard, /mode === 'move'/);
+});
+
+test("'fresh' relinks only the moving floors' repos; 'move' relinks the whole hive", () => {
+  const fn = between(main(), 'async function moveFloorsHome(', '\n}\n');
+  assert.match(fn, /if \(mode === 'move'\) relinkHive\(oldHome, newHome\);/);
+  assert.match(fn, /for \(const repo of movedRepos\) setRepoHarness\(repo, newHome\)/);
+});
+
+test('a move takes floors attaching to the old home and blocks joins meanwhile', () => {
+  const source = main();
+  const guard = between(source, 'async function moveHiveHome(', '\n}\n');
+  assert.match(guard, /for \(const \[id, home\] of attachTarget\) if \(home === oldHome/);
+  assert.match(guard, /movingHomes\.add\(newHome\)/);
+  assert.match(guard, /finally \{[\s\S]*movingHomes\.delete\(newHome\)/);
+  assert.match(handlerBody(source, "ipcMain.handle('floor:chooseRepo'"), /movingHomes\.has\(home\)/);
+  assert.match(handlerBody(source, "ipcMain.handle('floor:openForRepo'"), /movingHomes\.has\(linked\)/);
+});
+
+test('a floor whose hive failed to start can read why and pick again', () => {
+  const source = main();
+  const attach = between(source, 'function attachFloor(', '\n}\n');
+  assert.match(attach, /hiveErrors\.delete\(floorId\)/);
+  assert.match(attach, /hiveErrors\.set\(floorId, /);
+  const create = between(source, 'function createWindow(', "win.on('page-title-updated'");
+  assert.match(create, /hiveErrors\.set\(ownerId, target\.error\)/);
+  assert.match(handlerBody(source, "ipcMain.handle('floor:hiveError'"), /await runtimeForSenderReady\(evt\.sender\)[\s\S]*hiveErrors\.get\(evt\.sender\.id\)/);
+  const release = handlerBody(source, "ipcMain.handle('floor:release'");
+  assert.match(release, /floors\.unbind\(id\)/);
+  assert.match(release, /reload\(\)/);
+  assert.match(preload(), /floorHiveError: \(\): Promise<string \| null>/);
+  assert.match(preload(), /releaseFloor: /);
+  const app = readFileSync('src/renderer/src/App.tsx', 'utf8');
+  assert.match(app, /window\.cth\.floorHiveError\(\)/);
+  assert.match(app, /window\.cth\.releaseFloor\(\)/);
+});
+
+test('HivePicker hides the other running hives and always confirms', () => {
+  const src = readFileSync('src/renderer/src/components/HivePicker.tsx', 'utf8');
+  assert.match(src, /!running\.includes\(h\)/);
+  assert.match(src, /if \(!confirmed\) \{ setConfirming\(path\); return; \}/);
+  assert.match(src, /t\('floor\.hiveFreshNote'\)/);
+  assert.doesNotMatch(src, /'opening…'|'switch →'/);
+  assert.match(main(), /runningHives: activeHomes\(\)\.filter/);
 });
 
 test('reattachAndReload blocks writes until each floor reloads', () => {
@@ -177,5 +227,6 @@ test('FloorRepoPicker asks which hive and drops the old switch confirmation', ()
   assert.doesNotMatch(src, /switchConfirm|switchHarness|confirmSwitch/);
   const en = require('../src/renderer/src/i18n/locales/en.json');
   assert.equal(en.floor.switchConfirm, undefined);
-  assert.equal(en.floor.chooseHiveTitle, 'Dans quel hive ouvrir ce repo ?');
+  assert.equal(en.floor.chooseHiveTitle, 'Which hive should this repo open in?');
+  assert.ok(en.floor.hiveFollowConfirm_one, 'singular form');
 });

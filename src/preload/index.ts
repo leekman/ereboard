@@ -1145,8 +1145,13 @@ const api = {
   > =>
     ipcRenderer.invoke('floor:chooseRepo', path, opts),
   /** The sender floor's hive + how many OTHER floors share it (they follow a move of its folder). */
-  floorHarnessInfo: (): Promise<{ harness: string | null; otherFloors: number }> =>
+  floorHarnessInfo: (): Promise<{ harness: string | null; otherFloors: number; runningHives: string[] }> =>
     ipcRenderer.invoke('floor:harnessInfo'),
+  /** Why this floor has no hive (its runtime failed to start), else null. */
+  floorHiveError: (): Promise<string | null> => ipcRenderer.invoke('floor:hiveError'),
+  /** Unbind this window's repo and reload it onto the repo picker (only when
+   *  the floor has no hive). */
+  releaseFloor: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('floor:release'),
   /** Sub-projects of this floor's monorepo (cached in main; `refresh` rescans). */
   floorSubprojects: (refresh?: boolean): Promise<{
     items: Array<{ path: string; label: string; group: string; kinds: string[] }>;

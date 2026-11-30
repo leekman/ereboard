@@ -28,18 +28,21 @@ function folderName(path: string): string {
 export function HivePicker({ config, onOpenCurrent, onClose }: HivePickerProps) {
   const { t } = useTranslation();
   // The other floors of this hive follow it to the new folder (their agents
-  // stop, they reload): say so and ask first.
+  // stop, they reload) while its closed repos stay linked to the current one:
+  // say so and ask first.
   const [otherFloors, setOtherFloors] = useState(0);
+  // Other running hives cannot be a target (main refuses: two hives would merge).
+  const [running, setRunning] = useState<string[]>([]);
   const [confirming, setConfirming] = useState<string | undefined>();
   useEffect(() => {
     let cancelled = false;
     window.cth.floorHarnessInfo()
-      .then((info) => { if (!cancelled) setOtherFloors(info.otherFloors); })
+      .then((info) => { if (!cancelled) { setOtherFloors(info.otherFloors); setRunning(info.runningHives ?? []); } })
       .catch(() => { /* unknown → no warning */ });
     return () => { cancelled = true; };
   }, []);
   const current = config.harnessHome;
-  const recents = (config.recentHives ?? []).filter((h) => h && h !== current);
+  const recents = (config.recentHives ?? []).filter((h) => h && h !== current && !running.includes(h));
   const [busy, setBusy] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
 
@@ -49,7 +52,8 @@ export function HivePicker({ config, onOpenCurrent, onClose }: HivePickerProps) 
   const openHive = async (path: string, confirmed = false) => {
     if (!path) return;
     if (current && path === current) { onOpenCurrent(); return; }
-    if (otherFloors > 0 && !confirmed) { setConfirming(path); return; }
+    // Always confirmed: the other floors follow, closed repos stay behind.
+    if (!confirmed) { setConfirming(path); return; }
     setConfirming(undefined);
     setError(undefined);
     setBusy(path);
@@ -152,7 +156,7 @@ export function HivePicker({ config, onOpenCurrent, onClose }: HivePickerProps) 
                         }}>{h}</div>
                       </div>
                       <span style={{ fontSize: 11, color: 'var(--cth-ink-500)', flexShrink: 0 }}>
-                        {busy === h ? 'opening…' : 'switch →'}
+                        {busy === h ? t('floor.hiveOpening') : t('floor.hiveSwitch')}
                       </span>
                     </button>
                   ))}
@@ -166,7 +170,7 @@ export function HivePicker({ config, onOpenCurrent, onClose }: HivePickerProps) 
                 background: 'var(--cth-coral-light)', boxShadow: 'inset 0 0 0 1px var(--cth-coral)'
               }}>
                 <span style={{ fontSize: 12, color: 'var(--cth-ink-900)' }}>
-                  {t('floor.hiveFollowConfirm', { count: otherFloors })}
+                  {otherFloors > 0 ? `${t('floor.hiveFollowConfirm', { count: otherFloors })} ` : ''}{t('floor.hiveFreshNote')}
                 </span>
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                   <PixelButton variant="ghost" size="md" onClick={() => setConfirming(undefined)}>{t('floor.cancel')}</PixelButton>

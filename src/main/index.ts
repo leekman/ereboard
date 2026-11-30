@@ -332,11 +332,18 @@ const pendingAttach = new Map<number, Promise<HarnessRuntime | null>>();
 /** The normalized home of each floor's last attach (meaningful while that
  *  attach is in pendingAttach; see senderHomeSync). */
 const attachTarget = new Map<number, string>();
+/** Why a floor bound to a repo has no hive (its runtime failed to start, or no
+ *  hive folder could be made): read by the (re)loaded page (`floor:hiveError`),
+ *  cleared by the floor's next attach, its release, or its close. */
+const hiveErrors = new Map<number, string>();
+/** Hive homes being moved by config:changeHome: no floor may join them meanwhile. */
+const movingHomes = new Set<string>();
 
 /** Bind a floor to the hive at `home`, starting its runtime if it is the first
  *  floor there. Resolves to the runtime, or null if the floor was detached (or
  *  re-attached elsewhere) meanwhile or the runtime failed to start. */
 function attachFloor(floorId: number, home: string): Promise<HarnessRuntime | null> {
+  hiveErrors.delete(floorId);
   // The home exists before the registry normalizes it, so the registry key, the
   // runtime's home and floorsOf() all resolve symlinks the same way.
   try { mkdirSync(resolve(expandTilde(home)), { recursive: true }); } catch { /* start() reports it */ }
@@ -348,7 +355,14 @@ function attachFloor(floorId: number, home: string): Promise<HarnessRuntime | nu
       armRuntime(rt);
       return harnesses.runtimeFor(floorId) === rt ? rt : null;
     },
-    (e) => { console.error('[hive] runtime start failed for', home, e); return null; }
+    (e) => {
+      console.error('[hive] runtime start failed for', home, e);
+      // Only the floor's latest attach speaks for it (see pendingAttach).
+      if (pendingAttach.get(floorId) === p) {
+        hiveErrors.set(floorId, `The hive could not start in ${home}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      return null;
+    }
   );
   pendingAttach.set(floorId, p);
   void p.finally(() => {
@@ -377,7 +391,7 @@ function attachBoundFloors(): void {
     if (!repo || harnesses.runtimeFor(id) || pendingAttach.has(id)) continue;
     const home = repoHive(repo);
     if (home.ok) void attachFloor(id, home.home);
-    else console.error('[hive] no hive for', repo, home.error);
+    else { console.error('[hive] no hive for', repo, home.error); hiveErrors.set(id, home.error); }
   }
 }
 
@@ -1820,7 +1834,10 @@ function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): Browse
       if (hiveConfigured()) {
         const target = repoHive(opts.repoRoot);
         if (target.ok) void attachFloor(ownerId, target.home);
-        else console.error('[hive] no hive for', opts.repoRoot, target.error);
+        else {
+          console.error('[hive] no hive for', opts.repoRoot, target.error);
+          hiveErrors.set(ownerId, target.error);
+        }
       }
     }
   }
@@ -1950,6 +1967,7 @@ function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): Browse
     // the quit path stops every hive quietly, keeping worktrees for restore.
     pendingAttach.delete(ownerId);
     attachTarget.delete(ownerId);
+    hiveErrors.delete(ownerId);
     if (!appQuitting && !allowQuit && !lastWindowQuits) {
       void harnesses.detach(ownerId).catch((e) => console.error('[hive] detach:', e));
     }
@@ -2869,39 +2887,63 @@ async function moveHiveHome(
   // (always absolute), but the hive picker's recents list can serve a literal
   // "~/…" persisted by a pre-#140 build — resolve() would anchor that at cwd.
   const newRaw = resolve(expandTilde(rawNewHome));
-  const target = normalizeHome(newRaw);
   const rt = await runtimeForSenderReady(sender);
   const oldHome = rt?.home ?? null;
+  if (oldHome && movingHomes.has(oldHome)) return { ok: false, error: 'This hive is already moving.' };
 
-  // Guard against same-folder / nested-folder (a move would self-copy forever).
-  if (oldHome) {
-    if (target === oldHome) return { ok: false, error: 'That is already the current home folder.' };
-    if (homesNested(target, oldHome)) {
-      return { ok: false, error: 'Pick a folder that is not inside (or a parent of) the current home.' };
-    }
-  }
-  // Another running hive: copying over it would corrupt its live data, and a
-  // folder inside (or around) it would mix two hives. 'fresh' on its exact home
-  // joins it.
-  for (const other of activeHomes()) {
-    if (other === oldHome) continue;
-    if (homesNested(target, other)) {
-      return { ok: false, error: 'Pick a folder that is not inside (or a parent of) another open hive.' };
-    }
-    if (other === target && mode === 'move') {
-      return { ok: false, error: 'That folder is the hive of other open floors: open it without moving, or pick another folder.' };
-    }
-  }
-
+  // The guards compare normalized homes, so the folder must exist first.
   const ensured = ensureHarnessHome(newRaw);
   if (!ensured.ok) return ensured;
   const newHome = normalizeHome(newRaw);
 
-  // The floors that move: every floor of this hive, the sender included.
+  // Guard against same-folder / nested-folder (a move would self-copy forever).
+  if (oldHome) {
+    if (newHome === oldHome) return { ok: false, error: 'That is already the current home folder.' };
+    if (homesNested(newHome, oldHome)) {
+      return { ok: false, error: 'Pick a folder that is not inside (or a parent of) the current home.' };
+    }
+  }
+  // Another running (or moving) hive, in both modes: copying over it would
+  // corrupt its live data, re-pointing at it would merge two hives with no way
+  // back, and a folder inside (or around) it would mix them.
+  for (const other of new Set([...activeHomes(), ...movingHomes])) {
+    if (other === oldHome) continue;
+    if (other === newHome) {
+      return { ok: false, error: 'That folder is the hive of other open floors. Pick another folder.' };
+    }
+    if (homesNested(newHome, other)) {
+      return { ok: false, error: 'Pick a folder that is not inside (or a parent of) another open hive.' };
+    }
+  }
+
+  // The floors that move: every floor of this hive — attached, or with an
+  // attach to it still in flight — the sender included.
   const floorIds = oldHome ? harnesses.floorsOf(oldHome) : [];
+  if (oldHome) for (const [id, home] of attachTarget) if (home === oldHome && !floorIds.includes(id)) floorIds.push(id);
   if (!floorIds.includes(sender.id)) floorIds.push(sender.id);
   const movedRepos = floorIds.map((id) => floors.repoOf(id)).filter((r): r is string => !!r);
 
+  // No floor may join either home until the move is over (chooseRepo /
+  // openForRepo refuse them).
+  if (oldHome) movingHomes.add(oldHome);
+  movingHomes.add(newHome);
+  try {
+    return await moveFloorsHome(rt, oldHome, newHome, mode, floorIds, movedRepos);
+  } finally {
+    if (oldHome) movingHomes.delete(oldHome);
+    movingHomes.delete(newHome);
+  }
+}
+
+/** moveHiveHome, past its guards: stop, copy, relink, re-attach, reload. */
+async function moveFloorsHome(
+  rt: HarnessRuntime | null,
+  oldHome: string | null,
+  newHome: string,
+  mode: 'move' | 'fresh',
+  floorIds: number[],
+  movedRepos: string[]
+): Promise<{ ok: true } | { ok: false; error?: string }> {
   // Stop THIS hive before copying, so nothing writes mid-copy — a live git
   // commit into hive/.git would otherwise be copied as a half-written object
   // and corrupt the moved repo. Detaching its last floor stops the runtime
@@ -2941,9 +2983,10 @@ async function moveHiveHome(
     }
   }
 
-  // Every repo of the old home now works in the new one (open or not), and so
-  // do the moving floors' repos (a floor whose hive never started included).
-  relinkHive(oldHome, newHome);
+  // 'move': the data was copied, so every repo of the old home (open or not)
+  // now works in the new one. 'fresh': only the moving floors' repos follow —
+  // closed repos stay linked to the old home, whose data is still theirs.
+  if (mode === 'move') relinkHive(oldHome, newHome);
   for (const repo of movedRepos) setRepoHarness(repo, newHome);
   writeConfig({ harnessHome: newHome }); // last-used hive
   await migrateLegacyRosterOfHome();
@@ -3461,6 +3504,8 @@ function prepareHome(home: string): { ok: true; home: string } | { ok: false; er
 function repoHive(repo: string): { ok: true; home: string } | { ok: false; error: string } {
   const linked = linkedHome(repo);
   if (linked) { setRepoHarness(repo, linked); return { ok: true, home: linked }; }
+  const stale = (readConfig().repoHarnesses ?? {})[repo];
+  if (stale) console.log('[floors] linked hive folder is gone, relinking', repo, '(was', stale + ')');
   const prepared = prepareHome(harnessForRepo(repo).harness);
   if (prepared.ok) setRepoHarness(repo, prepared.home);
   return prepared;
@@ -3510,6 +3555,7 @@ ipcMain.handle('floor:chooseRepo', async (evt, path: unknown, opts: unknown) => 
   const prepared = prepareHome(decision.home);
   if (!prepared.ok) return { ok: false, error: prepared.error };
   const home = prepared.home;
+  if (movingHomes.has(home)) return { ok: false, error: 'This hive is moving to another folder; try again in a moment.' };
 
   // From the bind on, a write still in flight from the old (unbound) page
   // would reach the chosen repo's roster: refused until the reload lands.
@@ -3525,6 +3571,7 @@ ipcMain.handle('floor:chooseRepo', async (evt, path: unknown, opts: unknown) => 
     // The hive did not start: the window stays on the picker, free to pick again.
     floorWritesBlocked.delete(senderId);
     floors.unbind(senderId);
+    hiveErrors.delete(senderId); // answered right here, on the picker
     void harnesses.detach(senderId).catch(() => { /* never attached */ });
     console.error('[floors] hive did not start for', repo, 'in', home);
     return { ok: false, error: `The hive could not start in ${home}.` };
@@ -3551,7 +3598,9 @@ ipcMain.handle('floor:harnessInfo', async (evt) => {
   const rt = await runtimeForSenderReady(evt.sender);
   return {
     harness: rt?.home ?? null,
-    otherFloors: rt ? harnesses.floorsOf(rt.home).filter((id) => id !== evt.sender.id).length : 0
+    otherFloors: rt ? harnesses.floorsOf(rt.home).filter((id) => id !== evt.sender.id).length : 0,
+    /** Homes of the other running hives: the switcher cannot re-point at them. */
+    runningHives: activeHomes().filter((h) => h !== rt?.home)
   };
 });
 
@@ -3589,10 +3638,37 @@ ipcMain.handle('floor:openForRepo', async (_evt, path: unknown) => {
   if (!repo) return { ok: false, error: 'folder not found' };
   const owner = floors.ownerOf(repo);
   if (owner !== null) { focusOwner(owner); return { ok: true }; }
+  const linked = linkedHome(repo);
+  if (linked && movingHomes.has(linked)) return { ok: false, error: 'This hive is moving to another folder; try again in a moment.' };
   createWindow({ floor: true, repoRoot: repo });
   persistOpenFloors();
   const home = linkedHome(repo);
   if (home && readConfig().harnessHome !== home) writeConfig({ harnessHome: home }); // last-used hive
+  return { ok: true };
+});
+
+// Why this floor (bound to a repo) has no hive, after its in-flight attach;
+// null when it has one or never tried. Read by the page at load.
+ipcMain.handle('floor:hiveError', async (evt) => {
+  await runtimeForSenderReady(evt.sender);
+  return hiveErrors.get(evt.sender.id) ?? null;
+});
+// Give this window's repo back and reload it onto the repo picker (a floor
+// whose hive could not start picks again). Refused while the floor has a hive.
+ipcMain.handle('floor:release', async (evt) => {
+  const id = evt.sender.id;
+  if (await runtimeForSenderReady(evt.sender)) return { ok: false, error: 'this floor has a hive' };
+  floorWritesBlocked.add(id);
+  floors.unbind(id);
+  hiveErrors.delete(id);
+  try { await harnesses.detach(id); } catch { /* never attached */ }
+  persistOpenFloors();
+  const win = BrowserWindow.fromWebContents(evt.sender);
+  if (win && !win.isDestroyed()) win.setTitle('Ereboard');
+  const unblock = (): void => { floorWritesBlocked.delete(id); };
+  evt.sender.once('did-finish-load', unblock);
+  evt.sender.once('did-fail-load', unblock);
+  evt.sender.reload();
   return { ok: true };
 });
 

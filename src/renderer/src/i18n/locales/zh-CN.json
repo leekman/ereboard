@@ -33,8 +33,14 @@
     "chooseHiveOwnHint": "一个独立的 hive，与其他 hive 隔离（默认）。",
     "chooseHiveJoin": "加入 {{repos}} 的 hive",
     "cancel": "取消",
+    "hiveFollowConfirm_one": "此 hive 的另一个已打开楼层将随之移动：它的智能体会停止，并在新文件夹中重新加载。",
     "hiveFollowConfirm": "此 hive 的其他 {{count}} 个楼层将随之移动：它们的智能体会停止，并在新文件夹中重新加载。",
-    "hiveFollowGo": "移动 hive"
+    "hiveFollowGo": "移动 hive",
+    "hiveFreshNote": "此楼层的智能体会停止，并在新文件夹中重新加载。此 hive 中未打开的仓库仍关联到当前文件夹。",
+    "hiveOpening": "打开中…",
+    "hiveSwitch": "切换 →",
+    "hiveErrorTitle": "此楼层的 hive 无法启动。",
+    "hiveErrorPick": "重新选择仓库"
   },
   "team": {
     "button": "组建团队",

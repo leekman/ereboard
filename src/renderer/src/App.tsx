@@ -123,6 +123,8 @@ export function App() {
   // The harness switcher (header button). There is no launch-time harness
   // picker any more: a floor's repo decides its harness (main/repoHarness.ts).
   const [harnessPickerOpen, setHarnessPickerOpen] = useState(false);
+  // Why this floor has no hive (its runtime failed to start), read once at load.
+  const [hiveError, setHiveError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** Which tab Settings opens on. Set by a `cth:open-settings` deep link, reset
    *  to undefined (→ General) whenever the modal is opened the normal way. */
@@ -292,6 +294,13 @@ export function App() {
     ? <KnownTeamCard scopeName={scopeName} config={config} />
     : null;
 
+  useEffect(() => {
+    if (!config?.onboardingComplete || floorRepo === null) return;
+    let cancelled = false;
+    window.cth.floorHiveError().then((e) => { if (!cancelled) setHiveError(e); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [config?.onboardingComplete]);
+
   // Track viewport width for splitter clamping
   useEffect(() => {
     const onResize = () => setVpWidth(window.innerWidth);
@@ -320,6 +329,20 @@ export function App() {
       width: '100vw', height: '100vh',
       overflow: 'hidden'
     }}>
+      {hiveError && (
+        <div role="alert" style={{
+          display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px',
+          background: 'var(--cth-coral-light)', boxShadow: 'inset 0 -1px 0 var(--cth-coral)',
+          fontSize: 12, color: 'var(--cth-ink-900)', zIndex: 5
+        }}>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <strong>{t('floor.hiveErrorTitle')}</strong> {hiveError}
+          </span>
+          <PixelButton variant="primary" size="sm" onClick={() => { void window.cth.releaseFloor(); }}>
+            {t('floor.hiveErrorPick')}
+          </PixelButton>
+        </div>
+      )}
       {/* Title bar */}
       <div
         className="cth-titlebar-drag"
