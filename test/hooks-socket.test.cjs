@@ -191,3 +191,15 @@ test('a hive with no root yet is not silent, and binds once the root appears', a
   assert.equal(h2.listening, true, JSON.stringify(h2));
   assert.equal(logs.at(-1).state, 'listening');
 });
+
+test('a server stopped while its stale-socket probe is in flight never binds afterwards', posixOnly, async (t) => {
+  const { make, sock } = await floor(t);
+  // A leftover file at the socket path (a crashed run) makes bind() probe it first.
+  fs.writeFileSync(sock, '');
+  const a = make();
+  a.start();   // bind() is now awaiting the probe…
+  a.stop();    // …and the runtime owning it shuts down meanwhile.
+  await sleep(1000); // longer than the probe's own 750 ms ceiling
+  assert.equal(a.health().listening, false, 'no listener appears after stop()');
+  assert.ok(fs.existsSync(sock) && !fs.statSync(sock).isSocket(), 'the path was left alone');
+});

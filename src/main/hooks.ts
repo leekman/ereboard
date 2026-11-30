@@ -220,8 +220,12 @@ export class HookServer {
         // A file left by a crashed run is normal and is cleared. A file a LIVE
         // stranger accepts on is theirs: report it, never steal it.
         if (await this.probe(sock) === 'other') { this.fail(sock, 'EADDRINUSE', 'another process is listening there'); return; }
+        // stop() may have run during the probe (its runtime shut down): a
+        // stopped server must never bind afterwards, nor touch the path.
+        if (this.stopped) return;
         try { rmSync(sock); } catch { /* listen() below reports it */ }
       }
+      if (this.stopped) return;
       const server = createServer((conn) => this.serve(conn));
       const outcome = new Promise<string | null>((resolve) => {
         server.once('listening', () => resolve(null));
