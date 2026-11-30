@@ -90,3 +90,28 @@ test('a config.json that is null or not an object does not crash readConfig', ()
     assert.equal(readConfig().onboardingComplete, false);
   }
 });
+
+test('spending caps are gone from main, preload and breaker', () => {
+  for (const f of ['src/main/config.ts', 'src/main/index.ts', 'src/preload/index.ts', 'src/main/breaker.ts']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(root, f), 'utf8'), /costCapUsd|costCapTokens|agentTokenCap/, f);
+  }
+  assert.ok(!fs.existsSync(path.join(root, 'test/agent-token-cap.test.cjs')), 'agent-token-cap test must be deleted');
+});
+
+test('a config carrying legacy spending caps still loads and drops them on write', () => {
+  const home = path.join(userData, 'my-hive-3');
+  fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({
+    harnessHome: home,
+    costCapUsd: 5,
+    costCapTokens: 4000000,
+    agentTokenCaps: { jim: 2000000 }
+  }));
+  let cfg;
+  assert.doesNotThrow(() => { cfg = readConfig(); });
+  assert.equal(cfg.harnessHome, home);
+  for (const k of ['costCapUsd', 'costCapTokens', 'agentTokenCaps']) assert.ok(!(k in cfg), k);
+  writeConfig({ maxTurns: 3 });
+  const onDisk = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
+  assert.equal(onDisk.harnessHome, home);
+  for (const k of ['costCapUsd', 'costCapTokens', 'agentTokenCaps']) assert.ok(!(k in onDisk), k);
+});

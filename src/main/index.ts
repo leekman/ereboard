@@ -15,7 +15,7 @@ import { PtyManager, type SpawnOptions } from './pty';
 import { isSharedPtySpawn } from './ptyRouting';
 import { resolveCommand as resolveCliCommand, isSafeCommandName } from './shellEnv';
 import {
-  readConfig, writeConfig, setAgentTokenCap, resetConfig, onConfigWritten, ensureHarnessHome, ensureClaudePermissionsAccepted,
+  readConfig, writeConfig, resetConfig, onConfigWritten, ensureHarnessHome, ensureClaudePermissionsAccepted,
   modelForRole, OPS_STANDUP_MISSION, HEARTBEAT_MISSION, COMPACT_MAINTENANCE_MISSION, type HarnessConfig, type ScheduledMission
 } from './config';
 import { listDir, readFileText, readFileBinary, writeFileText, statAbs, expandTilde } from './fs';
@@ -269,7 +269,7 @@ const grokLedgerGate = new CumulativeSampleGate();
 // enforces its decisions. Config read live so a settings change applies next beat.
 const breaker = new CircuitBreaker(() => {
   const c = readConfig();
-  return { ...(c.circuitBreaker ?? {}), costCapUsd: c.costCapUsd, costCapTokens: c.costCapTokens, agentTokenCaps: c.agentTokenCaps };
+  return c.circuitBreaker ?? {};
 });
 // Always-on beats (decoupled from the optional heartbeat): the live fleet snapshot
 // Michael reads + the breaker beat, so guardrails + monitoring work even when the
@@ -386,9 +386,6 @@ interface WorkerRec {
   baseBranch: string;     // the branch its worktree was cut from (for ahead-of-base)
   spawnedAt: number;      // epoch ms
   releasing?: boolean;    // kill issued; awaiting teardownPty (skip re-processing)
-  /** Per-worker TOTAL-token cap from the spawn-request (overrides the config
-   *  default). 0/undefined = no per-request cap. P4 plumbing — unlimited today. */
-  tokenCap?: number;
 }
 /** Live ephemeral workers by id. Populated by the spawn-request watcher; consulted
  *  by teardownPty so a finished/crashed/reaped worker's worktree is PRESERVED (not
@@ -2484,9 +2481,6 @@ ipcMain.handle('config:update', (_evt, patch: Partial<HarnessConfig>) => {
   }
   return next;
 });
-ipcMain.handle('config:setAgentTokenCap', (_evt, agentId: unknown, tokenCap: unknown) =>
-  setAgentTokenCap(agentId, tokenCap)
-);
 ipcMain.handle('config:ensureHome', (_evt, path: unknown) => {
   if (typeof path !== 'string' || path.length === 0) return { ok: false, error: 'invalid path' };
   return ensureHarnessHome(path);
@@ -3803,7 +3797,6 @@ interface SpawnRequest {
   cwd?: string;                                        // repo the worker (and its worktree) runs in
   name?: string;                                       // display name
   isolate?: boolean;                                   // default true (fresh worktree)
-  tokenCap?: number;                                   // optional per-worker token cap (advisory P1)
   // Appearance on the office floor. Both optional and both validated renderer-side
   // against the real cast and accent lists, so a bad value degrades to the default
   // rather than breaking the card.
@@ -4003,11 +3996,8 @@ async function processSpawnRequest(filePath: string): Promise<void> {
     });
   } catch { /* window torn down */ }
 
-  // Register for done-scan / idle-reap / token-cap / safe teardown (pty id == workerId).
-  // tokenCap is optional plumbing (default unlimited) — only a positive finite cap is kept.
-  const tokenCap = typeof raw.tokenCap === 'number' && Number.isFinite(raw.tokenCap) && raw.tokenCap > 0
-    ? raw.tokenCap : undefined;
-  liveWorkers.set(workerId, { workerId, reqId, name: meta.name, baseBranch, spawnedAt: Date.now(), tokenCap });
+  // Register for done-scan / idle-reap / safe teardown (pty id == workerId).
+  liveWorkers.set(workerId, { workerId, reqId, name: meta.name, baseBranch, spawnedAt: Date.now() });
 
   // Dispatch the objective via the standard inbox path (zero new transport),
   // with an autonomy preamble. `from: god` so the worker treats it as a god
@@ -4091,10 +4081,6 @@ async function ephemeralWorkerTick(): Promise<void> {
     const cfg = readConfig();
     const maxWorkers = Math.max(1, cfg.maxConcurrentWorkers ?? 4);
     const idleTimeoutMs = Math.max(1, cfg.workerIdleTimeoutMinutes ?? 20) * 60_000;
-    // Per-worker token cap. 0 = UNLIMITED (the default — wired but never throttles
-    // unless a positive cap is set per-request or via defaultWorkerTokenCap).
-    const defaultTokenCap = typeof cfg.defaultWorkerTokenCap === 'number' && cfg.defaultWorkerTokenCap > 0
-      ? cfg.defaultWorkerTokenCap : 0;
 
     // (1) Finish or reap. Each release calls teardownPty EXPLICITLY after the
     //     kill, like every other kill site: ptyManager.kill() deletes the session
@@ -4144,23 +4130,6 @@ async function ephemeralWorkerTick(): Promise<void> {
         ptyManager.kill(workerId);
         teardownPty(workerId);
         continue;
-      }
-      // Token-cap reap (default-off plumbing). An effective cap > 0 → reap when the
-      // worker's cumulative token use exceeds it; its committed work is preserved.
-      const tokenCap = (rec.tokenCap && rec.tokenCap > 0) ? rec.tokenCap : defaultTokenCap;
-      if (tokenCap > 0) {
-        const used = workerTokensUsed(workerId);
-        if (used > tokenCap) {
-          rec.releasing = true;
-          console.warn(`[worker] reaping ${workerId} — token cap (${used.toLocaleString()} > ${tokenCap.toLocaleString()})`);
-          informGod(
-            `[worker reaped — token cap] ${workerId}`,
-            `Worker ${workerId} used ${used.toLocaleString()} tokens (> its cap of ${tokenCap.toLocaleString()}) and was reaped. Any committed work on its branch is preserved for you.`
-          );
-          ptyManager.kill(workerId);
-          teardownPty(workerId);
-          continue;
-        }
       }
       const idleMs = ptyManager.idleFor(workerId);
       if (idleMs === undefined) continue; // PTY already gone; teardownPty cleans up
@@ -4234,7 +4203,6 @@ interface WorkerSnapshot {
   ageMs: number;
   idleMs: number | null;        // null = PTY already gone
   tokensUsed: number;
-  tokenCap: number | null;      // effective cap (per-request or config default); null = unlimited
   releasing: boolean;
   status: 'releasing' | 'working';
 }
@@ -4249,12 +4217,9 @@ interface PreservedSnapshot {
 /** List live ephemeral workers (+ preserved worktrees awaiting GC) for the tab. */
 ipcMain.handle('workers:list', (): { live: WorkerSnapshot[]; preserved: PreservedSnapshot[]; maxWorkers: number } => {
   const cfg = readConfig();
-  const defaultCap = typeof cfg.defaultWorkerTokenCap === 'number' && cfg.defaultWorkerTokenCap > 0
-    ? cfg.defaultWorkerTokenCap : 0;
   const now = Date.now();
   const live: WorkerSnapshot[] = [...liveWorkers.values()].map((rec) => {
     const idle = ptyManager.idleFor(rec.workerId);
-    const effCap = (rec.tokenCap && rec.tokenCap > 0) ? rec.tokenCap : (defaultCap > 0 ? defaultCap : 0);
     return {
       workerId: rec.workerId,
       reqId: rec.reqId,
@@ -4264,7 +4229,6 @@ ipcMain.handle('workers:list', (): { live: WorkerSnapshot[]; preserved: Preserve
       ageMs: Math.max(0, now - rec.spawnedAt),
       idleMs: idle === undefined ? null : idle,
       tokensUsed: workerTokensUsed(rec.workerId),
-      tokenCap: effCap > 0 ? effCap : null,
       releasing: !!rec.releasing,
       status: rec.releasing ? 'releasing' : 'working'
     };

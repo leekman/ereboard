@@ -22,7 +22,6 @@
  */
 
 import { mcpCatalogEntry } from './mcpCatalog';
-import { MAX_AGENT_TOKEN_CAP } from './tokenCaps';
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel } from './effort';
 
 export const HIRE_SPEC_V1 = 'munder-difflin/hire@1';
@@ -70,8 +69,6 @@ export interface HireManifest {
   capabilities?: string[];
   /** Spawn in an isolated git worktree. */
   isolate?: boolean;
-  /** Per-agent total-token ceiling, applied to agentTokenCaps after spawn. */
-  tokenCap?: number;
   /** Attribution shown in the import preview. */
   author?: string;
   /** Manifest home (gallery page). https only. */
@@ -307,12 +304,6 @@ export function validateHireManifest(raw: unknown): HireValidation {
     else errors.push('"isolate" must be a boolean');
   }
 
-  let tokenCap: number | undefined;
-  if (o.tokenCap !== undefined) {
-    if (typeof o.tokenCap === 'number' && Number.isInteger(o.tokenCap) && o.tokenCap > 0 && o.tokenCap <= MAX_AGENT_TOKEN_CAP) tokenCap = o.tokenCap;
-    else errors.push('"tokenCap" must be a positive integer (max 1e10)');
-  }
-
   // skills — allowlist: references into BUNDLED_SKILL_IDS only; max 8
   let skills: string[] | undefined;
   if (o.skills !== undefined) {
@@ -375,7 +366,7 @@ export function validateHireManifest(raw: unknown): HireValidation {
     ok: true,
     errors: [],
     consentRequired: consentRequired.length > 0 ? consentRequired : undefined,
-    manifest: { spec: HIRE_SPEC_V1, name, description, goal, character, accent, provider, model, effort, commandFlags, capabilities, isolate, tokenCap, author, homepage, skills, mcpServers, workdir }
+    manifest: { spec: HIRE_SPEC_V1, name, description, goal, character, accent, provider, model, effort, commandFlags, capabilities, isolate, author, homepage, skills, mcpServers, workdir }
   };
 }
 

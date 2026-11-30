@@ -99,7 +99,6 @@ Return EXACTLY this shape (omit optional fields you don't need; keep the spec st
   "effort": "high",
   "capabilities": ["code-review", "docs"],
   "isolate": false,
-  "tokenCap": 2000000,
   "author": "your name"
 }
 
@@ -550,15 +549,6 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
       const nextRepos = [projectCwd, ...repos.filter((r) => r !== projectCwd && r !== cwd)];
       try {
         const updated = await window.cth.updateConfig({ registeredRepos: nextRepos });
-        onConfigChange?.(updated);
-      } catch { /* best-effort */ }
-    }
-    // A hire manifest may carry a per-agent token budget — apply it to the
-    // latest agentTokenCaps map in main. Await it before advancing a batch: the
-    // next hire reuses this mounted modal and must not race a stale config write.
-    if (hireMeta?.tokenCap) {
-      try {
-        const updated = await window.cth.setAgentTokenCap(id, hireMeta.tokenCap);
         onConfigChange?.(updated);
       } catch { /* best-effort */ }
     }

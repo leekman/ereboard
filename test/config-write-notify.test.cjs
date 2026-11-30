@@ -19,7 +19,7 @@ require.cache[electron] = {
   exports: { app: { getPath: () => userData } }
 };
 
-const { writeConfig, readConfig, onConfigWritten, setAgentTokenCap, resetConfig } = loadTs('src/main/config.ts');
+const { writeConfig, readConfig, onConfigWritten, resetConfig } = loadTs('src/main/config.ts');
 
 test.after(() => fs.rmSync(userData, { recursive: true, force: true }));
 
@@ -43,20 +43,7 @@ test('a config write notifies subscribers with the persisted config', () => {
   off();
 });
 
-// Token caps and the reset below each save by their own route. These two keep
-// the announcement where every route passes through it.
-test('a token-cap write notifies too, not just writeConfig', () => {
-  const seen = [];
-  const off = onConfigWritten((next) => seen.push(next));
-
-  setAgentTokenCap('jim', 100);
-
-  assert.ok(seen.length >= 1);
-  assert.deepEqual(seen[seen.length - 1], readConfig());
-  assert.equal(seen[seen.length - 1].agentTokenCaps.jim, 100);
-  off();
-});
-
+// The reset below saves by its own route; keep the announcement where every route passes through it.
 test('resetting the config notifies as well', () => {
   const seen = [];
   const off = onConfigWritten((next) => seen.push(next));

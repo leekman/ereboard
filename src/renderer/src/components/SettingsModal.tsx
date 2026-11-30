@@ -227,15 +227,12 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
   };
 
   // --- circuit-breaker config (Lane A #6 canonical fields, widened view) ---
-  // Drives Jim's real breaker: floor-wide TOKEN budget (costCapTokens) + output-
-  // token velocity ceiling (circuitBreaker.tokenVelocityPerMin). The token cap
-  // replaced the old dollar cap as the user-facing budget.
+  // Drives Jim's real breaker: output-token velocity ceiling
+  // (circuitBreaker.tokenVelocityPerMin) + the behavioural limits.
   type BreakerCfgView = HarnessConfig & {
-    costCapTokens?: number;
     circuitBreaker?: { tokenVelocityPerMin?: number; enabled?: boolean; hardStop?: boolean; repeatedToolLimit?: number; errorStormLimit?: number };
   };
   const breakerCfg = config as BreakerCfgView;
-  const [agentBudget, setAgentBudget] = useState(breakerCfg.costCapTokens != null ? String(breakerCfg.costCapTokens) : '');
   const [velocityCeiling, setVelocityCeiling] = useState(breakerCfg.circuitBreaker?.tokenVelocityPerMin != null ? String(breakerCfg.circuitBreaker.tokenVelocityPerMin) : '');
   // v0.3.4: the four previously UI-less breaker fields get controls.
   const [brkEnabled, setBrkEnabled] = useState<boolean>(breakerCfg.circuitBreaker?.enabled !== false);
@@ -243,12 +240,10 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
   const [brkRepeated, setBrkRepeated] = useState(breakerCfg.circuitBreaker?.repeatedToolLimit != null ? String(breakerCfg.circuitBreaker.repeatedToolLimit) : '');
   const [brkErrStorm, setBrkErrStorm] = useState(breakerCfg.circuitBreaker?.errorStormLimit != null ? String(breakerCfg.circuitBreaker.errorStormLimit) : '');
   const budgetPatch = (): Partial<HarnessConfig> => {
-    const tokens = agentBudget.trim() === '' ? undefined : Number(agentBudget);
     const vel = velocityCeiling.trim() === '' ? undefined : Number(velocityCeiling);
     const rep = brkRepeated.trim() === '' ? undefined : Number(brkRepeated);
     const storm = brkErrStorm.trim() === '' ? undefined : Number(brkErrStorm);
     return {
-      costCapTokens: Number.isFinite(tokens as number) ? (tokens as number) : undefined,
       circuitBreaker: {
         ...(breakerCfg.circuitBreaker ?? {}),
         enabled: brkEnabled,
@@ -293,16 +288,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     if (dirty && !window.confirm(t('settings.unsavedWarning'))) return;
     onClose();
   };
-
-  const fmtBudgetTokens = (raw: string): string => {
-    const n = Number(raw);
-    if (!raw.trim() || !Number.isFinite(n) || n <= 0) return '';
-    if (n >= 1e9) return `${+(n / 1e9).toFixed(2)}B`;
-    if (n >= 1e6) return `${+(n / 1e6).toFixed(2)}M`;
-    if (n >= 1e3) return `${+(n / 1e3).toFixed(1)}K`;
-    return String(n);
-  };
-
 
   // --- Organisation trigger (peer messaging; configuration only for now) ------
   const orgTrigger = useStore((s) => s.orgTrigger);
@@ -367,7 +352,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
       if (!alive) return;
       const cc = c as BreakerCfgView;
       setNotifications(cc.notifications === true);
-      setAgentBudget(cc.costCapTokens != null ? String(cc.costCapTokens) : '');
       setVelocityCeiling(cc.circuitBreaker?.tokenVelocityPerMin != null ? String(cc.circuitBreaker.tokenVelocityPerMin) : '');
       const kgOn = (cc as { knowledgeGraph?: { enabled?: boolean } }).knowledgeGraph?.enabled === true;
       setKgEnabled(kgOn);
@@ -884,18 +868,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                             </PixelButton>
                           </div>
                           <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...labelStyle }}>
-                              {t('settings.autonomy.floorBudget')}
-                              <input
-                                type="number" min="0" step="100000" value={agentBudget}
-                                onChange={(e) => setAgentBudget(e.target.value)}
-                                placeholder={t('settings.autonomy.budgetPlaceholder')}
-                                style={{ ...inputStyle, width: 180 }}
-                              />
-                              <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>
-                                {fmtBudgetTokens(agentBudget) ? t('settings.autonomy.budgetEquals', { value: fmtBudgetTokens(agentBudget) }) : t('settings.autonomy.budgetTotal')}
-                              </span>
-                            </label>
                             <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...labelStyle }}>
                               {t('settings.autonomy.velocity')}
                               <input

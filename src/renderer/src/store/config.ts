@@ -96,12 +96,6 @@ export interface HarnessConfig {
   groqApiKey?: string;
   freeflowModel?: string;
   realtimeIdleDisconnectMs?: number;
-  costCapUsd?: number;
-  /** Hard total-token ceiling across active agents (the user-facing budget). */
-  costCapTokens?: number;
-  /** Per-agent total-token ceiling, keyed by agent id. Overrides the floor budget
-   *  for that agent's meter and trips the breaker for it alone. */
-  agentTokenCaps?: Record<string, number>;
   autoDeliveryPausedAgents?: string[];
   maxTurns?: number;
   circuitBreaker?: CircuitBreakerConfig;

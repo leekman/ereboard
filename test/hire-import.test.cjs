@@ -83,33 +83,6 @@ test('review UI exposes progress and an explicit skip without auto-spawn', () =>
   assert.doesNotMatch(importFlow, /spawnPty/);
 });
 
-test('batch token caps persist atomically before review advances', () => {
-  const modal = readFileSync('src/renderer/src/components/AddAgentModal.tsx', 'utf8');
-  const start = modal.indexOf('const submit = async');
-  const end = modal.indexOf('\n  return (', start);
-  const submitFlow = modal.slice(start, end);
-  const persistCap = submitFlow.indexOf('await window.cth.setAgentTokenCap');
-  const advance = submitFlow.indexOf('advanceHireReview()');
-
-  assert.ok(persistCap >= 0, 'submit must use the atomic single-agent config IPC');
-  assert.ok(advance > persistCap, 'the current cap must persist before the batch advances');
-  assert.match(submitFlow.slice(persistCap, advance), /onConfigChange\?\.\(updated\)/,
-    'the latest config must be returned to App before the next review');
-  assert.doesNotMatch(submitFlow, /agentTokenCaps:\s*\{\s*\.\.\.\(config\.agentTokenCaps/,
-    'renderer must never replace the cap map from a stale config snapshot');
-});
-
-test('Command Center sets and clears one cap through the atomic IPC', () => {
-  const panel = readFileSync('src/renderer/src/components/CommandCenterPanel.tsx', 'utf8');
-  const start = panel.indexOf('const setAgentCap =');
-  const end = panel.indexOf('\n\n  // The token meter', start);
-  const capFlow = panel.slice(start, end);
-
-  assert.ok(start >= 0 && end > start, 'Command Center cap handler is present');
-  assert.match(capFlow, /window\.cth\.setAgentTokenCap\(id, tokens\)/);
-  assert.doesNotMatch(capFlow, /updateConfig\(\{\s*agentTokenCaps/);
-});
-
 test('workdir: a relative sub-path is accepted and kept', () => {
   const r = validateHireManifest({ ...manifest('Jim'), workdir: 'packages/services/live.global-exam.com' });
   assert.equal(r.ok, true, r.errors.join('; '));

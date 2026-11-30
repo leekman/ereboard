@@ -134,7 +134,7 @@ export function WorkersTab() {
                     {w.idleMs === null ? t('workersTab.ptyGone') : t('workersTab.idle', { age: relAge(w.idleMs) })}
                   </span>
                   <span title={t('workersTab.tokensTitle')}>
-                    {t('workersTab.tokens', { value: fmtTokens(w.tokensUsed) })}{w.tokenCap !== null ? ` / ${fmtTokens(w.tokenCap)}` : ` · ${t('workersTab.uncapped')}`}
+                    {t('workersTab.tokens', { value: fmtTokens(w.tokensUsed) })}
                   </span>
                 </div>
               </div>

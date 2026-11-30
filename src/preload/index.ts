@@ -234,9 +234,6 @@ export interface HarnessConfig {
   freeflowModel?: string;
   realtimeVoiceEnabled?: boolean;
   realtimeIdleDisconnectMs?: number;
-  costCapUsd?: number;
-  costCapTokens?: number;
-  agentTokenCaps?: Record<string, number>;
   autoDeliveryPausedAgents?: string[];
   maxTurns?: number;
   circuitBreaker?: CircuitBreakerConfig;
@@ -474,7 +471,6 @@ export interface WorkerSnapshot {
   ageMs: number;
   idleMs: number | null;        // null = PTY already gone
   tokensUsed: number;
-  tokenCap: number | null;      // effective cap; null = unlimited (the default)
   releasing: boolean;
   status: 'releasing' | 'working';
 }
@@ -576,9 +572,6 @@ const api = {
     ipcRenderer.invoke('config:get'),
   updateConfig: (patch: Partial<HarnessConfig>): Promise<HarnessConfig> =>
     ipcRenderer.invoke('config:update', patch),
-  /** Set or clear one per-agent token ceiling against main's latest config. */
-  setAgentTokenCap: (agentId: string, tokenCap?: number): Promise<HarnessConfig> =>
-    ipcRenderer.invoke('config:setAgentTokenCap', agentId, tokenCap),
   ensureHarnessHome: (path: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('config:ensureHome', path),
   /** Change the harness home folder. 'move' copies the existing hive + palace

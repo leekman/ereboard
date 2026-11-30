@@ -10,7 +10,6 @@ import {
   type AgentProvider
 } from '../shared/agentProvider';
 import { defaultMcpDefaults } from '../shared/mcpCatalog';
-import { MAX_AGENT_TOKEN_CAP } from '../shared/tokenCaps';
 import { expandTilde, normalizeHiveHome } from './fs';
 import type { IntegrationRecord } from '../shared/integrations';
 import {
@@ -137,10 +136,12 @@ export const COMPACT_MAINTENANCE_MISSION: ScheduledMission = {
  *  so an interval the user tuned by hand is left exactly where they put it. */
 const LEGACY_COMPACT_MAINTENANCE_INTERVAL_MS = 3_600_000;
 
+/** Spending-cap keys removed with the subscription-only switch. */
+const REMOVED_CONFIG_KEY = /^(?:costCap\w*|agentToken\w*|defaultWorkerTokenCap)$/;
+
 /** Circuit-breaker thresholds (Lane A #6.6b). The breaker runs inside the
  *  heartbeat beat, so it only ticks when the heartbeat is enabled. Trip
- *  conditions are behavioral by default; `costCapUsd` is the only $-based one and
- *  is unset by default (a hardcoded dollar default would be arbitrary). Defaults
+ *  conditions are purely behavioral (no dollar or token budgets). Defaults
  *  are deliberately conservative and steer-first — `hardStop` is OFF unless the
  *  user opts in, so the breaker never auto-kills a healthy long-runner. */
 export interface CircuitBreakerConfig {
@@ -233,22 +234,6 @@ export interface HarnessConfig {
    *  later delete makes the mission reappear DISABLED on next boot (compaction is
    *  required, so it's never silently lost — only user-disabled). */
   compactMaintenanceSeeded?: boolean;
-  /** DEPRECATED (v0.3.4): config-file only, no UI anywhere. Hard dollar ceiling
-   *  across all active agents. Still enforced if present so legacy configs keep
-   *  their guard, but the token cap (costCapTokens) is the real budget —
-   *  scheduled for removal next release. */
-  costCapUsd?: number;
-  /** Hard TOKEN ceiling (total tokens across all active agents) before the
-   *  breaker trips. The user-facing budget — set in Settings. Opt-in like the
-   *  $-cap; total = input + output + cacheRead + cacheCreation, summed across the
-   *  floor (the biggest token spender is blamed). */
-  costCapTokens?: number;
-  /** Per-agent token ceiling, keyed by agent id. When an agent's own WORK tokens
-   *  (input + output + cacheCreation — cacheRead excluded, see breaker.ts #189)
-   *  exceed its cap the breaker trips that agent alone (independent of the floor
-   *  budget, which sums all kinds). Set from each agent's card in the Command
-   *  Center. */
-  agentTokenCaps?: Record<string, number>;
   /** Agent ids whose automatic inbox/queue delivery is paused. Pending messages
    *  stay durable until the operator explicitly resumes delivery. */
   autoDeliveryPausedAgents?: string[];
@@ -267,14 +252,6 @@ export interface HarnessConfig {
    *  handle, never the secret value (secrets live encrypted in a separate file via
    *  Electron safeStorage — see src/main/integrations.ts). Default []. */
   integrations?: IntegrationRecord[];
-  /** Default per-worker TOTAL-token cap (input+output+cache) applied to every
-   *  god-triggered ephemeral worker; a worker's own spawn-request `tokenCap`
-   *  overrides it. When the effective cap is exceeded the worker is reaped (its
-   *  committed work preserved) and god is informed. This is PLUMBING for a later
-   *  budget feature: per the human directive there is NO per-worker cap today, so
-   *  the default is 0 = UNLIMITED — the mechanism is wired but never throttles
-   *  unless someone explicitly sets a positive cap (per request or here). */
-  defaultWorkerTokenCap?: number;
   /** Circuit-breaker thresholds (Lane A #6.6b). Unset = conservative defaults. */
   circuitBreaker?: CircuitBreakerConfig;
   /** Enterprise Knowledge Graph (multimodal context for agents). Default OFF. */
@@ -377,7 +354,6 @@ const DEFAULTS: HarnessConfig = {
   maxConcurrentWorkers: 4,
   workerIdleTimeoutMinutes: 20,
   integrations: [],
-  defaultWorkerTokenCap: 0, // 0 = unlimited (human directive: NO per-worker cap)
   semanticMemory: true,
   embeddingModel: 'minilm',
   missions: [OPS_STANDUP_MISSION],
@@ -496,10 +472,10 @@ export function readConfig(): HarnessConfig {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return withTriggerDefaults({ ...DEFAULTS });
     }
-    // Keys of removed features (Slack, webhooks) are dropped on read, so the
-    // next write no longer carries them.
+    // Keys of removed features (Slack, webhooks, spending caps) are dropped on
+    // read, so the next write no longer carries them.
     for (const k of Object.keys(parsed)) {
-      if (k.startsWith('slack') || k.startsWith('webhook')) delete parsed[k];
+      if (k.startsWith('slack') || k.startsWith('webhook') || REMOVED_CONFIG_KEY.test(k)) delete parsed[k];
     }
     return normalizeStoredHomes(migrateTriggersV1(withTriggerDefaults({ ...DEFAULTS, ...parsed })));
   } catch {
@@ -615,37 +591,6 @@ export function writeConfig(patch: Partial<HarnessConfig>): HarnessConfig {
     next.recentHives = recentHives;
   }
   return persistConfig(next);
-}
-
-/** Set or clear one agent's token ceiling against the latest config on disk.
- *
- * Renderer config objects are snapshots. Replacing `agentTokenCaps` from one of
- * those snapshots loses caps written since the snapshot was read (most visibly
- * while reviewing a batch of imported hires). Keep the read-modify-write in the
- * synchronous main process so each call merges with the result of the previous
- * one before returning the updated config to the renderer. */
-export function setAgentTokenCap(agentId: unknown, tokenCap: unknown): HarnessConfig {
-  if (typeof agentId !== 'string' || agentId.trim().length === 0) {
-    throw new Error('invalid agent token cap');
-  }
-  if (
-    tokenCap !== undefined
-    && (
-      typeof tokenCap !== 'number'
-      || !Number.isInteger(tokenCap)
-      || tokenCap <= 0
-      || tokenCap > MAX_AGENT_TOKEN_CAP
-    )
-  ) throw new Error('invalid agent token cap');
-
-  const current = readConfig();
-  const agentTokenCaps = { ...(current.agentTokenCaps ?? {}) };
-  if (tokenCap === undefined) delete agentTokenCaps[agentId];
-  else agentTokenCaps[agentId] = tokenCap;
-  return persistConfig({
-    ...current,
-    agentTokenCaps
-  });
 }
 
 /** Wipe the persisted config back to first-run defaults so the app boots into

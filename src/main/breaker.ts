@@ -71,21 +71,6 @@ const rank = (l: BreakerLevel): number => LEVELS.indexOf(l);
 const actionFor = (l: BreakerLevel): BreakerAction =>
   l === 'steering' ? 'steer' : l === 'constrained' ? 'constrain' : l === 'stopped' ? 'stop' : 'none';
 
-/** Total tokens in a cumulative sample (all kinds), 0 when unknown. The figure
- *  for display and cost, and the one the floor budget (costCapTokens) sums. */
-const tokensOf = (s: AgentUsageSample | null): number =>
-  s ? s.input + s.output + s.cacheRead + s.cacheCreation : 0;
-
-/** Tokens an agent's own WORK put through the model — prompt input, generated
- *  output, context newly written to the cache — 0 when unknown. Excludes
- *  cacheRead: cached context is re-billed on every request, so that part of the
- *  total grows with the request count against a large fixed context, not with
- *  what the agent does (#189: 98.6% and 99.2% of the counted figure at the rows
- *  where two agents crossed a 4M cap, 4–6 minutes into a session). A per-agent
- *  BUDGET is tested against this; tokensOf() stays the display/cost figure. */
-const workTokensOf = (s: AgentUsageSample | null): number =>
-  s ? s.input + s.output + s.cacheCreation : 0;
-
 const DEFAULTS = {
   enabled: true,
   hardStop: false,
@@ -138,7 +123,7 @@ interface AgentBreakerState {
 export class CircuitBreaker {
   private agents = new Map<string, AgentBreakerState>();
 
-  constructor(private getConfig: () => CircuitBreakerConfig & { costCapUsd?: number; costCapTokens?: number; agentTokenCaps?: Record<string, number> }) {}
+  constructor(private getConfig: () => CircuitBreakerConfig) {}
 
   private cfg() {
     const c = this.getConfig() ?? {};
@@ -147,10 +132,7 @@ export class CircuitBreaker {
       hardStop: c.hardStop ?? DEFAULTS.hardStop,
       repeatedToolLimit: c.repeatedToolLimit ?? DEFAULTS.repeatedToolLimit,
       errorStormLimit: c.errorStormLimit ?? DEFAULTS.errorStormLimit,
-      tokenVelocityPerMin: c.tokenVelocityPerMin ?? DEFAULTS.tokenVelocityPerMin,
-      costCapUsd: c.costCapUsd,
-      costCapTokens: c.costCapTokens,
-      agentTokenCaps: c.agentTokenCaps
+      tokenVelocityPerMin: c.tokenVelocityPerMin ?? DEFAULTS.tokenVelocityPerMin
     };
   }
 
@@ -268,38 +250,9 @@ export class CircuitBreaker {
       return decisions;
     }
 
-    // Cost cap is floor-wide: sum cumulative usd, blame the single biggest spender
-    // so one runaway doesn't trip the whole floor.
-    let topSpender: string | null = null;
-    if (typeof cfg.costCapUsd === 'number' && cfg.costCapUsd > 0) {
-      let total = 0; let max = -1;
-      for (const i of inputs) {
-        const usd = i.sample?.usd ?? 0;
-        total += usd;
-        if (usd > max) { max = usd; topSpender = i.agentId; }
-      }
-      if (total <= cfg.costCapUsd) topSpender = null; // under cap — nobody blamed
-    }
-
-    // Token cap (the user-facing budget): same floor-wide logic on total tokens.
-    let topTokenSpender: string | null = null;
-    if (typeof cfg.costCapTokens === 'number' && cfg.costCapTokens > 0) {
-      let total = 0; let max = -1;
-      for (const i of inputs) {
-        const tok = tokensOf(i.sample);
-        total += tok;
-        if (tok > max) { max = tok; topTokenSpender = i.agentId; }
-      }
-      if (total <= cfg.costCapTokens) topTokenSpender = null; // under cap
-    }
-
     for (const input of inputs) {
       const s = this.get(input.agentId);
-      const trip = this.evaluate(
-        input, s, cfg, nowMs,
-        input.agentId === topSpender, cfg.costCapUsd,
-        input.agentId === topTokenSpender, cfg.costCapTokens
-      );
+      const trip = this.evaluate(input, s, cfg, nowMs);
       // remember the cumulative baseline for next beat's velocity diff
       if (input.sample) s.lastSample = input.sample;
 
@@ -329,11 +282,7 @@ export class CircuitBreaker {
     input: BreakerInput,
     s: AgentBreakerState,
     cfg: ReturnType<CircuitBreaker['cfg']>,
-    nowMs: number,
-    isTopSpender: boolean,
-    costCapUsd: number | undefined,
-    isTopTokenSpender: boolean,
-    costCapTokens: number | undefined
+    nowMs: number
   ): { tripping: boolean; reason: string } {
     // (b) repeated identical tool calls
     if (s.repeatCount >= cfg.repeatedToolLimit) {
@@ -342,27 +291,6 @@ export class CircuitBreaker {
     // (b) api_error storm
     if (s.errorCount >= cfg.errorStormLimit) {
       return { tripping: true, reason: `error storm: ${s.errorCount} consecutive api errors/retries` };
-    }
-    // (a) per-agent token limit — this agent's own WORK tokens over its configured
-    // cap. Measured without cacheRead (#189): tested against the all-kinds total,
-    // a cap is a timer on session length — context re-read on every request
-    // dominates it — and an agent stopped four minutes in for re-reads it does not
-    // control learns to distrust the breaker. The reason names both figures so an
-    // operator can see what tripped and what the agent cost.
-    const perAgentCap = cfg.agentTokenCaps?.[input.agentId];
-    if (typeof perAgentCap === 'number' && perAgentCap > 0) {
-      const work = workTokensOf(input.sample);
-      if (work > perAgentCap) {
-        return { tripping: true, reason: `token limit: ${work.toLocaleString()} work tokens over the agent cap of ${perAgentCap.toLocaleString()} (${tokensOf(input.sample).toLocaleString()} total incl. cache reads)` };
-      }
-    }
-    // (a) cost cap — floor total over cap, this agent is the biggest spender
-    if (isTopSpender && typeof costCapUsd === 'number') {
-      return { tripping: true, reason: `cost cap: floor total over $${costCapUsd} (top spender $${(input.sample?.usd ?? 0).toFixed(2)})` };
-    }
-    // (a) token cap — floor total tokens over cap, this agent is the biggest spender
-    if (isTopTokenSpender && typeof costCapTokens === 'number') {
-      return { tripping: true, reason: `token cap: floor total over ${costCapTokens.toLocaleString()} tokens (top spender ${tokensOf(input.sample).toLocaleString()})` };
     }
     // (a) token-velocity spike — diff cumulative output across consecutive beats.
     // Skipped entirely while a compaction is in flight (+ trailing grace): a

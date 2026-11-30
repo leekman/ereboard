@@ -35,7 +35,6 @@ SPÉCIFICATION D'UN AGENT (munder-difflin/hire@1) — objet JSON avec ces clés 
 - "capabilities": ≤ 12 étiquettes de ≤ 40 caractères
 - "isolate": booléen (travailler dans un worktree git isolé)
 - "workdir": optionnel, ≤ 200 caractères, chemin relatif à la racine du repo (sous-projet d'un monorepo), sans ".." ni chemin absolu
-- "tokenCap": entier positif (plafond de tokens)
 - "skills": ≤ 8 ids parmi : md-hive-sync, md-fetch-summarize, md-audit
 - "mcpServers": ≤ 8 ids parmi : sequential-thinking (safe-readonly), time (safe-readonly), fetch (safe-readonly), context7 (safe-readonly), filesystem (safe-readonly), git (safe-readonly), github-token (secret), db (secret), email-calendar (secret), search-with-key (secret)
 - Ne PAS renseigner `character`, `accent`, `author`, `homepage`.
