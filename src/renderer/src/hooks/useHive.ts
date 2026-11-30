@@ -25,18 +25,19 @@ import { acquireTerminal, resetTerminal, isTerminalAutomationSafe } from '@/comp
 import { canDeliverToAgent, deliverWithAcknowledgement, checkPrecondition } from './queueDelivery';
 import { OFFICE_CAST, DEFAULT_CHARACTER } from '@/agents/cast';
 
-const GOD_ID = 'god';
+import { GOD_ID, godPtyIdFor, isGodPtyId } from '@shared/ptyIds';
+import { floorHiveKey } from '@/store/floorPty';
 /** Accent palette for MAIN-spawned (voice-hired) agents — picked deterministically
  *  from the agent id so the same agent always gets the same colour. Mirrors the
  *  AddAgentModal palette. */
 const SPAWN_ACCENTS = ['coral', 'mint', 'sky', 'lemon', 'lilac', 'peach'] as const;
-const GOD_PTY = `pty-${GOD_ID}`;
 
 /** The god agent's floor entry. Shared by the spawn path and the "already
  *  running" path: god's PTY is one per process, so a floor opened after another
  *  one booted him finds him live but has no entry for him in its own roster. */
 function buildGodAgent(
   config: HarnessConfig,
+  godPty: string,
   godName: string,
   command: string,
   godProvider: AgentProvider,
@@ -55,7 +56,7 @@ function buildGodAgent(
     action: 'running the floor',
     progress: 0,
     currentStation: 'desk',
-    ptyId: GOD_PTY,
+    ptyId: godPty,
     command: command.trim(),
     provider: godProvider,
     model: godModel,
@@ -408,12 +409,15 @@ export function useHive(config: HarnessConfig | null): void {
   // 1) Bootstrap the god agent (source of truth = live PTYs, to dodge restarts).
   useEffect(() => {
     if (!config?.onboardingComplete || !config.harnessHome) return;
+    const hiveKey = floorHiveKey();
+    if (!hiveKey) return; // étage pas encore lié à un hive : rien à lancer
+    const godPty = godPtyIdFor(hiveKey);
     let cancelled = false;
     useStore.getState().setGodStatus('booting');
     const t = setTimeout(async () => {
       if (cancelled) return;
       const live = await window.cth.listPtys().catch(() => []);
-      if (live.some((p) => p.id === GOD_PTY)) { // already running — keep restored entry
+      if (live.some((p) => isGodPtyId(p.id))) { // already running — keep restored entry
         if (cancelled) return;
         // Started by ANOTHER floor: this floor's roster has no entry for him, so
         // add one or he would be invisible here.
@@ -425,6 +429,7 @@ export function useHive(config: HarnessConfig | null): void {
             const godModel = config.godModel;
             useStore.getState().addAgent(buildGodAgent(
               config,
+              godPty,
               resolveGodName(reg?.agents?.[GOD_ID]?.name),
               buildSpawnCommand(config, godModel, godProvider),
               godProvider,
@@ -452,7 +457,7 @@ export function useHive(config: HarnessConfig | null): void {
       const command = buildSpawnCommand(config, godModel, godProvider);
       const [exe, ...args] = tokenizeCommand(command.trim());
       const res = await window.cth.spawnPty({
-        id: GOD_PTY,
+        id: godPty,
         cwd: config.harnessHome!,
         command: exe,
         provider: godProvider,
@@ -469,7 +474,7 @@ export function useHive(config: HarnessConfig | null): void {
       });
       if (cancelled) { godSpawning.current = false; return; }
       if (!res.ok) { godSpawning.current = false; useStore.getState().setGodStatus('failed'); return; }
-      useStore.getState().addAgent(buildGodAgent(config, godName, command, godProvider, godModel));
+      useStore.getState().addAgent(buildGodAgent(config, godPty, godName, command, godProvider, godModel));
       useStore.getState().setGodStatus('ready');
 
       // Kick Michael off once his TUI is up. Always re-enable remote control so
@@ -489,14 +494,14 @@ export function useHive(config: HarnessConfig | null): void {
           if (remoteCommand) {
             // settleMs pauses the chain ~1.5s after /remote-control before the
             // orientation prompt (fresh spawns only) is submitted next.
-            await submitToPty(GOD_PTY, remoteCommand, godProvider, REMOTE_CONTROL_SETTLE_MS);
+            await submitToPty(godPty, remoteCommand, godProvider, REMOTE_CONTROL_SETTLE_MS);
           }
           if (!cancelled && !resumedGod) {
             // A type-into-tui god (Crush) can't ride its hive protocol on argv, so the
             // main process hands it back as seedPrompt — type it FIRST (identity), then
             // the orientation kick. Serialized via writeChains so they can't jam. (ondev-b)
-            if (res.seedPrompt) await submitToPty(GOD_PTY, res.seedPrompt, godProvider);
-            await submitToPty(GOD_PTY, INITIAL_GOD_PROMPT, godProvider);
+            if (res.seedPrompt) await submitToPty(godPty, res.seedPrompt, godProvider);
+            await submitToPty(godPty, INITIAL_GOD_PROMPT, godProvider);
           }
         } catch { /* PTY may have died during startup */ }
         finally { bootGraceUntil.current[GOD_ID] = 0; }

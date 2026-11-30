@@ -30,6 +30,7 @@ import {
   isClaudeProvider
 } from '@/store/config';
 import { useRtl } from '@/i18n/useDirection';
+import { floorPtyId } from '@/store/floorPty';
 import { existingAgentsOf, modelIdsByProvider, repoSubPath, seedHireCwd, workdirOf } from './composeTeamFlow';
 
 const ACCENTS: AccentColorName[] = ['coral', 'mint', 'sky', 'lemon', 'lilac', 'peach'];
@@ -460,7 +461,8 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
 
     setBusy(true);
     const id = uniqueId(name);
-    const ptyId = `pty-${id}`;
+    const ptyId = floorPtyId(id);
+    if (!ptyId) { setError(tr('addAgent.errNoHive')); setBusy(false); return; }
     // Split the editable command field into argv-style pieces for node-pty.
     // Quote-aware so an agy model label like "Gemini 3.1 Pro (High)" — or any
     // auto-mode flags appended to the command — stays one argument.

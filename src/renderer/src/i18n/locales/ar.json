@@ -600,6 +600,7 @@
     "errName": "الاسم مطلوب",
     "errFolder": "اختر مجلدًا أولًا",
     "errCommand": "الأمر مطلوب",
+    "errNoHive": "لا يوجد خلية مرتبطة بهذا الطابق بعد",
     "hireProgress": "التعيين {{current}} من {{total}}",
     "skipHire": "تخطَّ التعيين",
     "effort": "الجهد",

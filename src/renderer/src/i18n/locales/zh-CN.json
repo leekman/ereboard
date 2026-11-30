@@ -600,6 +600,7 @@
     "errName": "必须填写名字",
     "errFolder": "请先选择文件夹",
     "errCommand": "必须填写命令",
+    "errNoHive": "此楼层尚未绑定蜂巢",
     "hireProgress": "hire 第 {{current}} / {{total}} 项",
     "skipHire": "跳过 hire",
     "effort": "推理强度",

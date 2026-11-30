@@ -1,6 +1,7 @@
 import { floorRepo as storeFloorRepo, type Agent, type PersistedAgent } from './store';
 import { buildSpawnCommand, inferAgentProvider, tokenizeCommand, type HarnessConfig } from './config';
 import { roleForHiveSpawn } from '@shared/agentRole';
+import { floorPtyId } from './floorPty';
 
 export type RestoreNote = 'worktree-gone' | 'workdir-gone';
 
@@ -94,7 +95,9 @@ export async function respawnAgent(
       return { agent: null, error: 'no saved command' };
     }
     const [exe, ...args] = tokenizeCommand(command);
-    const ptyId = a.ptyId ?? `pty-${a.id}`;
+    // Toujours recalculé : un `a.ptyId` persisté peut avoir l'ancien format (`pty-alice`).
+    const ptyId = floorPtyId(a.id);
+    if (!ptyId) return { agent: null, error: 'no hive' };
     // Le worktree d'un agent isolé survit au redémarrage : on y rentre (au bon
     // sous-dossier) au lieu de le ré-isoler. S'il a été supprimé, gitIsRepo est faux
     // et on retombe sur le cwd d'origine.
