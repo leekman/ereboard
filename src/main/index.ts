@@ -33,6 +33,7 @@ import type { AgentMeta, HiveMessage, HiveTask } from './hive';
 import { HarnessRuntime, type WorkerRec } from './harnessRuntime';
 import { HarnessRegistry } from './harnessRegistry';
 import { harnessKey, normalizeHome } from './harnessKey';
+import { missionTargets, planLastRunMigration } from './missionTargets';
 import type { BreakerInput } from './breaker';
 import { CumulativeSampleGate, type UsageProvider } from './usage';
 import type { MemoryStatus } from './memory';
@@ -820,6 +821,25 @@ function clearMissionTimers(): void {
   missionTimers.clear();
 }
 
+/** Snapshot of every active hive for missionTargets (non-archived agents only). */
+function harnessViews(): { key: string; godId: string | null; agentIds: string[] }[] {
+  return harnesses.all().map((rt) => {
+    let godId: string | null = null;
+    let agentIds: string[] = [];
+    try {
+      const reg = rt.hive.registry();
+      godId = reg.godId ?? null;
+      agentIds = Object.entries(reg.agents).filter(([, a]) => !a.archived).map(([id]) => id);
+    } catch { /* hive not ready */ }
+    return { key: rt.key, godId, agentIds };
+  });
+}
+
+/** Let each hive's SCHEDULES panel refresh its "last fired" without a reload. */
+function emitMissionsUpdated(): void {
+  for (const rt of harnesses.all()) rt.emit('missions:updated', undefined);
+}
+
 /** Rebuild the scheduler from persisted config: clear every existing timer,
  *  then arm each enabled mission honoring its lastFiredAt — a setTimeout for the
  *  time remaining until its next due fire, which then settles into a steady
@@ -847,12 +867,10 @@ function syncMissions(): void {
         // Gate on `kind!=='compact'` ALONE — that already excludes the compact mission;
         // we deliberately do NOT add `&& m.body`, so other (dispatch) missions keep
         // their prior behaviour, including the historical empty-body send (Pam N1).
-        // TODO(T7): target through missionTargets (an agent id only reaches the
-        // hives that have it). Until then every running hive gets the dispatch —
-        // with one hive, exactly today's behaviour.
         if (m.kind !== 'compact') {
-          for (const rt of harnesses.all()) {
-            if (rt.hive.enabled()) rt.hive.send({ to: m.to, act: 'request', subject: m.label, body: m.body }, 'scheduler');
+          for (const t of missionTargets(m.to, harnessViews())) {
+            const rt = harnesses.all().find((r) => r.key === t.key);
+            if (rt?.hive.enabled()) rt.hive.send({ to: t.agentId, act: 'request', subject: m.label, body: m.body }, 'scheduler');
           }
         }
         // Auto-compact: do NOT jam /compact into busy terminals. Hand it to the
@@ -874,7 +892,7 @@ function syncMissions(): void {
         );
         writeConfig({ missions: next });
         // Let the SCHEDULES panel refresh its "last fired" without a reload (#2.3).
-        try { liveWebContents()?.send('missions:updated'); } catch { /* window gone */ }
+        emitMissionsUpdated();
       } catch (e) {
         console.error('[scheduler] mission', m.id, e);
       }
@@ -937,33 +955,71 @@ const contextTimers = new Map<'compact' | 'clear', MissionTimer>();
  *  boot, a settings edit, a wake from sleep — would restart a 2h cadence from
  *  zero, and an operator who edits the rule twice a day would never see it fire. */
 const CONTEXT_LAST_RUN_KV_KEY = 'triggers.context.lastRun';
-let contextLastRun: Record<string, number> | null = null;
+/** Per-hive maps (kv `triggers.context.lastRun.<key>`), cached after first access. */
+const contextLastRun = new Map<string, Record<string, number>>();
+let contextLastRunMigrated = false;
 
-function contextRunMap(): Record<string, number> {
-  if (!contextLastRun) {
-    try { contextLastRun = persist.getKv<Record<string, number>>(CONTEXT_LAST_RUN_KV_KEY) ?? {}; }
-    catch { contextLastRun = {}; }
-  }
-  return contextLastRun;
+/** The hive the legacy global value belongs to: the configured `harnessHome`. */
+function configuredHomeKey(): string | null {
+  const home = readConfig().harnessHome;
+  return home ? harnessKey(home) : null;
 }
 
-/** When the rule last ran. An UNRECORDED half is stamped NOW rather than read as
- *  the epoch: `remaining` would otherwise clamp to 0 and compact every terminal
+/** One-time (idempotent) move of the legacy global value under the configured hive's key. */
+function migrateLegacyContextLastRun(): void {
+  if (contextLastRunMigrated) return;
+  contextLastRunMigrated = true;
+  try {
+    const homeKey = configuredHomeKey();
+    const plan = planLastRunMigration({
+      legacy: persist.getKv<Record<string, number>>(CONTEXT_LAST_RUN_KV_KEY),
+      homeKey,
+      existing: homeKey ? persist.getKv<Record<string, number>>(`${CONTEXT_LAST_RUN_KV_KEY}.${homeKey}`) : undefined
+    });
+    if (plan.copyTo && homeKey) persist.setKv(`${CONTEXT_LAST_RUN_KV_KEY}.${homeKey}`, plan.copyTo);
+    if (plan.deleteLegacy) persist.deleteKv(CONTEXT_LAST_RUN_KV_KEY);
+  } catch { /* DB best-effort */ }
+}
+
+function contextRunMap(key: string): Record<string, number> {
+  migrateLegacyContextLastRun();
+  let map = contextLastRun.get(key);
+  if (!map) {
+    try { map = persist.getKv<Record<string, number>>(`${CONTEXT_LAST_RUN_KV_KEY}.${key}`) ?? {}; }
+    catch { map = {}; }
+    contextLastRun.set(key, map);
+  }
+  return map;
+}
+
+/** Keys the timers stamp: every active hive, plus the configured one (it may not be running yet). */
+function contextRunKeys(): string[] {
+  const keys = new Set(harnesses.all().map((rt) => rt.key));
+  const home = configuredHomeKey();
+  if (home) keys.add(home);
+  return [...keys];
+}
+
+/** When the rule last ran (most recent across hives). An UNRECORDED half is stamped NOW rather
+ *  than read as the epoch: `remaining` would otherwise clamp to 0 and compact every terminal
  *  the instant the app boots. It is the same trap `ensureDefaultMissions` avoids
  *  by stamping `lastFiredAt` when it seeds a mission — a first launch should wait
  *  a full cadence, not open with an interruption. */
 function contextLastRunAt(action: 'compact' | 'clear'): number {
-  const map = contextRunMap();
-  const v = map[action];
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  return stampContextRun(action);
+  let best: number | null = null;
+  for (const key of contextRunKeys()) {
+    const v = contextRunMap(key)[action];
+    if (typeof v === 'number' && Number.isFinite(v) && (best === null || v > best)) best = v;
+  }
+  return best ?? stampContextRun(action);
 }
 
-function stampContextRun(action: 'compact' | 'clear'): number {
-  const map = contextRunMap();
-  const at = Date.now();
-  map[action] = at;
-  try { persist.setKv(CONTEXT_LAST_RUN_KV_KEY, map); } catch { /* DB best-effort */ }
+function stampContextRun(action: 'compact' | 'clear', at: number = Date.now()): number {
+  for (const key of contextRunKeys()) {
+    const map = contextRunMap(key);
+    map[action] = at;
+    try { persist.setKv(`${CONTEXT_LAST_RUN_KV_KEY}.${key}`, map); } catch { /* DB best-effort */ }
+  }
   return at;
 }
 
@@ -988,13 +1044,12 @@ function clearContextTimers(): void {
  *  and the context trigger's own timer — so there is exactly one path from main
  *  to the renderer for each action. */
 function emitContextTrigger(action: 'compact' | 'clear', rule: ContextRule): void {
-  // TODO(T7): emitted per hive via rt.emit.
-  try { liveWebContents()?.send('trigger:context', { action, rule }); } catch { /* window gone */ }
+  for (const rt of harnesses.all()) rt.emit('trigger:context', { action, rule });
   // TRANSITIONAL ALIAS: the renderer still carries the pre-Triggers
   // `mission:autoCompact` listener as a fallback. Both fire for compact until
   // every consumer has moved to `trigger:context`; then this line goes.
   if (action === 'compact') {
-    try { liveWebContents()?.send('mission:autoCompact'); } catch { /* window gone */ }
+    for (const rt of harnesses.all()) rt.emit('mission:autoCompact', undefined);
   }
 }
 
@@ -1118,9 +1173,7 @@ function ensureDefaultMissions(): void {
     // …and its elapsed time, so retiring the mission mid-cycle doesn't restart a
     // 2h cadence from zero (the timers honour last-run exactly as arming did).
     if (typeof retiring.lastFiredAt === 'number' && retiring.lastFiredAt > 0) {
-      const map = contextRunMap();
-      map.compact = retiring.lastFiredAt;
-      try { persist.setKv(CONTEXT_LAST_RUN_KV_KEY, map); } catch { /* DB best-effort */ }
+      stampContextRun('compact', retiring.lastFiredAt);
     }
     console.log('[triggers] retired the compact-maintenance mission into contextTrigger.compact',
       `(enabled: ${retiring.enabled}, everyMs: ${retiring.intervalMs})`);
@@ -1477,8 +1530,7 @@ function armHeartbeat(m: ScheduledMission): void {
       // Re-engage god when the floor is quiet OR when real agent/human mail is
       // waiting in god's inbox — the latter is independent of floor-quiet so a
       // worker's reply doesn't sit unread while other agents keep the floor busy.
-      // Each running hive is judged on its own floor (TODO(T7): per-hive
-      // cadence). The shared timer backs off when any hive was re-engaged, and
+      // Each running hive is judged on its own floor. The shared timer backs off when any hive was re-engaged, and
       // tightens only when none was and some hive looks wedged.
       let reengaged = false;
       let stuck = false;
@@ -1498,7 +1550,7 @@ function armHeartbeat(m: ScheduledMission): void {
       }
       const cur = readConfig().missions ?? [];
       writeConfig({ missions: cur.map((x) => (x.id === m.id ? { ...x, lastFiredAt: Date.now() } : x)) });
-      try { liveWebContents()?.send('missions:updated'); } catch { /* window gone */ }
+      emitMissionsUpdated();
     } catch (e) {
       console.error('[heartbeat]', e);
     }

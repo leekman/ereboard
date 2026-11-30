@@ -128,6 +128,12 @@ export class PersistStore {
     ).run(key, JSON.stringify(value), Date.now());
   }
 
+  /** Remove a kv entry (no-op if absent). */
+  deleteKv(key: string): void {
+    if (!this.db) return;
+    this.db.prepare('DELETE FROM kv WHERE key = ?').run(key);
+  }
+
   // ─── command history (net-new) ─────────────────────────────────────────────
 
   /** Record one submitted prompt. Empty text or missing agent id are ignored. */
