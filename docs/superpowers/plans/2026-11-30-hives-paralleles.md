@@ -71,7 +71,7 @@ sur les runtimes actifs — plus jamais via `readConfig().harnessHome`.
 
 ---
 
-### Tâche 0a : Supprimer Slack
+### Task 0a: Supprimer Slack
 
 **Files :**
 - Delete : `src/main/slack.ts`, `src/main/slack-trigger.cjs`, `resources/md-slack-reply.cjs`, `test/slack.test.cjs`
@@ -100,7 +100,7 @@ asserte qu'il ne jette pas et que `harnessHome` est conservé.
 - [ ] **Step 4 : vérifier** — test vert, `npm run typecheck`, `npm run test:focused`.
 - [ ] **Step 5 : commit** `chore: supprimer l'intégration Slack`.
 
-### Tâche 0b : Supprimer les webhooks et l'historique des triggers
+### Task 0b: Supprimer les webhooks et l'historique des triggers
 
 **Files :**
 - Delete : `src/main/webhook.ts`, `src/main/triggerHistory.ts` (n'enregistre que des événements webhook),
@@ -119,7 +119,7 @@ asserte qu'il ne jette pas et que `harnessHome` est conservé.
 - [ ] **Step 4 :** test vert + typecheck + test:focused.
 - [ ] **Step 5 :** commit `chore: supprimer les webhooks et l'historique des triggers`.
 
-### Tâche 0c : Supprimer les plafonds de dépense
+### Task 0c: Supprimer les plafonds de dépense
 
 **Files :**
 - Modify : `src/main/config.ts` (`costCapUsd`, `costCapTokens`, `agentTokenCaps`, helper ~687–712),
@@ -139,7 +139,7 @@ asserte qu'il ne jette pas et que `harnessHome` est conservé.
 - [ ] **Step 4 :** tests verts + typecheck + test:focused.
 - [ ] **Step 5 :** commit `chore: supprimer les plafonds de dépense`.
 
-### Tâche 1 : Clé de hive et ids PTY qualifiés
+### Task 1: Clé de hive et ids PTY qualifiés
 
 **Files :**
 - Create : `src/main/harnessKey.ts`, `src/shared/ptyIds.ts`
@@ -158,7 +158,7 @@ asserte qu'il ne jette pas et que `harnessHome` est conservé.
 - [ ] **Step 2 :** FAIL. **Step 3 :** implémenter. **Step 4 :** PASS.
 - [ ] **Step 5 :** commit `feat(hive): clé de hive et ids PTY qualifiés`.
 
-### Tâche 2 : `HarnessRegistry`
+### Task 2: `HarnessRegistry`
 
 **Files :**
 - Create : `src/main/harnessRegistry.ts`
@@ -192,7 +192,7 @@ asserte qu'il ne jette pas et que `harnessHome` est conservé.
 - [ ] **Step 2 :** FAIL. **Step 3 :** implémenter (garder la promesse de démarrage en cours par home).
 - [ ] **Step 4 :** PASS. **Step 5 :** commit `feat(hive): registre des hives actifs`.
 
-### Tâche 3 : `HarnessRuntime`
+### Task 3: `HarnessRuntime`
 
 **Files :**
 - Create : `src/main/harnessRuntime.ts`
@@ -237,7 +237,7 @@ asserte qu'il ne jette pas et que `harnessHome` est conservé.
 - [ ] **Step 2 :** FAIL. **Step 3 :** implémenter ; adapter `HookServer` et ses tests.
 - [ ] **Step 4 :** PASS + typecheck. **Step 5 :** commit `feat(hive): runtime par hive`.
 
-### Tâche 4 : Câbler les runtimes dans `index.ts` (services, timers, PTY)
+### Task 4: Câbler les runtimes dans `index.ts` (services, timers, PTY)
 
 C'est la tâche la plus lourde ; elle remplace les singletons par hive sans encore changer l'ouverture
 des repos (un seul hive actif en pratique à ce stade, celui de `config.harnessHome`).
@@ -299,7 +299,7 @@ Règles de migration (à appliquer à chaque usage) :
   `hive.` au niveau module sont mis à jour pour la nouvelle forme, pas supprimés.
 - [ ] **Step 5 :** commit `refactor(hive): services et timers portés par le runtime du hive`.
 
-### Tâche 5 : IPC résolus par l'étage émetteur
+### Task 5: IPC résolus par l'étage émetteur
 
 **Files :**
 - Modify : `src/main/index.ts` (handlers `hive:*` ~3949–4010 et ~4109–4116, `memory:reflectNow`,
@@ -323,7 +323,7 @@ Règles de migration (à appliquer à chaque usage) :
 - [ ] **Step 2 :** FAIL. **Step 3 :** migrer + preload (`hiveKeySync`). **Step 4 :** verts + typecheck.
 - [ ] **Step 5 :** commit `refactor(hive): IPC résolus par l'étage émetteur`.
 
-### Tâche 6 : Renderer — ids PTY et orchestrateur par hive
+### Task 6: Renderer — ids PTY et orchestrateur par hive
 
 **Files :**
 - Modify : `src/renderer/src/hooks/useHive.ts` (`GOD_PTY`, auto-spawn ~409–473),
@@ -341,7 +341,7 @@ Règles de migration (à appliquer à chaque usage) :
 - [ ] **Step 2 :** FAIL. **Step 3 :** migrer. **Step 4 :** verts + `npm run typecheck:web`.
 - [ ] **Step 5 :** commit `feat(hive): ids PTY et orchestrateur propres à chaque hive`.
 
-### Tâche 7 : Missions et triggers de contexte par hive
+### Task 7: Missions et triggers de contexte par hive
 
 **Files :**
 - Modify : `src/main/index.ts` (`syncMissions`, `armHeartbeat`, `syncContextTriggers`,
@@ -364,7 +364,7 @@ Règles de migration (à appliquer à chaque usage) :
 - [ ] **Step 2 :** FAIL. **Step 3 :** implémenter + câbler. **Step 4 :** verts + typecheck.
 - [ ] **Step 5 :** commit `feat(hive): missions et triggers appliqués à chaque hive actif`.
 
-### Tâche 8 : Réglages et données par agent qualifiés par hive
+### Task 8: Réglages et données par agent qualifiés par hive
 
 **Files :**
 - Create : `src/main/agentKeys.ts`
@@ -390,7 +390,7 @@ Règles de migration (à appliquer à chaque usage) :
 - [ ] **Step 2 :** FAIL. **Step 3 :** implémenter + câbler. **Step 4 :** verts + typecheck.
 - [ ] **Step 5 :** commit `feat(hive): réglages et historique par agent propres à chaque hive`.
 
-### Tâche 9 : Ouvrir un repo dans son hive, sans relance
+### Task 9: Ouvrir un repo dans son hive, sans relance
 
 **Files :**
 - Modify : `src/main/index.ts` (`floor:chooseRepo` ~3853, `floor:openForRepo` ~3933, `floor:listRepos`,
@@ -424,7 +424,7 @@ Règles de migration (à appliquer à chaque usage) :
 - [ ] **Step 2 :** FAIL. **Step 3 :** implémenter main + preload + UI. **Step 4 :** verts + typecheck + test:focused.
 - [ ] **Step 5 :** commit `feat(hive): ouvrir plusieurs repos en parallèle, chacun dans son hive`.
 
-### Tâche 10 : Vérification dans Electron
+### Task 10: Vérification dans Electron
 
 Pas de code, sauf corrections. Lancer en dev **dans un worktree séparé** si l'instance de l'utilisateur
 tourne encore (Node 22, voir Global Constraints).
