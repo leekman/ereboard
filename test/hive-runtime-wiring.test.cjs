@@ -91,3 +91,43 @@ test('quit and closing time go through every runtime', () => {
   assert.match(src, /for \(const rt of harnesses\.all\(\)\)/);
   assert.match(src, /harnesses\.detach\(/);
 });
+
+test('a spawn whose hive stopped meanwhile starts no PTY and rolls back', () => {
+  // Raw source: the spawn core holds a `/*` inside a string that the naive
+  // comment stripper would swallow.
+  const src = fs.readFileSync('src/main/index.ts', 'utf8');
+  const at = src.indexOf('async function spawnAgentCore(');
+  const body = src.slice(at, src.indexOf('ipcMain.handle(', at));
+  const spawns = [...body.matchAll(/ptyManager\.spawn\(/g)].map((m) => m.index);
+  assert.equal(spawns.length, 2);
+  for (const i of spawns) {
+    const guard = body.lastIndexOf('runtimeForHome(rt.home) !== rt', i);
+    assert.ok(guard > 0 && body.slice(guard, i).split('\n').length <= 6, 'each ptyManager.spawn is preceded by the stopped-hive check');
+  }
+  assert.match(body, /rollBackStoppedHiveSpawn\(opts\.id, rt\)/);
+  const rb = src.slice(src.indexOf('async function rollBackStoppedHiveSpawn('));
+  assert.match(rb.slice(0, rb.indexOf('\n}\n')), /removeWorktree\(/);
+});
+
+test('a normal runtime stop keeps agents\' worktrees (workers stay gated)', () => {
+  const src = activeSource();
+  const at = src.indexOf('function releaseRuntimePtys(');
+  const body = src.slice(at, src.indexOf('\n}\n', at));
+  assert.match(body, /teardownPty\(rt, id, \{ keepWorktree: !rt\.liveWorkers\.has\(id\) \}\)/);
+});
+
+test('a god-hired worker is carded only on the floor owning its PTY', () => {
+  const src = activeSource();
+  const at = src.indexOf('async function processSpawnRequest(');
+  const body = src.slice(at, src.indexOf('\n}\n', at));
+  assert.match(body, /const workerOwner = workerOwnerFloor\(rt, cwd\)/);
+  assert.match(body, /spawnAgentCore\(spawnOpts, workerOwner, rt\)/);
+  assert.match(body, /workerOwner\.send\(''/);
+  assert.doesNotMatch(body, /rt\.emit\(''/, 'hive:agentSpawned is not broadcast to every floor');
+});
+
+test('beats re-armed on resume unregister their old timers', () => {
+  const src = activeSource();
+  const at = src.indexOf('function armRuntimeBeats(rt: HarnessRuntime)');
+  assert.match(src.slice(at, src.indexOf('\n}\n', at)), /rt\.clearTimer\(t\)/);
+});

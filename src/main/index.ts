@@ -405,7 +405,10 @@ function releaseRuntimePtys(rt: HarnessRuntime): void {
     for (const id of ids) {
       pendingInstallRelaunch.delete(id);
       try { ptyManager.kill(id); } catch { /* already gone */ }
-      teardownPty(rt, id);
+      // Agents are archived but their isolated worktrees are KEPT (uncommitted
+      // work, restore re-enters them) — like the quit path. Ephemeral workers
+      // keep their own safety-gated teardown.
+      teardownPty(rt, id, { keepWorktree: !rt.liveWorkers.has(id) });
     }
   }
   for (const id of ids) if (ptyHive.get(id) === rt.home) ptyHive.delete(id);
@@ -1969,6 +1972,46 @@ function forgetDeadPtyHive(id: string, rt: HarnessRuntime): void {
   if (ptyHive.get(id) === rt.home && !ptyManager.list().some((p) => p.id === id)) ptyHive.delete(id);
 }
 
+/** Undo what a spawn did for a hive that stopped before its PTY started: the
+ *  fresh isolated worktree (no work in it yet), the agent's proxy sidecar, the
+ *  bookkeeping, and the PTY's hive record. */
+async function rollBackStoppedHiveSpawn(id: string, rt: HarnessRuntime): Promise<void> {
+  const agentId = rt.ptyToAgent.get(id);
+  rt.ptyToAgent.delete(id);
+  if (agentId) { try { rt.hive.stopProxyBridge(agentId); } catch { /* best-effort */ } }
+  const wtPath = rt.worktreePaths.get(id);
+  const origCwd = rt.worktreeOrigins.get(id) ?? wtPath;
+  const subdir = rt.worktreeSubdirs.get(id);
+  rt.worktreePaths.delete(id);
+  rt.worktreeOrigins.delete(id);
+  rt.worktreeSubdirs.delete(id);
+  forgetDeadPtyHive(id, rt);
+  if (wtPath && origCwd) {
+    try {
+      await unlinkWorktreeDeps(origCwd, wtPath, subdir);
+      const r = await removeWorktree(origCwd, wtPath);
+      if (!r.ok) console.error('[worktree] rollback removeWorktree failed:', r.error);
+    } catch (e) { console.error('[worktree] rollback threw:', e); }
+  }
+  console.warn(`[hive] spawn of ${id} abandoned: its hive (${rt.key}) stopped meanwhile`);
+}
+
+/** The floor of `rt` that owns a god-hired worker: the one whose repo contains
+ *  the worker's cwd, else the hive's first floor. Its terminal and its card
+ *  live there only. */
+function workerOwnerFloor(rt: HarnessRuntime, cwd: string): Electron.WebContents | null {
+  const sinks = floorSinks(rt.home);
+  const real = (p: string): string => { try { return realpathSync(p); } catch { return resolve(p); } };
+  const target = real(cwd);
+  for (const wc of sinks) {
+    const repo = floors.repoOf(wc.id);
+    if (!repo) continue;
+    const root = real(repo);
+    if (target === root || target.startsWith(root + sep)) return wc;
+  }
+  return sinks[0] ?? null;
+}
+
 /** Spawn options shared by the `pty:spawn` IPC handler and the god-triggered
  *  ephemeral-worker watcher. */
 type AgentSpawnOptions = SpawnOptions & { hive?: AgentMeta; isolate?: boolean; resume?: boolean; requireResume?: boolean; resumeSessionId?: string; provider?: AgentProvider; noAutoInstall?: boolean };
@@ -2054,6 +2097,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
       // simply drops the ladder to the native/manual rung.
       const nodeInstaller = npmAvailable ? null : await resolveNodeInstaller();
       const rung = chooseInstallRung(installInfoForProvider(provider), npmAvailable, nodeInstaller);
+      if (runtimeForHome(rt.home) !== rt) { forgetDeadPtyHive(opts.id, rt); return { ok: false, error: 'hive stopped' }; }
       const res = ptyManager.spawn(
         {
           id: opts.id,
@@ -2423,6 +2467,13 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   // unavailable/older Codex install still gets a normal local terminal.
   if (provider === 'codex' && opts.hive?.id) {
     await enableCodexRemoteForSpawn(opts, opts.hive.id);
+  }
+  // The hive may have stopped while this spawn awaited (worktree, provisioning,
+  // session release, Codex daemon): its PTYs were already released, so a PTY
+  // started now would run headless with nobody to reap it.
+  if (runtimeForHome(rt.home) !== rt) {
+    await rollBackStoppedHiveSpawn(opts.id, rt);
+    return { ok: false, error: 'hive stopped' };
   }
   const res = ptyManager.spawn(opts, owner, sharedPty);
   if (!res.ok) forgetDeadPtyHive(opts.id, rt);
@@ -4190,11 +4241,13 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
     hive: meta, isolate, provider: raw.provider, env: brokerEnv
   };
 
+  // Owned by the floor of THIS hive whose repo holds the worker's cwd (else its
+  // first floor), never the focused window of another hive. The same floor
+  // gets the card below.
+  const workerOwner = workerOwnerFloor(rt, cwd);
   let res: { ok: boolean; error?: string; cwd?: string; worktreePath?: string };
   try {
-    // Owned by a floor of THIS hive (its first), never the focused window of
-    // another hive.
-    res = await spawnAgentCore(spawnOpts, floorSinks(rt.home)[0] ?? null, rt);
+    res = await spawnAgentCore(spawnOpts, workerOwner, rt);
   } catch (e) {
     res = { ok: false, error: String(e) };
   }
@@ -4209,7 +4262,9 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
   // and never re-enters liveWorkers: ephemerality is a property of the hiring,
   // not of the card, so a restored worker is a regular agent (no reaping).
   try {
-    rt.emit('hive:agentSpawned', {
+    // Only the owning floor cards it (and persists it in its roster): the
+    // other floors of the hive do not run its terminal.
+    if (workerOwner && !workerOwner.isDestroyed()) workerOwner.send('hive:agentSpawned', {
       id: workerId,
       name: meta.name,
       provider: raw.provider ?? 'claude',
@@ -4642,7 +4697,7 @@ const runtimeBeats = new WeakMap<HarnessRuntime, RuntimeBeats>();
  *  that freeze during true system sleep and must be re-armed on wake. */
 function armRuntimeBeats(rt: HarnessRuntime): void {
   const prev = runtimeBeats.get(rt);
-  if (prev) for (const t of Object.values(prev)) clearInterval(t);
+  if (prev) for (const t of Object.values(prev)) rt.clearTimer(t);
   writeFleetSnapshot(rt);
   const beats: RuntimeBeats = {
     fleet: setInterval(() => writeFleetSnapshot(rt), 8_000),

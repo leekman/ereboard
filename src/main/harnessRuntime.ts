@@ -169,6 +169,18 @@ export class HarnessRuntime implements RuntimeLike {
     this.timers.add(t);
   }
 
+  /** Clear a timer registered with addTimer and forget it (a re-arm must not
+   *  leave dead handles accumulating in the runtime). */
+  clearTimer(t: NodeJS.Timeout): void {
+    clearTimeout(t);
+    this.timers.delete(t);
+  }
+
+  /** Number of live timers registered on this runtime (diagnostics/tests). */
+  timerCount(): number {
+    return this.timers.size;
+  }
+
   /** Register a cleanup run once by stop() (after the runtime's own services). */
   onStop(fn: () => void | Promise<void>): void {
     this.stopCallbacks.push(fn);

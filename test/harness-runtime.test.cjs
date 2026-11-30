@@ -165,3 +165,19 @@ test('a failing onStop callback does not prevent the rest of the teardown', posi
   assert.equal(ran, true);
   assert.equal(fs.existsSync(sockOf(rt)), false);
 });
+
+test('clearTimer() stops a registered timer and forgets it', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hrt-clear-'));
+  const rt = makeRuntime(home);
+  let ticks = 0;
+  const t = setInterval(() => { ticks++; }, 5);
+  rt.addTimer(t);
+  assert.equal(rt.timerCount(), 1);
+  rt.clearTimer(t);
+  assert.equal(rt.timerCount(), 0, 'a cleared timer is not kept by the runtime');
+  const before = ticks;
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(ticks, before, 'the cleared timer no longer fires');
+  await rt.stop();
+  fs.rmSync(home, { recursive: true, force: true });
+});
