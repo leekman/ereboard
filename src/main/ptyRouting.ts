@@ -23,13 +23,11 @@ export interface RoutableSession<W> {
 }
 
 /** Windows a session's `pty:data` / `pty:exit` go to. For a shared session
- *  `all` must list the floors of the PTY's own hive only. */
+ *  `all` must list the floors of the PTY's own hive only — and nothing else:
+ *  with no floor of its hive left, a shared PTY reaches no window (the primary
+ *  fallback may show another hive). */
 export function ptyOutputTargets<W>(s: RoutableSession<W>, fallback: W | null, all: () => W[]): W[] {
-  if (s.shared) {
-    const every = all();
-    if (every.length) return every;
-    return fallback ? [fallback] : [];
-  }
+  if (s.shared) return all();
   const wc = s.owner ?? fallback;
   return wc ? [wc] : [];
 }

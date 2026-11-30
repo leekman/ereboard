@@ -1185,9 +1185,6 @@ const api = {
   /** Known repos: those with a roster plus the registered ones (0 agents). */
   listFloorRepos: (): Promise<{ repoRoot: string; agentCount: number; open: boolean; harness: string | null }[]> =>
     ipcRenderer.invoke('floor:listRepos'),
-  /** Open a new window already bound to `path` (or focus the one that has it). */
-  openFloorForRepo: (path: string): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('floor:openForRepo', path),
 
   /** Which OS this window runs on, for platform-specific copy. */
   platform: process.platform as string,

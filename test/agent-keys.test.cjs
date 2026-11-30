@@ -7,7 +7,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const loadTs = require('./load-ts.cjs');
 
-const { qualify, migratePausedAgents, isAutoDeliveryPaused, pausedAgentsOfHive, withAutoDeliveryPaused } =
+const { qualify, migratePausedAgents, pausedAgentsOfHive, withAutoDeliveryPaused, rekeyPausedAgents } =
   loadTs('src/main/agentKeys.ts');
 
 test('qualify prefixes the agent id with the hive key', () => {
@@ -23,11 +23,21 @@ test('migratePausedAgents qualifies legacy entries, sorted and idempotent', () =
 
 test('auto-delivery pause of god in hive A does not touch god of hive B', () => {
   const list = withAutoDeliveryPaused('aaaaaaaa', 'god', true, []);
-  assert.equal(isAutoDeliveryPaused('aaaaaaaa', 'god', list), true);
-  assert.equal(isAutoDeliveryPaused('bbbbbbbb', 'god', list), false);
   assert.deepEqual(pausedAgentsOfHive('aaaaaaaa', list), ['god']);
   assert.deepEqual(pausedAgentsOfHive('bbbbbbbb', list), []);
   assert.deepEqual(withAutoDeliveryPaused('aaaaaaaa', 'god', false, list), []);
+});
+
+test('rekeyPausedAgents moves one hive to its new key and leaves the others', () => {
+  const list = ['aaaaaaaa:god', 'aaaaaaaa:alice', 'bbbbbbbb:god'];
+  const out = rekeyPausedAgents(list, 'aaaaaaaa', 'cccccccc');
+  assert.deepEqual(out, ['bbbbbbbb:god', 'cccccccc:alice', 'cccccccc:god']);
+  assert.deepEqual(pausedAgentsOfHive('cccccccc', out), ['alice', 'god']);
+  assert.deepEqual(pausedAgentsOfHive('aaaaaaaa', out), []);
+  // Nothing of the old key: unchanged (sorted).
+  assert.deepEqual(rekeyPausedAgents(['bbbbbbbb:x'], 'aaaaaaaa', 'cccccccc'), ['bbbbbbbb:x']);
+  // A prefix that only looks alike is not touched.
+  assert.deepEqual(rekeyPausedAgents(['aaaaaaaab:x'], 'aaaaaaaa', 'cccccccc'), ['aaaaaaaab:x']);
 });
 
 // SQLite: better-sqlite3 is built for Electron's ABI, so it may not load under
@@ -71,6 +81,11 @@ test('command_history: legacy rows get the legacy key; hives do not see each oth
     // A row added without a hive is refused rather than stored unattributed.
     store.addHistory({ harness: '', agentId: 'god', text: 'orphan' });
     assert.equal(store.searchHistory('aaaaaaaa', 'orphan').length, 0);
+    // A moved hive (new key) keeps its history; the other hives are untouched.
+    store.rekeyHistory('aaaaaaaa', 'cccccccc');
+    assert.deepEqual(store.listHistory('cccccccc', 'god').map((r) => r.text), ['from A']);
+    assert.equal(store.listHistory('aaaaaaaa').length, 0);
+    assert.deepEqual(store.listHistory('bbbbbbbb', 'god').map((r) => r.text), ['from B']);
     store.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

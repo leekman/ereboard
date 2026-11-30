@@ -33,8 +33,8 @@ test('a shared PTY broadcasts to every window', () => {
   assert.deepEqual(ptyOutputTargets({ owner: null, shared: true }, P, () => [A, B, P]), [A, B, P]);
 });
 
-test('a shared PTY with no window list falls back to the primary sink', () => {
-  assert.deepEqual(ptyOutputTargets({ owner: null, shared: true }, P, () => []), [P]);
+test('a shared PTY with no floor of its hive reaches no window (no primary fallback)', () => {
+  assert.deepEqual(ptyOutputTargets({ owner: null, shared: true }, P, () => []), []);
   assert.deepEqual(ptyOutputTargets({ owner: null, shared: true }, null, () => []), []);
 });
 

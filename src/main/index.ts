@@ -34,7 +34,9 @@ import { HarnessRuntime, type WorkerRec } from './harnessRuntime';
 import { HarnessRegistry } from './harnessRegistry';
 import { harnessKey, normalizeHome } from './harnessKey';
 import { decideFloorOpen, type FloorOpenChoice } from './floorOpen';
-import { migratePausedAgents, withAutoDeliveryPaused } from './agentKeys';
+import { migratePausedAgents, withAutoDeliveryPaused, rekeyPausedAgents } from './agentKeys';
+import { moveTargetTaken, mergeLastRun } from './hiveMove';
+import { floorCloseWarning } from './floorClose';
 import { missionTargets, planLastRunMigration } from './missionTargets';
 import type { BreakerInput } from './breaker';
 import { CumulativeSampleGate, type UsageProvider } from './usage';
@@ -62,7 +64,7 @@ import { buildTeamPrompt, type TeamPromptInput } from '../shared/teamPrompt';
 import { buildWorkerLaunch } from './workerLaunch';
 import { WORKER_WAKE_REPORT_MS, activityEvidenceAt, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
-import { ptyIdFor } from '../shared/ptyIds';
+import { ptyIdFor, isPtyIdOfHive } from '../shared/ptyIds';
 import { resolveTerminalTheme } from '../shared/terminalTheme';
 import { fetchHireManifest, readHireManifestFiles } from './hire';
 import { parseHireDeepLink, type HireManifest } from '../shared/hire';
@@ -1904,15 +1906,22 @@ function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): Browse
       // A floor's close is NOT an app quit — confirm only its OWN terminals,
       // via a self-contained native dialog (no renderer modal). Confirming lets
       // the window close; its PTYs are stopped in the 'closed' handler.
-      const owned = ptyManager.countByOwner(wc);
-      if (owned > 0) {
+      // Closing the LAST floor of a hive also stops the hive (orchestrator and
+      // agents), so its live terminals are at stake too.
+      const rt = harnesses.runtimeFor(ownerId);
+      const lastOfHive = !!rt && harnesses.floorsOf(rt.home).every((id) => id === ownerId);
+      const warning = floorCloseWarning({
+        owned: ptyManager.countByOwner(wc),
+        lastOfHive,
+        hiveLive: lastOfHive && rt ? ptyManager.list().filter((p) => ptyHive.get(p.id) === rt.home).length : 0
+      });
+      if (warning) {
         const choice = dialog.showMessageBoxSync(win, {
           type: 'warning',
           buttons: ['Close floor', 'Cancel'],
           defaultId: 1,
           cancelId: 1,
-          message: `Close this floor? ${owned} running terminal${owned === 1 ? '' : 's'} on it will be stopped.`,
-          detail: 'Other floors keep running.'
+          ...warning
         });
         if (choice === 1) e.preventDefault();
       }
@@ -2167,6 +2176,9 @@ ipcMain.handle('pty:spawn', async (evt, opts: AgentSpawnOptions) => {
   // has nothing to spawn into.
   const rt = await runtimeForSenderReady(evt.sender);
   if (!rt) return { ok: false, error: 'no hive' };
+  // A floor spawns only into its own hive's id space: an id of another hive
+  // could take over that hive's live PTY (its ptyHive record).
+  if (!isPtyIdOfHive(opts.id, rt.key)) return { ok: false, error: 'pty id of another hive' };
   return spawnAgentCore(opts, owner, rt);
 });
 
@@ -2191,6 +2203,12 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   // The god is owner-less: every floor of his hive sees him and no floor close
   // kills him.
   const sharedPty = isSharedPtySpawn(opts);
+  // A live PTY of another hive keeps its id: re-recording it here would hand
+  // its output, exit and teardown to this hive.
+  const recorded = ptyHive.get(opts.id);
+  if (recorded && recorded !== rt.home && ptyManager.list().some((p) => p.id === opts.id)) {
+    return { ok: false, error: 'pty id in use by another hive' };
+  }
   // Record the PTY's hive before it can produce output or exit: routing of a
   // shared PTY, the exit handler and every teardown resolve the hive from it.
   ptyHive.set(opts.id, rt.home);
@@ -2891,6 +2909,29 @@ async function moveHiveHome(
   const oldHome = rt?.home ?? null;
   if (oldHome && movingHomes.has(oldHome)) return { ok: false, error: 'This hive is already moving.' };
 
+  // The floors that move: every floor of this hive — attached, or with an
+  // attach to it still in flight — the sender included.
+  const floorIds = oldHome ? harnesses.floorsOf(oldHome) : [];
+  if (oldHome) for (const [id, home] of attachTarget) if (home === oldHome && !floorIds.includes(id)) floorIds.push(id);
+  if (!floorIds.includes(sender.id)) floorIds.push(sender.id);
+  const movedRepos = floorIds.map((id) => floors.repoOf(id)).filter((r): r is string => !!r);
+
+  // 'move' copies over the target's hive data: a folder that already holds a
+  // hive, or that another (closed) hive's repos are linked to, would lose it.
+  // Checked before anything is created.
+  if (mode === 'move' && oldHome) {
+    const target = normalizeHome(newRaw);
+    if (target !== oldHome && moveTargetTaken(target, {
+      oldHome,
+      movingRepos: movedRepos,
+      links: readConfig().repoHarnesses ?? {},
+      normalize: normalizeHome,
+      holdsHarnessData: existsSync(newRaw) && looksLikeHarness(newRaw) && readdirSync(newRaw).length > 0
+    })) {
+      return { ok: false, error: 'That folder already holds another hive. Pick an empty folder.' };
+    }
+  }
+
   // The guards compare normalized homes, so the folder must exist first.
   const ensured = ensureHarnessHome(newRaw);
   if (!ensured.ok) return ensured;
@@ -2916,15 +2957,8 @@ async function moveHiveHome(
     }
   }
 
-  // The floors that move: every floor of this hive — attached, or with an
-  // attach to it still in flight — the sender included.
-  const floorIds = oldHome ? harnesses.floorsOf(oldHome) : [];
-  if (oldHome) for (const [id, home] of attachTarget) if (home === oldHome && !floorIds.includes(id)) floorIds.push(id);
-  if (!floorIds.includes(sender.id)) floorIds.push(sender.id);
-  const movedRepos = floorIds.map((id) => floors.repoOf(id)).filter((r): r is string => !!r);
-
-  // No floor may join either home until the move is over (chooseRepo /
-  // openForRepo refuse them).
+  // No floor may join either home until the move is over (chooseRepo refuses
+  // them).
   if (oldHome) movingHomes.add(oldHome);
   movingHomes.add(newHome);
   try {
@@ -2986,11 +3020,34 @@ async function moveFloorsHome(
   // 'move': the data was copied, so every repo of the old home (open or not)
   // now works in the new one. 'fresh': only the moving floors' repos follow —
   // closed repos stay linked to the old home, whose data is still theirs.
-  if (mode === 'move') relinkHive(oldHome, newHome);
+  if (mode === 'move') {
+    relinkHive(oldHome, newHome);
+    if (oldHome) rekeyHiveState(oldHome, newHome);
+  }
   for (const repo of movedRepos) setRepoHarness(repo, newHome);
   writeConfig({ harnessHome: newHome }); // last-used hive
   await migrateLegacyRosterOfHome();
   return reattachAndReload(floorIds, newHome);
+}
+
+/** 'move': the hive's key is a hash of its home, so it changes with it. The
+ *  per-agent state keyed by the old key follows (paused auto-delivery, command
+ *  history, context-trigger last runs), or the moved hive would silently lose it. */
+function rekeyHiveState(oldHome: string, newHome: string): void {
+  const oldKey = harnessKey(oldHome);
+  const newKey = harnessKey(newHome);
+  if (oldKey === newKey) return;
+  try {
+    const paused = readConfig().autoDeliveryPausedAgents ?? [];
+    const next = rekeyPausedAgents(paused, oldKey, newKey);
+    if (next.length !== paused.length || next.some((e, i) => e !== paused[i])) writeConfig({ autoDeliveryPausedAgents: next });
+  } catch (e) { console.error('[hive] rekey paused agents:', e); }
+  try { persist.rekeyHistory(oldKey, newKey); } catch (e) { console.error('[hive] rekey command_history:', e); }
+  try {
+    const merged = mergeLastRun(contextRunMap(oldKey), contextRunMap(newKey));
+    contextLastRun.set(newKey, merged);
+    persist.setKv(`${CONTEXT_LAST_RUN_KV_KEY}.${newKey}`, merged);
+  } catch (e) { console.error('[hive] rekey context last runs:', e); }
 }
 
 /** Point every `config.repoHarnesses` entry of `oldHome` at `newHome`. */
@@ -3629,22 +3686,6 @@ ipcMain.handle('floor:listRepos', async () => {
     if (repo && !out.has(repo)) out.set(repo, { repoRoot: repo, agentCount: 0, open: floors.ownerOf(repo) !== null, harness: links[repo] ?? null });
   }
   return [...out.values()];
-});
-
-// A new window for a repo, in the repo's own hive (whichever hives already
-// run); createWindow links an unlinked repo to its own hive.
-ipcMain.handle('floor:openForRepo', async (_evt, path: unknown) => {
-  const repo = await floorRepoFromInput(path);
-  if (!repo) return { ok: false, error: 'folder not found' };
-  const owner = floors.ownerOf(repo);
-  if (owner !== null) { focusOwner(owner); return { ok: true }; }
-  const linked = linkedHome(repo);
-  if (linked && movingHomes.has(linked)) return { ok: false, error: 'This hive is moving to another folder; try again in a moment.' };
-  createWindow({ floor: true, repoRoot: repo });
-  persistOpenFloors();
-  const home = linkedHome(repo);
-  if (home && readConfig().harnessHome !== home) writeConfig({ harnessHome: home }); // last-used hive
-  return { ok: true };
 });
 
 // Why this floor (bound to a repo) has no hive, after its in-flight attach;

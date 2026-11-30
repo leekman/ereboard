@@ -159,6 +159,12 @@ export class PersistStore {
     this.db.prepare('UPDATE command_history SET harness = ? WHERE harness IS NULL').run(legacyKey);
   }
 
+  /** A hive changed key (its folder moved): its history rows follow it. */
+  rekeyHistory(oldKey: string, newKey: string): void {
+    if (!this.db || !oldKey || !newKey || oldKey === newKey) return;
+    this.db.prepare('UPDATE command_history SET harness = ? WHERE harness = ?').run(newKey, oldKey);
+  }
+
   /** Record one submitted prompt of hive `harness`. Empty text, missing agent id
    *  or missing hive key are ignored. */
   addHistory(entry: { harness: string; agentId: string; cwd?: string | null; text: string }): void {

@@ -97,10 +97,9 @@ test('the global home switch is gone: no changeHarnessHome, no closeFloorsNotIn,
   assert.doesNotMatch(source, /TODO\(T9\)/);
 });
 
-test('floor:openForRepo opens a repo of any hive in a new window', () => {
-  const body = handlerBody(main(), "ipcMain.handle('floor:openForRepo'");
-  assert.doesNotMatch(body, /this repo works in another harness/);
-  assert.match(body, /createWindow\(\{ floor: true, repoRoot: repo \}\)/);
+test('floor:openForRepo is gone (no renderer caller; it skipped choose/join)', () => {
+  assert.doesNotMatch(main(), /'floor:openForRepo'/);
+  assert.doesNotMatch(readFileSync('src/preload/index.ts', 'utf8'), /openFloorForRepo|floor:openForRepo/);
 });
 
 test('createWindow attaches only a window bound to a repo, to that repo hive', () => {
@@ -148,12 +147,14 @@ test('changeHome never merges two hives: any running hive home is refused, guard
   const ensure = guard.indexOf('ensureHarnessHome(newRaw)');
   assert.ok(ensure > 0 && ensure < guard.indexOf('homesNested('), 'guards run on the normalized, created folder');
   assert.match(guard, /if \(other === newHome\) \{\s*return \{ ok: false/, 'refused in both modes');
-  assert.doesNotMatch(guard, /mode === 'move'/);
+  // The running-hive refusal is not mode-dependent (only the closed-hive
+  // guard, before the folder is created, is 'move'-only).
+  assert.doesNotMatch(guard.slice(ensure), /mode === 'move'/);
 });
 
 test("'fresh' relinks only the moving floors' repos; 'move' relinks the whole hive", () => {
   const fn = between(main(), 'async function moveFloorsHome(', '\n}\n');
-  assert.match(fn, /if \(mode === 'move'\) relinkHive\(oldHome, newHome\);/);
+  assert.match(fn, /if \(mode === 'move'\) \{\s*relinkHive\(oldHome, newHome\);/);
   assert.match(fn, /for \(const repo of movedRepos\) setRepoHarness\(repo, newHome\)/);
 });
 
@@ -164,7 +165,6 @@ test('a move takes floors attaching to the old home and blocks joins meanwhile',
   assert.match(guard, /movingHomes\.add\(newHome\)/);
   assert.match(guard, /finally \{[\s\S]*movingHomes\.delete\(newHome\)/);
   assert.match(handlerBody(source, "ipcMain.handle('floor:chooseRepo'"), /movingHomes\.has\(home\)/);
-  assert.match(handlerBody(source, "ipcMain.handle('floor:openForRepo'"), /movingHomes\.has\(linked\)/);
 });
 
 test('a floor whose hive failed to start can read why and pick again', () => {

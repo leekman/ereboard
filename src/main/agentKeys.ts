@@ -23,11 +23,6 @@ export function migratePausedAgents(list: string[], legacyKey: string): string[]
   return Array.from(out).sort();
 }
 
-/** Whether `agentId` of hive `key` has auto-delivery paused in the qualified list. */
-export function isAutoDeliveryPaused(key: string, agentId: string, list: readonly string[]): boolean {
-  return list.includes(qualify(key, agentId));
-}
-
 /** The bare agent ids of hive `key` found in the qualified list. */
 export function pausedAgentsOfHive(key: string, list: readonly string[]): string[] {
   const prefix = `${key}:`;
@@ -39,6 +34,15 @@ export function withAutoDeliveryPaused(key: string, agentId: string, paused: boo
   const set = new Set(list);
   if (paused) set.add(qualify(key, agentId)); else set.delete(qualify(key, agentId));
   return Array.from(set).sort();
+}
+
+/** The list after a hive changed key (its folder moved): every `oldKey:` entry
+ *  becomes `newKey:`, the other hives' entries are kept. Sorted, de-duplicated. */
+export function rekeyPausedAgents(list: readonly string[], oldKey: string, newKey: string): string[] {
+  const prefix = `${oldKey}:`;
+  const out = new Set<string>();
+  for (const e of list) out.add(e.startsWith(prefix) ? qualify(newKey, e.slice(prefix.length)) : e);
+  return Array.from(out).sort();
 }
 
 /** Split an app-global agent key back into its parts. A bare id (a legacy,

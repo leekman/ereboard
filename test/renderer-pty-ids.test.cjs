@@ -68,3 +68,27 @@ test('worker broker grants are keyed by the hive-qualified PTY id', () => {
   assert.doesNotMatch(src, /integrationBroker\.(grant|revoke)\(workerId/);
   assert.doesNotMatch(src, /integrationBroker\.revoke\(workerRec/);
 });
+
+test('isPtyIdOfHive: only `pty-<key>-<agent>` of that hive', () => {
+  const loadTs = require('./load-ts.cjs');
+  const { isPtyIdOfHive, ptyIdFor } = loadTs('src/shared/ptyIds.ts');
+  assert.equal(isPtyIdOfHive(ptyIdFor('abcd1234', 'alice'), 'abcd1234'), true);
+  assert.equal(isPtyIdOfHive('pty-abcd1234-god', 'abcd1234'), true);
+  assert.equal(isPtyIdOfHive('pty-abcd1234-alice', 'ffff0000'), false);
+  assert.equal(isPtyIdOfHive('pty-alice', 'abcd1234'), false);
+  assert.equal(isPtyIdOfHive('pty-god', 'abcd1234'), false);
+  assert.equal(isPtyIdOfHive('pty-abcd1234-', 'abcd1234'), false);
+});
+
+test("pty:spawn refuses another hive's id; the core never re-records another hive's live PTY", () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'index.ts'), 'utf8');
+  const start = src.indexOf("ipcMain.handle('pty:spawn'");
+  const handler = src.slice(start, src.indexOf('\n});', start));
+  assert.match(handler, /if \(!isPtyIdOfHive\(opts\.id, rt\.key\)\) return \{ ok: false/);
+  assert.ok(handler.indexOf('isPtyIdOfHive') < handler.indexOf('spawnAgentCore('), 'checked before the core');
+  const core = src.slice(src.indexOf('async function spawnAgentCore('));
+  const guard = core.indexOf("error: 'pty id in use by another hive'");
+  const record = core.indexOf('ptyHive.set(opts.id, rt.home)');
+  assert.ok(guard > 0 && guard < record, 'collision refused before ptyHive.set');
+  assert.match(core.slice(0, record), /recorded && recorded !== rt\.home && ptyManager\.list\(\)\.some\(\(p\) => p\.id === opts\.id\)/);
+});
