@@ -19,6 +19,8 @@ interface Entry<R> {
 export class HarnessRegistry<R extends RuntimeLike> {
   private readonly entries = new Map<string, Entry<R>>();
   private readonly floorHome = new Map<number, string>();
+  private readonly floorToken = new Map<number, number>();
+  private tokenSeq = 0;
   private readonly chains = new Map<string, Promise<unknown>>();
 
   constructor(private readonly factory: (home: string) => R) {}
@@ -37,8 +39,12 @@ export class HarnessRegistry<R extends RuntimeLike> {
 
   async attach(floorId: number, home: string): Promise<R> {
     const key = normalizeHome(home);
+    // Record intent synchronously: a detach (or newer attach) issued before the
+    // serialized body runs invalidates this token, so the floor is never recorded.
+    const token = ++this.tokenSeq;
+    this.floorToken.set(floorId, token);
     const previous = this.floorHome.get(floorId);
-    if (previous !== undefined && previous !== key) await this.detach(floorId);
+    if (previous !== undefined && previous !== key) await this.removeFloor(floorId, previous);
     return this.serial(key, async () => {
       let entry = this.entries.get(key);
       if (!entry) {
@@ -47,6 +53,14 @@ export class HarnessRegistry<R extends RuntimeLike> {
         entry = { runtime, floors: new Set() };
         this.entries.set(key, entry);
       }
+      if (this.floorToken.get(floorId) !== token) {
+        // Floor was detached (or re-attached elsewhere) meanwhile: do not record it.
+        if (entry.floors.size === 0) {
+          this.entries.delete(key);
+          await entry.runtime.stop();
+        }
+        return entry.runtime;
+      }
       entry.floors.add(floorId);
       this.floorHome.set(floorId, key);
       return entry.runtime;
@@ -54,8 +68,13 @@ export class HarnessRegistry<R extends RuntimeLike> {
   }
 
   async detach(floorId: number): Promise<void> {
+    this.floorToken.delete(floorId);
     const key = this.floorHome.get(floorId);
     if (key === undefined) return;
+    await this.removeFloor(floorId, key);
+  }
+
+  private async removeFloor(floorId: number, key: string): Promise<void> {
     await this.serial(key, async () => {
       if (this.floorHome.get(floorId) !== key) return;
       this.floorHome.delete(floorId);
@@ -92,6 +111,7 @@ export class HarnessRegistry<R extends RuntimeLike> {
     const runtimes = this.all();
     this.entries.clear();
     this.floorHome.clear();
+    this.floorToken.clear();
     const results = await Promise.allSettled(runtimes.map((r) => r.stop()));
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;

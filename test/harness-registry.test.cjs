@@ -162,3 +162,43 @@ test('detach racing a pending attach never leaves a stopped runtime live', async
   assert.equal(rt.stops, 0);
   assert.equal(reg.byHome(A), rt);
 });
+
+test('detach(last floor) queued before attach(new floor): stop, then fresh runtime', async () => {
+  const { reg, created } = makeRegistry({ startDelay: 2 });
+  const first = await reg.attach(1, A);
+  const d = reg.detach(1);
+  const p = reg.attach(2, A);
+  await Promise.all([d, p]);
+  assert.equal(first.stops, 1);
+  const second = reg.runtimeFor(2);
+  assert.notEqual(second, first);
+  assert.equal(second.starts, 1);
+  assert.equal(second.stops, 0);
+  assert.equal(created.length, 2);
+});
+
+test('detach during a pending first attach records nothing and stops the runtime', async () => {
+  const { reg, created } = makeRegistry({ startDelay: 5 });
+  const p = reg.attach(1, A);
+  const d = reg.detach(1);
+  await Promise.all([p, d]);
+  assert.equal(created.length, 1);
+  assert.equal(created[0].starts, 1);
+  assert.equal(created[0].stops, 1);
+  assert.equal(reg.runtimeFor(1), null);
+  assert.deepEqual(reg.floorsOf(A), []);
+  assert.equal(reg.byHome(A), null);
+});
+
+test('detach during a pending re-attach to another home leaves the floor nowhere', async () => {
+  const { reg, created } = makeRegistry({ startDelay: 5 });
+  await reg.attach(1, A);
+  const p = reg.attach(1, B);
+  const d = reg.detach(1);
+  await Promise.all([p, d]);
+  assert.equal(reg.runtimeFor(1), null);
+  assert.deepEqual(reg.floorsOf(A), []);
+  assert.deepEqual(reg.floorsOf(B), []);
+  assert.equal(reg.all().length, 0);
+  for (const rt of created) assert.equal(rt.stops, 1);
+});
