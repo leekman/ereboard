@@ -4,13 +4,12 @@ import { app, BrowserWindow, clipboard, webContents, dialog, ipcMain, Menu, powe
 import { spawn } from 'node:child_process';
 import {
   rmSync, existsSync, readFileSync, readdirSync, statSync, cpSync, writeFileSync,
-  unlinkSync, mkdirSync, renameSync, createWriteStream, copyFileSync, lstatSync,
+  unlinkSync, mkdirSync, renameSync, lstatSync,
   readlinkSync, symlinkSync, realpathSync
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join, resolve, sep, basename, dirname, isAbsolute, relative } from 'node:path';
 import { homedir } from 'node:os';
-import { request as httpsRequest } from 'node:https';
 import { PtyManager, type SpawnOptions } from './pty';
 import { isSharedPtySpawn } from './ptyRouting';
 import { resolveCommand as resolveCliCommand, isSafeCommandName } from './shellEnv';
@@ -30,14 +29,13 @@ import { readFloorScope, writeFloorScope, listTeams, saveTeam, touchTeam, forget
 import { detectSubprojects, resolveWorkdir, rootHasManifest, type Subproject } from './subprojects';
 import { resolveProjectInfo, worktreeCwd, type ProjectInfo } from './projectInfo';
 import { linkWorktreeDeps, unlinkWorktreeDeps } from './worktreeDeps';
-import { HiveManager, type AgentMeta, type HiveMessage, type HiveTask } from './hive';
-import { HookServer } from './hooks';
-import type { WorkerRec, PreservedWorktree } from './harnessRuntime';
-import { CircuitBreaker, type BreakerInput } from './breaker';
+import type { AgentMeta, HiveMessage, HiveTask } from './hive';
+import { HarnessRuntime, type WorkerRec } from './harnessRuntime';
+import { HarnessRegistry } from './harnessRegistry';
+import type { BreakerInput } from './breaker';
 import { CumulativeSampleGate, type UsageProvider } from './usage';
-import { MemoryManager } from './memory';
+import type { MemoryStatus } from './memory';
 import { KnowledgeManager } from './knowledge';
-import { MemoryReflector, type ReflectSettings } from './reflect';
 import { PersistStore } from './db';
 import { readAgentUsage, readContextTokens, seedSessionTranscript, resolveSessionCwd, projectDir } from './transcript';
 import { readConversation } from './conversation';
@@ -47,7 +45,6 @@ import {
   type ContextRule, type ContextTriggerConfig, type OrgTriggerConfig, type TriggerMode
 } from '../shared/triggers';
 import { TelemetryCollector } from './telemetry';
-import { CostLedgerTotals } from './costLifetime';
 import { IntegrationBroker } from './integrationBroker';
 import * as integrations from './integrations';
 import { validateBaseUrl, buildAuthHeaders, resolveUpstreamUrl, secretRefFor, INTEGRATION_TEMPLATES } from '../shared/integrations';
@@ -59,11 +56,9 @@ import { releaseBackgroundSession } from './claudeBackground';
 import { runAgentDraft, runTeamAnalysis, writeTeamHires, hiresDir, sanitizeAgentDraftInput, sanitizeTeamInput, TEAM_INPUT_CAPS } from './teamComposer';
 import { buildTeamPrompt, type TeamPromptInput } from '../shared/teamPrompt';
 import { buildWorkerLaunch } from './workerLaunch';
-import { ControlRegistry } from './control';
-import { WorkerWakeWatchdog, WORKER_WAKE_REPORT_MS, activityEvidenceAt, type WorkerWakeFacts } from './workerWake';
+import { WORKER_WAKE_REPORT_MS, activityEvidenceAt, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { resolveTerminalTheme } from '../shared/terminalTheme';
-import { resolveGodName } from '../shared/godIdentity';
 import { fetchHireManifest, readHireManifestFiles } from './hire';
 import { parseHireDeepLink, type HireManifest } from '../shared/hire';
 import { ClosingTimeController } from './closingTime';
@@ -105,9 +100,12 @@ process.on('unhandledRejection', (reason) => {
 });
 
 const ptyManager = new PtyManager();
-// The god PTY is shared by every floor: its output goes to all windows.
-ptyManager.setBroadcastSinks(() =>
-  [...allWindows].filter((w) => !w.isDestroyed() && !w.webContents.isDestroyed()).map((w) => w.webContents));
+// A hive's god PTY is shared by the floors of THAT hive: its output goes to
+// every window bound to the PTY's hive, never to another hive's floors.
+ptyManager.setBroadcastSinks((ptyId) => {
+  const rt = runtimeForPty(ptyId);
+  return rt ? floorSinks(rt.home) : [];
+});
 
 function runCodexDaemonCommand(
   executable: string,
@@ -223,35 +221,212 @@ async function enableCodexRemoteForSpawn(
     return false;
   }
 }
-/** Live PTY id → its hive agent id, recorded at spawn. The pty:kill handler only
- *  gets the PTY id, so this lets a closed tab archive the right registry agent. */
-const ptyToAgent = new Map<string, string>();
 /** PTY id → the spawn it should auto restart-and-continue into once a first-time
  *  CLI install finishes. The missing-CLI short-circuit runs the engine's installer
  *  in this PTY; when it exits cleanly the exit handler re-runs the SAME spawn (with
  *  install disabled) so the freshly-installed CLI launches in the SAME pty/window —
  *  no user click. Cleared the moment it's consumed, so it can never loop installs. */
 const pendingInstallRelaunch = new Map<string, { opts: AgentSpawnOptions; owner: Electron.WebContents | null; bin: string; rung: string }>();
-const hive = new HiveManager(
-  () => readConfig().harnessHome,
-  (channel, payload) => {
-    const wc = liveWebContents();
-    if (!wc) return false;
-    try { wc.send(channel, payload); return true; } catch { return false; }
+
+// ─── Hive runtimes ──────────────────────────────────────────────────────────
+// Everything that belongs to ONE hive (hive manager, hook socket, memory,
+// reflector, operator control, breaker, worker-wake watchdog, cost totals and
+// the per-hive PTY/worktree/worker bookkeeping) lives on a HarnessRuntime, one
+// per hive home. Each floor (window) is attached to the runtime of its hive;
+// the first floor starts it, the last one to leave stops it.
+
+/** The telemetry collector's OTLP URL once it has bound (app-global). */
+let otlpEndpoint: string | null = null;
+
+/** Live webContents of the floors bound to `home`. */
+function floorSinks(home: string): Electron.WebContents[] {
+  return harnesses.floorsOf(home)
+    .map((id) => webContents.fromId(id))
+    .filter((wc): wc is Electron.WebContents => !!wc && !wc.isDestroyed());
+}
+
+const harnesses = new HarnessRegistry<HarnessRuntime>((home) => {
+  const rt = new HarnessRuntime(home, {
+    sinks: () => floorSinks(home),
+    getConfig: () => readConfig(),
+    otlpUrl: () => otlpEndpoint,
+    standingGoal: standingGoalFromRoster,
+    appInfo: () => ({ version: app.getVersion(), packaged: app.isPackaged, appPath: app.getAppPath() })
+  });
+  wireRuntime(rt);
+  return rt;
+});
+
+/** PTY id → the (normalized) home of the hive that spawned it. Filled at spawn,
+ *  pruned by teardownPty and by a runtime's stop. */
+const ptyHive = new Map<string, string>();
+
+/** The runtime a floor (window) is bound to, or null (no hive yet: onboarding). */
+function runtimeForSender(wc: Electron.WebContents): HarnessRuntime | null {
+  return harnesses.runtimeFor(wc.id);
+}
+
+/** The runtime that spawned a PTY, or null once it is gone. */
+function runtimeForPty(ptyId: string): HarnessRuntime | null {
+  const home = ptyHive.get(ptyId);
+  return home ? harnesses.byHome(home) : null;
+}
+
+/** The live runtime of a hive home, or null when no floor runs it. */
+function runtimeForHome(home: string): HarnessRuntime | null {
+  return harnesses.byHome(home);
+}
+
+/** TODO(T5): IPC handlers resolve their hive from the sending floor
+ *  (runtimeForSender). Until then they use the runtime of config.harnessHome —
+ *  the only hive running before T9. */
+function primaryRuntime(): HarnessRuntime | null {
+  const home = readConfig().harnessHome;
+  return home ? runtimeForHome(home) : null;
+}
+
+/** The runtime an app-global agent-keyed signal (telemetry) belongs to: the hive
+ *  whose live PTY runs that agent, else the hive whose registry knows it, else
+ *  the only running hive. TODO(T8): telemetry carries `hive.key` and this
+ *  guesswork goes. */
+function runtimeOwningAgent(agentId: string): HarnessRuntime | null {
+  const all = harnesses.all();
+  for (const rt of all) if (ptyForAgent(rt, agentId)) return rt;
+  for (const rt of all) {
+    try { if (rt.hive.registry().agents[agentId]) return rt; } catch { /* unreadable registry */ }
   }
-);
-// #7C — operator control state (pause/gate/steer/halt), read by the HookServer
-// when deciding hook returns.
-const control = new ControlRegistry();
+  return all.length === 1 ? all[0] : null;
+}
+
+/** The last attach issued per floor (the registry may hand a superseded attach
+ *  a stopped runtime: only the latest one counts). */
+const pendingAttach = new Map<number, Promise<HarnessRuntime | null>>();
+
+/** Bind a floor to the hive at `home`, starting its runtime if it is the first
+ *  floor there. Resolves to the runtime, or null if the floor was detached (or
+ *  re-attached elsewhere) meanwhile or the runtime failed to start. */
+function attachFloor(floorId: number, home: string): Promise<HarnessRuntime | null> {
+  // The home exists before the registry normalizes it, so the registry key, the
+  // runtime's home and floorsOf() all resolve symlinks the same way.
+  try { mkdirSync(resolve(expandTilde(home)), { recursive: true }); } catch { /* start() reports it */ }
+  ensureAppServices();
+  const p: Promise<HarnessRuntime | null> = harnesses.attach(floorId, home).then(
+    (rt) => {
+      if (harnesses.byHome(rt.home) !== rt) return null; // stopped meanwhile
+      armRuntime(rt);
+      return harnesses.runtimeFor(floorId) === rt ? rt : null;
+    },
+    (e) => { console.error('[hive] runtime start failed for', home, e); return null; }
+  );
+  pendingAttach.set(floorId, p);
+  void p.finally(() => { if (pendingAttach.get(floorId) === p) pendingAttach.delete(floorId); });
+  return p;
+}
+
+/** Like runtimeForSender, but waits for an attach still in flight for this floor
+ *  (a spawn racing the floor's own boot must land in its hive). */
+async function runtimeForSenderReady(wc: Electron.WebContents): Promise<HarnessRuntime | null> {
+  const pending = pendingAttach.get(wc.id);
+  if (pending) await pending;
+  return runtimeForSender(wc);
+}
+
+/** Attach every live window to the hive at `home` (boot, onboarding, and the
+ *  home switch; before T9 every floor runs the hive of config.harnessHome). */
+function attachAllFloors(home: string): void {
+  for (const w of allWindows) {
+    if (w.isDestroyed() || w.webContents.isDestroyed()) continue;
+    void attachFloor(w.webContents.id, home);
+  }
+}
+
+/** Runtimes whose stop must NOT run the per-PTY lifecycle teardown (app quit,
+ *  home switch, reset): their PTYs are killed wholesale, like killAll used to,
+ *  so no agent is archived and no worktree removed while the app goes down. */
+const quietStops = new WeakSet<HarnessRuntime>();
+
+/** Stop every runtime quietly (see quietStops) and forget all floor bindings. */
+async function stopAllRuntimesQuietly(): Promise<void> {
+  for (const rt of harnesses.all()) quietStops.add(rt);
+  pendingAttach.clear();
+  try { await harnesses.stopAll(); } catch (e) { console.error('[hive] stopAll:', e); }
+}
+
+/** Index-side wiring of a fresh runtime, before it starts: PTY release on stop,
+ *  the closing-time controller fed by its router. */
+function wireRuntime(rt: HarnessRuntime): void {
+  rt.onStop(() => releaseRuntimePtys(rt));
+  const ct = new ClosingTimeController(
+    rt.hive,
+    // Roster source: agents with a live PTY right now (ptyToAgent is pruned on
+    // every teardown). The registry alone would include ghost workers from
+    // sessions that ended with a hard quit — never archived, never able to ACK.
+    () => [...new Set(rt.ptyToAgent.values())],
+    () => liveWebContents(),
+    () => onClosingTimeConcluded(rt),
+    // #7C.2 steering — the graceful interrupt that reaches deeply busy agents
+    // at their next hook boundary instead of waiting for a Stop.
+    rt.control
+  );
+  closingTimes.set(rt, ct);
+  rt.hive.setRoutedObserver((msg, targets) => ct.onRouted(msg, targets));
+}
+
+/** Per-hive work started once a runtime is up (and registered): the startup
+ *  orphan archive, the ephemeral-worker watcher, the always-on beats. */
+const armedRuntimes = new WeakSet<HarnessRuntime>();
+function armRuntime(rt: HarnessRuntime): void {
+  if (armedRuntimes.has(rt)) return;
+  armedRuntimes.add(rt);
+  archiveOrphanedAgents(rt); // #57/#58: archive stale archived:false entries with no live PTY
+  startWorkerWatcher(rt);    // poll HIVE_ROOT/spawn-requests → ephemeral workers
+  armRuntimeBeats(rt);
+}
+
+/** A stopping runtime takes its PTYs with it. A normal stop (its last floor
+ *  closed) runs the full lifecycle teardown per PTY — archive, worktree cleanup,
+ *  map pruning — never killAll, which would hit every hive and leave this one's
+ *  maps dirty. A quiet stop (quit, home switch, reset) kills them wholesale and
+ *  only drops the bookkeeping. */
+function releaseRuntimePtys(rt: HarnessRuntime): void {
+  const ids = [...ptyHive].filter(([, home]) => home === rt.home).map(([id]) => id);
+  if (quietStops.has(rt) || appQuitting) {
+    try { ptyManager.killQuietly(ids); } catch (e) { console.error('[hive] killQuietly:', e); }
+    for (const id of ids) {
+      try { integrationBroker.revoke(id); } catch { /* best-effort */ }
+      pendingInstallRelaunch.delete(id);
+    }
+    rt.ptyToAgent.clear();
+    rt.worktreePaths.clear();
+    rt.worktreeOrigins.clear();
+    rt.worktreeSubdirs.clear();
+    rt.liveWorkers.clear();
+  } else {
+    for (const id of ids) {
+      pendingInstallRelaunch.delete(id);
+      try { ptyManager.kill(id); } catch { /* already gone */ }
+      teardownPty(rt, id);
+    }
+  }
+  for (const id of ids) if (ptyHive.get(id) === rt.home) ptyHive.delete(id);
+  syncKeepAwake();
+}
+
 // Stage 7A — the live observability tap. Receives Claude Code's first-party OTel
-// over loopback OTLP/JSON and exposes the locked usage-provider seam. resolveCwd
-// lets the transcript fallback find an agent's cwd from the hive registry.
+// over loopback OTLP/JSON and exposes the locked usage-provider seam. App-global
+// (one collector); resolveCwd lets the transcript fallback find an agent's cwd
+// from the registry of the hive that runs it.
 const telemetry = new TelemetryCollector({
-  emit: (channel, payload) => { try { liveWebContents()?.send(channel, payload); } catch { /* window tore down */ } },
-  resolveCwd: (agentId) => hive.registry().agents[agentId]?.cwd ?? null,
+  emit: (channel, payload) => {
+    const p = (payload ?? {}) as { agentId?: unknown; span?: { agentId?: unknown }; sample?: { agentId?: unknown } };
+    const agentId = p.agentId ?? p.span?.agentId ?? p.sample?.agentId;
+    const rt = typeof agentId === 'string' ? runtimeOwningAgent(agentId) : (harnesses.all().length === 1 ? harnesses.all()[0] : null);
+    rt?.emit(channel, payload);
+  },
+  resolveCwd: (agentId) => runtimeOwningAgent(agentId)?.hive.registry().agents[agentId]?.cwd ?? null,
   // D11: scopes the transcript fallback to this agent's own session instead of
   // summing every transcript in a (routinely shared) cwd.
-  resolveSessionId: (agentId) => hive.lastSession(agentId)
+  resolveSessionId: (agentId) => runtimeOwningAgent(agentId)?.hive.lastSession(agentId)
 });
 // Usage provider (Seam 1) — the INTEGRATION swap: Oscar's telemetry collector (#7)
 // IS the provider, replacing Lane A's interim StubUsageProvider. Same
@@ -265,21 +440,10 @@ const usageProvider: UsageProvider = telemetry;
 // does, by admitting a row only when the numbers move. Claude's live OTel path
 // does not consult it.
 const grokLedgerGate = new CumulativeSampleGate();
-// Circuit breaker (Lane A #6.6b) — the REAL policy (replaces Lane C's interim
-// glue). POLICY only; the heartbeat beat feeds it signals (via usageProvider) +
-// enforces its decisions. Config read live so a settings change applies next beat.
-const breaker = new CircuitBreaker(() => {
-  const c = readConfig();
-  return c.circuitBreaker ?? {};
-});
-// Always-on beats (decoupled from the optional heartbeat): the live fleet snapshot
-// Michael reads + the breaker beat, so guardrails + monitoring work even when the
-// heartbeat mission is disabled (it ships off).
-let fleetTimer: ReturnType<typeof setInterval> | null = null;
-let breakerBeatTimer: ReturnType<typeof setInterval> | null = null;
 // Feed the breaker's api_error-storm trip from Oscar's OTel api_error spans —
-// Jim's one breaker input with no on-branch source (telemetry.onApiError seam).
-telemetry.onApiError((agentId) => breaker.recordError(agentId));
+// Jim's one breaker input with no on-branch source (telemetry.onApiError seam),
+// routed to the breaker of the hive that runs the agent.
+telemetry.onApiError((agentId) => runtimeOwningAgent(agentId)?.breaker.recordError(agentId));
 // Legacy shared roster.json: no window reads or writes it any more (each floor
 // has its own per-repo roster, see `rosterForRepo`); kept for the reset archive.
 // Standing goals (re-read by HookServer on every UserPromptSubmit) search every
@@ -287,9 +451,8 @@ telemetry.onApiError((agentId) => breaker.recordError(agentId));
 const roster = new RosterStore(() => readConfig().harnessHome);
 /** window (webContents id) → repo. One repo = at most one open window. */
 const floors = new FloorRegistry();
-function standingGoalFromRoster(agentId: string): string | null {
-  const home = readConfig().harnessHome;
-  if (!home) return null;
+/** Standing goal of an agent of the hive at `home`, from its rosters. */
+function standingGoalFromRoster(home: string, agentId: string): string | null {
   // Legacy roster.json comes first and per-repo rosters after, so the LAST match
   // wins: a migrated agent's current goal lives in its repo roster.
   let goal: string | null | undefined;
@@ -301,50 +464,8 @@ function standingGoalFromRoster(agentId: string): string | null {
   }
   return goal ?? null;
 }
-// Worker inbox-wake watchdog (#151): finds idle workers with undrained inbox mail
-// and types the same guarded nudge the renderer would have (so a throttled
-// background window can't leave a worker parked on an unread inbox forever).
-// HookServer feeds it the hook stream so a permission/HITL prompt blocks nudges.
-const workerWake = new WorkerWakeWatchdog();
-// HookServer needs BOTH: Oscar's control registry (HITL pause/gate/steer/halt via
-// hook returns) AND Jim's breaker (feed recordToolUse on each PostToolUse).
-const hookServer = new HookServer(
-  hive,
-  (channel, payload) => { try { liveWebContents()?.send(channel, payload); } catch { /* window tore down */ } },
-  () => readConfig(),
-  control,
-  breaker,
-  standingGoalFromRoster,
-  (agentId, event, message) => workerWake.noteHook(agentId, event, message)
-);
-const memory = new MemoryManager(
-  () => readConfig().harnessHome,
-  () => { const c = readConfig(); return { enabled: c.semanticMemory !== false, model: c.embeddingModel ?? 'minilm' }; }
-);
 // Enterprise Knowledge Graph — file-backed store + agent CLI (default OFF).
 const knowledge = new KnowledgeManager();
-/** Reads the reflect tunables from config each tick (defaults baked in here so a
- *  pre-existing config.json without the keys still gets sane values). */
-function reflectSettings(): ReflectSettings {
-  const c = readConfig();
-  return {
-    enabled: c.reflectEnabled !== false,
-    intervalMs: c.reflectIntervalMs ?? 1_800_000,
-    byteTriggerPct: c.reflectByteTriggerPct ?? 50,
-    sectionTrigger: c.reflectSectionTrigger ?? 50,
-    recentKeep: c.reflectRecentKeep ?? 12,
-    minBytes: c.reflectMinBytes ?? 16_384
-  };
-}
-// Finishes the janitor's missing condense half: bounds each agent's memory.md
-// (Haiku tail-summary, backup→verify→atomic-swap) so it never grows unbounded.
-const reflector = new MemoryReflector(
-  () => readConfig().harnessHome,
-  () => readConfig().defaultCommand ?? 'claude',
-  () => memory.env(),
-  reflectSettings,
-  (event) => { try { hive.appendLog(event); } catch { /* best-effort */ } }
-);
 // Durable harness state (SQLite, main process). Phase A: window bounds (kv) +
 // net-new command history. Opened in whenReady, closed in the teardown blocks.
 const persist = new PersistStore();
@@ -368,25 +489,9 @@ let allowQuit = false;
  *  the next launch reopens them. */
 let appQuitting = false;
 
-/** Agents spawned with `isolate: true` get a dedicated git worktree; this maps
- *  the agent/pty id → the worktree path so we can tear it down on kill. */
-const worktreePaths = new Map<string, string>();
-/** id → the original repo cwd the worktree was created from (needed to run
- *  `git worktree remove` from the parent tree, not the worktree itself). */
-const worktreeOrigins = new Map<string, string>();
-/** id → sub-project (relative POSIX to the checkout) the agent started in, when its
- *  worktree carries a sub-project node_modules link that teardown must unlink before
- *  dirty checks. Absent when the agent works at the checkout root. */
-const worktreeSubdirs = new Map<string, string>();
-
-/** Live ephemeral workers by id. Populated by the spawn-request watcher; consulted
- *  by teardownPty so a finished/crashed/reaped worker's worktree is PRESERVED (not
- *  force-removed) when it holds unintegrated work — god is the sole integrator. */
-const liveWorkers = new Map<string, WorkerRec>();
-
 /** The loopback secret broker (Phase 2). Workers reach registered integrations through
  *  it without ever seeing a credential. getRecord/getSecret are injected so the broker
- *  stays electron-free + unit-testable. Started in bootstrapHiveServices; each worker is
+ *  stays electron-free + unit-testable. Started with the app-global services; each worker is
  *  granted a per-worker capability token at spawn (revoked in teardownPty). */
 const integrationBroker = new IntegrationBroker({
   getRecord: integrations.getRecord,
@@ -406,11 +511,6 @@ const BACKEND_KEY_ENV: Record<string, string> = {
 };
 const providerKeyRef = (backend: string): string => `apikey:${backend}`;
 
-/** Preserved worker worktrees awaiting integration, keyed by worktree path. The GC
- *  sweep drains this: an entry is removed (worktree + scratch GC'd) only when the
- *  work is provably integrated, or when the worktree is already gone from disk. */
-const preservedWorktrees = new Map<string, PreservedWorktree>();
-
 /**
  * Tear down everything tied to a PTY id: archive its hive agent, remove its
  * isolated git worktree, and drop the bookkeeping-map entries. Runs on BOTH an
@@ -429,24 +529,24 @@ const preservedWorktrees = new Map<string, PreservedWorktree>();
  * step is wrapped so a teardown error can never crash the caller (an IPC
  * handler or node-pty's onExit).
  */
-function teardownPty(id: string, opts: { keepWorktree?: boolean } = {}): void {
+function teardownPty(rt: HarnessRuntime, id: string, opts: { keepWorktree?: boolean } = {}): void {
   // Ephemeral-worker flag, read BEFORE the cleanup below deletes the entry. All
   // worker deaths (done-release, idle/token reap, manual stop, crash) funnel
   // through here, so this is the one place their floor card gets archived
   // (workers card via the hive:agentSpawned broadcast in processSpawnRequest).
   // pty id == worker id == agent id for workers.
-  const wasWorker = liveWorkers.has(id);
+  const wasWorker = rt.liveWorkers.has(id);
   // 0) Revoke this id's broker capability (if any). Idempotent + harmless for a
   //    non-worker PTY; ensures a dead worker's token can never reach an integration.
   try { integrationBroker.revoke(id); } catch { /* best-effort */ }
   // 1) Archive the agent — retained + flagged; only live-PTY agents are active.
-  const agentId = ptyToAgent.get(id);
+  const agentId = rt.ptyToAgent.get(id);
   if (agentId) {
-    ptyToAgent.delete(id);
+    rt.ptyToAgent.delete(id);
     // Drop watchdog state so a dead agent can't get nudged or leak its grace.
-    try { workerWake.forget(agentId, id); } catch { /* best-effort */ }
+    try { rt.workerWake.forget(agentId, id); } catch { /* best-effort */ }
     // Drop breaker state so a dead agent can't leak/zombie a tripped level.
-    try { breaker.forget(agentId); } catch { /* best-effort */ }
+    try { rt.breaker.forget(agentId); } catch { /* best-effort */ }
     // A replacement using this id needs a new usage counter, not the dead PTY's.
     try { telemetry.forgetAgent(agentId); } catch { /* best-effort */ }
     // Same reason, for the Grok ledger gate: a respawned agent's first sample
@@ -454,35 +554,35 @@ function teardownPty(id: string, opts: { keepWorktree?: boolean } = {}): void {
     try { grokLedgerGate.forget(agentId); } catch { /* best-effort */ }
     // W1 — kill this agent's proxy-bridge sidecar (qwen), if any, so a dead
     // PTY never leaves an orphan loopback listener. No-op for non-proxy agents.
-    try { hive.stopProxyBridge(agentId); } catch (e) { console.error('[hive] stopProxyBridge failed:', e); }
-    if (hive.enabled()) {
-      try { hive.setArchived(agentId, true); } catch (e) { console.error('[hive] setArchived failed:', e); }
+    try { rt.hive.stopProxyBridge(agentId); } catch (e) { console.error('[hive] stopProxyBridge failed:', e); }
+    if (rt.hive.enabled()) {
+      try { rt.hive.setArchived(agentId, true); } catch (e) { console.error('[hive] setArchived failed:', e); }
     }
   }
   // 2) Remove the isolated worktree, if any. Non-blocking; errors are logged.
-  const wtPath = worktreePaths.get(id);
+  const wtPath = rt.worktreePaths.get(id);
   const plan = teardownPlan({ hasWorktree: !!wtPath, isWorker: wasWorker, keepWorktree: !!opts.keepWorktree });
   if (wtPath && plan.worktree === 'keep') {
     // Mise de côté : le worktree et ses liens de dépendances restent sur le
     // disque pour une reprise ; on oublie seulement le suivi en mémoire. Les
     // entrées étant effacées, un second appel (onExit) ne trouve rien à retirer.
-    worktreePaths.delete(id);
-    worktreeOrigins.delete(id);
-    worktreeSubdirs.delete(id);
+    rt.worktreePaths.delete(id);
+    rt.worktreeOrigins.delete(id);
+    rt.worktreeSubdirs.delete(id);
   } else if (wtPath) {
-    const origCwd = worktreeOrigins.get(id) ?? wtPath;
-    worktreePaths.delete(id);
-    worktreeOrigins.delete(id);
-    const subdir = worktreeSubdirs.get(id);
-    worktreeSubdirs.delete(id);
+    const origCwd = rt.worktreeOrigins.get(id) ?? wtPath;
+    rt.worktreePaths.delete(id);
+    rt.worktreeOrigins.delete(id);
+    const subdir = rt.worktreeSubdirs.get(id);
+    rt.worktreeSubdirs.delete(id);
     // Ephemeral workers get a SAFETY-GATED teardown: never auto-remove a worktree
     // that holds unintegrated work. This sits INSIDE teardownPty so it covers ALL
     // teardown routes — a worker that finished (controller kill), crashed, or was
     // idle-reaped all land here. Normal agents keep the immediate force-remove.
-    const worker = liveWorkers.get(id);
+    const worker = rt.liveWorkers.get(id);
     if (plan.worktree === 'gated' && worker) {
-      liveWorkers.delete(id);
-      void finalizeWorkerWorktree(wtPath, origCwd, worker, subdir);
+      rt.liveWorkers.delete(id);
+      void finalizeWorkerWorktree(rt, wtPath, origCwd, worker, subdir);
     } else {
       void removeWorktree(origCwd, wtPath)
         .then(r => { if (!r.ok) console.error('[worktree] removeWorktree failed:', r.error); })
@@ -491,22 +591,22 @@ function teardownPty(id: string, opts: { keepWorktree?: boolean } = {}): void {
   }
   // A worker whose isolation failed (non-repo cwd) has no worktree to gate above —
   // still clear its tracking entry so the controller stops watching a dead PTY.
-  if (liveWorkers.has(id)) liveWorkers.delete(id);
+  if (rt.liveWorkers.has(id)) rt.liveWorkers.delete(id);
   // Archive the dead worker's floor card (mirrors killAgent's voice-kill path;
   // the renderer's archiveAgent is a no-op if the card is already gone). NOT
   // done for regular agents: their kill flows already manage their own card.
   // Pas en mise de côté : le renderer archiverait l'agent et perdrait sa file.
-  if (plan.archiveCard) {
-    try { liveWebContents()?.send('hive:agentArchived', { id }); } catch { /* window torn down */ }
-  }
+  if (plan.archiveCard) rt.emit('hive:agentArchived', { id });
+  // The PTY is gone: forget which hive it belonged to (a respawn re-records it).
+  if (ptyHive.get(id) === rt.home) ptyHive.delete(id);
   syncKeepAwake();
 }
 
 /** Send an inform to the god agent (the human's proxy). The ephemeral-worker
  *  controller uses this to surface every terminal failure. */
-function informGod(subject: string, body: string): void {
+function informGod(rt: HarnessRuntime, subject: string, body: string): void {
   try {
-    hive.send({ to: 'god', act: 'inform', subject, body }, 'ephemeral-worker');
+    rt.hive.send({ to: 'god', act: 'inform', subject, body }, 'ephemeral-worker');
   } catch (e) {
     console.error('[worker] informGod failed:', e);
   }
@@ -516,7 +616,7 @@ function informGod(subject: string, body: string): void {
  *  unintegrated work; otherwise leave it (and its branch) in place and ping god, the
  *  sole integrator. Async + best-effort; on any uncertainty it KEEPS the worktree
  *  (fail-safe — never auto-discard possibly-valuable work). */
-async function finalizeWorkerWorktree(wtPath: string, origCwd: string, worker: WorkerRec, subdir?: string): Promise<void> {
+async function finalizeWorkerWorktree(rt: HarnessRuntime, wtPath: string, origCwd: string, worker: WorkerRec, subdir?: string): Promise<void> {
   try {
     const deps = await unlinkWorktreeDeps(origCwd, wtPath, subdir);
     if (!deps.ok) console.error('[worktree] dependency unlink failed:', deps.error);
@@ -525,11 +625,11 @@ async function finalizeWorkerWorktree(wtPath: string, origCwd: string, worker: W
       console.warn(`[worker] PRESERVING worktree with unintegrated work: ${wtPath} (${work.detail})`);
       // Track it so the GC sweep can reclaim it (+ scratch dir) once integrated —
       // the worker is gone from liveWorkers by now, so its identity lives here.
-      preservedWorktrees.set(wtPath, {
+      rt.preservedWorktrees.set(wtPath, {
         workerId: worker.workerId, wtPath, origCwd, subdir, baseBranch: worker.baseBranch,
-        scratchDir: workerScratchDir(worker.workerId), preservedAt: Date.now()
+        scratchDir: workerScratchDir(rt, worker.workerId), preservedAt: Date.now()
       });
-      informGod(
+      informGod(rt,
         `[worker worktree preserved] ${worker.workerId}`,
         `Ephemeral worker ${worker.workerId} ended but its worktree holds unintegrated work, so it was NOT auto-removed (you are the sole integrator).\n`
         + `Worktree: ${wtPath}\nBranch: ${work.branch}\nState: ${work.detail}\n`
@@ -546,9 +646,9 @@ async function finalizeWorkerWorktree(wtPath: string, origCwd: string, worker: W
     // permanently lose the worker's durable notes from the shared palace. Register
     // it (its worktree path is now absent) so the sweep's path-gone branch reclaims
     // the scratch after a window — same throttled path the preserved case uses.
-    preservedWorktrees.set(wtPath, {
+    rt.preservedWorktrees.set(wtPath, {
       workerId: worker.workerId, wtPath, origCwd, subdir, baseBranch: worker.baseBranch,
-      scratchDir: workerScratchDir(worker.workerId), preservedAt: Date.now()
+      scratchDir: workerScratchDir(rt, worker.workerId), preservedAt: Date.now()
     });
   } catch (e) {
     console.error('[worker] finalizeWorkerWorktree threw (worktree left in place):', e);
@@ -557,18 +657,18 @@ async function finalizeWorkerWorktree(wtPath: string, origCwd: string, worker: W
 
 /** The hive scratch dir for a worker (its inbox/outbox/memory): HIVE_ROOT/agents/<id>.
  *  Null when there's no hive root. */
-function workerScratchDir(workerId: string): string | null {
-  const root = hive.root();
+function workerScratchDir(rt: HarnessRuntime, workerId: string): string | null {
+  const root = rt.hive.root();
   return root ? join(root, 'agents', workerId) : null;
 }
 
 /** Best-effort removal of a worker's scratch (hive agent) dir. Guarded to ONLY ever
  *  delete a path that resolves to exactly HIVE_ROOT/agents/<workerId> and never a
  *  still-live worker — so a crafted/mismatched id can't escape the agents root. */
-function removeWorkerScratch(workerId: string): void {
-  if (liveWorkers.has(workerId)) return; // never wipe a live worker's mailbox
-  const dir = workerScratchDir(workerId);
-  const root = hive.root();
+function removeWorkerScratch(rt: HarnessRuntime, workerId: string): void {
+  if (rt.liveWorkers.has(workerId)) return; // never wipe a live worker's mailbox
+  const dir = workerScratchDir(rt, workerId);
+  const root = rt.hive.root();
   if (!dir || !root) return;
   const agentsRoot = join(root, 'agents');
   // Path-safety: the resolved dir must sit directly under agents/ with basename == id.
@@ -583,14 +683,17 @@ function removeWorkerScratch(workerId: string): void {
 // relaunch carries `noAutoInstall`, so the installer can never fire (let alone loop) a
 // second time — a binary that's somehow still missing just spawns and exits normally.
 ptyManager.setExitHandler((id, exitCode, info) => {
+  // The hive that spawned this PTY. Null once its runtime stopped (its stop
+  // already tore the PTY's state down): nothing hive-side is left to do.
+  const rt = runtimeForPty(id);
   // Record an ABNORMAL death before teardown — teardownPty drops the
   // pty->agent mapping, so after it runs we can no longer say WHOSE process
   // died. Only abnormal exits are recorded (recordAgentExit returns early on a
   // clean one), so this adds no noise to a normal archive.
   try {
-    const dyingAgent = ptyToAgent.get(id);
-    if (dyingAgent) {
-      hive.recordAgentExit(dyingAgent, {
+    const dyingAgent = rt?.ptyToAgent.get(id);
+    if (rt && dyingAgent) {
+      rt.hive.recordAgentExit(dyingAgent, {
         exitCode,
         signal: info?.signal,
         tail: info?.tail,
@@ -602,18 +705,19 @@ ptyManager.setExitHandler((id, exitCode, info) => {
   const pending = pendingInstallRelaunch.get(id);
   if (pending) {
     pendingInstallRelaunch.delete(id);
-    if (exitCode === 0) {
+    if (exitCode === 0 && rt) {
       // Re-arm the renderer's pooled terminal (clear the "process exited" line +
       // re-enable input) so the freshly-spawned CLI paints onto a clean, typeable
       // grid, then re-run the normal spawn — which now finds the installed binary.
       const wc = (pending.owner && !pending.owner.isDestroyed()) ? pending.owner : liveWebContents();
       try { wc?.send(`pty:relaunch:${id}`); } catch { /* window gone */ }
-      void spawnAgentCore({ ...pending.opts, noAutoInstall: true }, pending.owner);
+      void spawnAgentCore({ ...pending.opts, noAutoInstall: true }, pending.owner, rt);
       return; // an install PTY has no agent/worktree to tear down
     }
     // Non-zero exit = install failed; leave its honest manual-fix message on screen.
   }
-  teardownPty(id);
+  if (rt) teardownPty(rt, id);
+  else { ptyHive.delete(id); syncKeepAwake(); }
 });
 
 /** Keep the system from suspending the harness while agents are running.
@@ -702,8 +806,13 @@ function syncMissions(): void {
         // Gate on `kind!=='compact'` ALONE — that already excludes the compact mission;
         // we deliberately do NOT add `&& m.body`, so other (dispatch) missions keep
         // their prior behaviour, including the historical empty-body send (Pam N1).
-        if (m.kind !== 'compact' && hive.enabled()) {
-          hive.send({ to: m.to, act: 'request', subject: m.label, body: m.body }, 'scheduler');
+        // TODO(T7): target through missionTargets (an agent id only reaches the
+        // hives that have it). Until then every running hive gets the dispatch —
+        // with one hive, exactly today's behaviour.
+        if (m.kind !== 'compact') {
+          for (const rt of harnesses.all()) {
+            if (rt.hive.enabled()) rt.hive.send({ to: m.to, act: 'request', subject: m.label, body: m.body }, 'scheduler');
+          }
         }
         // Auto-compact: do NOT jam /compact into busy terminals. Hand it to the
         // renderer, which queues a /compact per agent (deduped — never two at
@@ -838,6 +947,7 @@ function clearContextTimers(): void {
  *  and the context trigger's own timer — so there is exactly one path from main
  *  to the renderer for each action. */
 function emitContextTrigger(action: 'compact' | 'clear', rule: ContextRule): void {
+  // TODO(T7): emitted per hive via rt.emit.
   try { liveWebContents()?.send('trigger:context', { action, rule }); } catch { /* window gone */ }
   // TRANSITIONAL ALIAS: the renderer still carries the pre-Triggers
   // `mission:autoCompact` listener as a fallback. Both fire for compact until
@@ -888,15 +998,15 @@ function syncContextTriggers(): void {
  *  spawn and pruned on teardown). God is never archived. A user's real agents are
  *  unaffected: the "restore team" flow respawns them through ensureAgent, which
  *  re-clears `archived` — restorability does not depend on the archived flag. */
-function archiveOrphanedAgents(): void {
-  if (!hive.enabled()) return;
+function archiveOrphanedAgents(rt: HarnessRuntime): void {
+  if (!rt.hive.enabled()) return;
   try {
-    const reg = hive.registry();
+    const reg = rt.hive.registry();
     for (const [id, a] of Object.entries(reg.agents)) {
       if (a.archived) continue;
       if (id === reg.godId) continue;        // god is never archived
-      if (ptyForAgent(id)) continue;         // has a live PTY → genuinely active
-      hive.setArchived(id, true);            // stale archived:false orphan → archive
+      if (ptyForAgent(rt, id)) continue;     // has a live PTY → genuinely active
+      rt.hive.setArchived(id, true);         // stale archived:false orphan → archive
       console.log('[migration] archived orphaned agent (no live PTY):', id);
     }
   } catch (e) {
@@ -1009,8 +1119,8 @@ function ensureDefaultMissions(): void {
  *  PTY's lastOutputAt (an agent printing/thinking counts as activity). Crucially
  *  NOT registry.status, which is written 'idle' once at spawn and never
  *  transitions in main — reading it would see the floor quiet forever. */
-function isFloorQuiet(thresholdMs: number): boolean {
-  const root = hive.root();
+function isFloorQuiet(rt: HarnessRuntime, thresholdMs: number): boolean {
+  const root = rt.hive.root();
   if (!root) return false;
   const times: number[] = [];
   const pushMtime = (p: string): void => { try { times.push(statSync(p).mtimeMs); } catch { /* missing */ } };
@@ -1022,7 +1132,8 @@ function isFloorQuiet(thresholdMs: number): boolean {
       pushMtime(join(agentsDir, id, 'outbox', '.sent'));
     }
   }
-  for (const t of ptyManager.list()) times.push(t.lastOutputAt);
+  // Only this hive's terminals: another hive's busy agents say nothing here.
+  for (const t of ptyManager.list()) if (ptyHive.get(t.id) === rt.home) times.push(t.lastOutputAt);
   if (times.length === 0) return false; // nothing to judge → don't fire
   return Date.now() - Math.max(...times) > thresholdMs;
 }
@@ -1033,8 +1144,8 @@ function isFloorQuiet(thresholdMs: number): boolean {
  *  tokens. inbox/.done and the outbox dir count because handling mail (moving a
  *  message to .done, drafting an outbox message) IS coordination — without them
  *  an inbox-ack turn reads as no-progress (issue #109's second trigger). */
-function lastCoordinationAt(agentId: string): number {
-  const root = hive.root();
+function lastCoordinationAt(rt: HarnessRuntime, agentId: string): number {
+  const root = rt.hive.root();
   if (!root) return 0;
   const times: number[] = [0];
   const pushMtime = (p: string): void => { try { times.push(statSync(p).mtimeMs); } catch { /* missing */ } };
@@ -1073,8 +1184,8 @@ function lastCoordinationAt(agentId: string): number {
  *  redundant — this one exists for the window where tool events do not reach
  *  the breaker but the work is unmistakably real.
  */
-function lastWorkAt(agentId: string): number {
-  const cwd = hive.registry().agents[agentId]?.cwd;
+function lastWorkAt(rt: HarnessRuntime, agentId: string): number {
+  const cwd = rt.hive.registry().agents[agentId]?.cwd;
   if (!cwd) return 0;
   const times: number[] = [0];
   const pushMtime = (p: string): void => { try { times.push(statSync(p).mtimeMs); } catch { /* missing */ } };
@@ -1089,36 +1200,36 @@ function lastWorkAt(agentId: string): number {
 }
 
 /** PTY id owning a given agent id, or undefined. */
-function ptyForAgent(agentId: string): string | undefined {
-  for (const [ptyId, a] of ptyToAgent) if (a === agentId) return ptyId;
+function ptyForAgent(rt: HarnessRuntime, agentId: string): string | undefined {
+  for (const [ptyId, a] of rt.ptyToAgent) if (a === agentId) return ptyId;
   return undefined;
 }
 
 /** "Stuck" = some worker's PTY is actively printing (recent output) while its
  *  coordination files have gone stale — working-but-not-coordinating. Tightens
  *  the heartbeat cadence so we notice a wedged agent sooner. */
-function looksStuck(windowMs: number): boolean {
-  const reg = hive.registry();
+function looksStuck(rt: HarnessRuntime, windowMs: number): boolean {
+  const reg = rt.hive.registry();
   const now = Date.now();
   for (const [id, a] of Object.entries(reg.agents)) {
     if (a.archived || id === reg.godId) continue;
-    const ptyId = ptyForAgent(id);
+    const ptyId = ptyForAgent(rt, id);
     if (!ptyId) continue;
     const idle = ptyManager.idleFor(ptyId) ?? Infinity;
-    if (idle < 15_000 && now - lastCoordinationAt(id) > windowMs) return true;
+    if (idle < 15_000 && now - lastCoordinationAt(rt, id) > windowMs) return true;
   }
   return false;
 }
 
 /** Bounded digest for god — paths + counts, never full files (reference-passing,
  *  #6.2). A few hundred tokens at most. */
-function buildHeartbeatDigest(quietMs: number, actionable = 0): string {
-  const reg = hive.registry();
+function buildHeartbeatDigest(rt: HarnessRuntime, quietMs: number, actionable = 0): string {
+  const reg = rt.hive.registry();
   const active = Object.entries(reg.agents).filter(([id, a]) => !a.archived && id !== reg.godId);
   const names = active.map(([, a]) => a.name).join(', ') || '—';
-  const boardHead = hive.board().split('\n').slice(0, 10).join('\n').trim();
-  const log = hive.logTail(8).map((e) => { try { return JSON.stringify(e); } catch { return ''; } }).filter(Boolean).join('\n');
-  const withInbox = active.filter(([id]) => hive.inbox(id).length > 0).map(([, a]) => a.name);
+  const boardHead = rt.hive.board().split('\n').slice(0, 10).join('\n').trim();
+  const log = rt.hive.logTail(8).map((e) => { try { return JSON.stringify(e); } catch { return ''; } }).filter(Boolean).join('\n');
+  const withInbox = active.filter(([id]) => rt.hive.inbox(id).length > 0).map(([, a]) => a.name);
   // When real agent/human mail is waiting, lead with an explicit call-to-action
   // instead of the "quiet" line — this beat fired BECAUSE of unread actionable
   // inbox, not because the floor went quiet, and god must read it now.
@@ -1151,11 +1262,11 @@ const SYSTEM_SENDERS = new Set(['heartbeat', 'scheduler', 'breaker', 'system']);
  *  worker's reply (or a human answer) doesn't sit unread while the floor is busy:
  *  the floor-quiet gate alone misses that case — any active agent keeps the floor
  *  "loud", so god was never re-engaged until everything else went idle. */
-function godActionableInboxCount(): number {
+function godActionableInboxCount(rt: HarnessRuntime): number {
   try {
-    const godId = hive.registry().godId;
+    const godId = rt.hive.registry().godId;
     if (!godId) return 0;
-    return hive.inbox(godId).filter((m) => !SYSTEM_SENDERS.has(m.from)).length;
+    return rt.hive.inbox(godId).filter((m) => !SYSTEM_SENDERS.has(m.from)).length;
   } catch { return 0; }
 }
 
@@ -1164,9 +1275,9 @@ function godActionableInboxCount(): number {
  *  inbox message is delivered by the renderer's busy-aware inbox-wake (it nudges
  *  god to read his inbox only once he's idle), so the heartbeat defers around a
  *  working god instead of interrupting him. */
-function reengageGod(digest: string): void {
-  if (!hive.enabled()) return;
-  hive.send({ to: 'god', act: 'request', subject: 'Heartbeat', body: digest }, 'heartbeat');
+function reengageGod(rt: HarnessRuntime, digest: string): void {
+  if (!rt.hive.enabled()) return;
+  rt.hive.send({ to: 'god', act: 'request', subject: 'Heartbeat', body: digest }, 'heartbeat');
 }
 
 /** A native toast for breaker constrain/stop, gated on the notifications setting. */
@@ -1181,9 +1292,9 @@ function breakerToast(title: string, body: string): void {
  *  emit each BreakerState on control:breakerState (Seam 2), and enforce any
  *  escalation. God is in the LEDGER (cost visibility) but NOT the breaker inputs
  *  (the heartbeat manages god; we never auto-steer/kill the orchestrator). */
-function runBreakerBeat(progressWindowMs: number): void {
-  if (!hive.enabled()) return;
-  const reg = hive.registry();
+function runBreakerBeat(rt: HarnessRuntime, progressWindowMs: number): void {
+  if (!rt.hive.enabled()) return;
+  const reg = rt.hive.registry();
   const now = Date.now();
   const inputs: BreakerInput[] = [];
   for (const [id, a] of Object.entries(reg.agents)) {
@@ -1197,7 +1308,7 @@ function runBreakerBeat(progressWindowMs: number): void {
     // below) so its ledger row is unaffected. Live real agents always own a PTY
     // (ptyToAgent is set at spawn), so their breaker behavior is unchanged.
     if (a.isAssistant) continue;
-    if (id !== reg.godId && !ptyForAgent(id)) continue;
+    if (id !== reg.godId && !ptyForAgent(rt, id)) continue;
     const sample = usageProvider.getAgentUsage(id);
     // #56: only append a ledger row for a LIVE session sample. A dead/orphaned
     // agent with a frozen transcript still yields a sample via the transcript
@@ -1212,7 +1323,7 @@ function runBreakerBeat(progressWindowMs: number): void {
       // change". Short-circuits before the gate for everyone else, leaving the
       // live-OTel path exactly as it was.
       const moved = a.provider !== 'grok' || grokLedgerGate.admits(sample);
-      if (moved) hive.appendCostLedger(sample); // ledger covers everyone incl. god
+      if (moved) rt.hive.appendCostLedger(sample); // ledger covers everyone incl. god
     }
     // Second source for the resume key. recordSession() is otherwise reachable
     // ONLY from the hook shim, so any window where hooks don't land leaves the
@@ -1221,7 +1332,7 @@ function runBreakerBeat(progressWindowMs: number): void {
     // (it was already being written to the cost ledger one line above). Same id,
     // same liveness gate; recordSession writes only on change, so this is a
     // no-op once the hooks are flowing.
-    if (sample?.sessionId) hive.recordSession(id, sample.sessionId);
+    if (sample?.sessionId) rt.hive.recordSession(id, sample.sessionId);
     if (id === reg.godId) continue;            // breaker skips god
     // Progress = fresh coordination files OR a recent OTel tool span. The span
     // leg closes the background-work blind spot: subagent/Workflow tool calls
@@ -1235,50 +1346,47 @@ function runBreakerBeat(progressWindowMs: number): void {
     inputs.push({
       agentId: id,
       sample,
-      progressing: now - lastCoordinationAt(id) < progressWindowMs || now - lastSpanAt < progressWindowMs,
+      progressing: now - lastCoordinationAt(rt, id) < progressWindowMs || now - lastSpanAt < progressWindowMs,
       // Work, as distinct from coordination. The breaker decides what to do
       // with it; the beat only reports it.
-      lastWorkAt: lastWorkAt(id)
+      lastWorkAt: lastWorkAt(rt, id)
     });
   }
-  for (const d of breaker.tick(inputs, now)) {
-    try { liveWebContents()?.send('control:breakerState', d.state); } catch { /* window gone */ }
+  for (const d of rt.breaker.tick(inputs, now)) {
+    rt.emit('control:breakerState', d.state);
     if (d.action === 'none') continue;
     const name = reg.agents[d.state.agentId]?.name ?? d.state.agentId;
     const reason = d.state.reason;
     if (d.action === 'steer') {
-      hive.send({ to: d.state.agentId, act: 'request', subject: 'Circuit breaker: steer',
+      rt.hive.send({ to: d.state.agentId, act: 'request', subject: 'Circuit breaker: steer',
         body: `Automated guardrail: ${reason}. Re-check your approach — if you're looping or stuck, STOP repeating, summarize what you've tried, and ask god for direction.` }, 'breaker');
     } else if (d.action === 'constrain') {
-      hive.send({ to: d.state.agentId, act: 'request', subject: 'Circuit breaker: constrain',
+      rt.hive.send({ to: d.state.agentId, act: 'request', subject: 'Circuit breaker: constrain',
         body: `Automated guardrail escalated: ${reason}. Stop active work now: switch to read-only/plan, write a short plan of your next step, and send it to god for sign-off BEFORE running more tools.` }, 'breaker');
       breakerToast(`${name} constrained`, reason);
     } else if (d.action === 'stop') {
-      const ptyId = ptyForAgent(d.state.agentId);
-      if (ptyId) { try { ptyManager.kill(ptyId); } catch { /* already gone */ } teardownPty(ptyId); }
+      const ptyId = ptyForAgent(rt, d.state.agentId);
+      if (ptyId) { try { ptyManager.kill(ptyId); } catch { /* already gone */ } teardownPty(rt, ptyId); }
       breakerToast(`${name} stopped by circuit breaker`, reason);
     }
   }
 }
 
-/** Lifetime spend, folded from cost-ledger.jsonl. `telemetry`'s usd counter is
- *  cumulative-since-process-start and restarts at ~0 on every app restart, so
- *  it cannot answer "what has this agent cost us". See costLifetime.ts. */
-const costTotals = new CostLedgerTotals();
-
 /** Build + write the live fleet snapshot Michael reads (`<hive>/fleet.json`).
  *  Always-on (independent of the heartbeat) since `claude agents` can't see the
  *  hive's sibling sessions. PII-free; never throws (called from a timer). */
-function writeFleetSnapshot(): void {
-  if (!hive.enabled()) return;
+function writeFleetSnapshot(rt: HarnessRuntime): void {
+  if (!rt.hive.enabled()) return;
   try {
-    const reg = hive.registry();
+    const reg = rt.hive.registry();
     const snap = telemetry.snapshot();
     const usageById = new Map(snap.usage.map((u) => [u.agentId, u]));
     const now = Date.now();
     // Async + incremental; returns immediately and never throws into the timer.
-    const hiveRoot = hive.root();
-    if (hiveRoot) void costTotals.refresh(join(hiveRoot, 'cost-ledger.jsonl'));
+    // Lifetime spend (rt.costTotals), folded from cost-ledger.jsonl: telemetry's
+    // usd counter restarts at ~0 on every app restart. See costLifetime.ts.
+    const hiveRoot = rt.hive.root();
+    if (hiveRoot) void rt.costTotals.refresh(join(hiveRoot, 'cost-ledger.jsonl'));
     const agents = Object.entries(reg.agents)
       .filter(([, a]) => !a.archived)
       .map(([id, a]) => {
@@ -1287,7 +1395,7 @@ function writeFleetSnapshot(): void {
         const tokens = u ? u.input + u.output + u.cacheRead + u.cacheCreation : 0;
         // `usd` is LIFETIME (reset-corrected). Until the first fold completes we
         // fall back to the session figure rather than publishing a cold $0.
-        const lifetime = costTotals.usdFor(id);
+        const lifetime = rt.costTotals.usdFor(id);
         const sessionUsd = u ? Number(u.usd.toFixed(4)) : 0;
         return {
           id,
@@ -1295,19 +1403,19 @@ function writeFleetSnapshot(): void {
           role: a.role ?? (a.isGod ? 'orchestrator' : 'agent'),
           cwd: a.cwd,
           isGod: !!a.isGod,
-          breaker: breaker.levelFor(id),
+          breaker: rt.breaker.levelFor(id),
           tokens,
           usd: lifetime === null ? sessionUsd : Number(lifetime.toFixed(4)),
           sessionUsd,
           lastTool: spans.length ? spans[spans.length - 1].tool : null,
           lastActiveSecAgo: u ? Math.round((now - u.ts) / 1000) : null,
-          inboxBacklog: hive.inboxBacklog(id),
+          inboxBacklog: rt.hive.inboxBacklog(id),
           onHold: !!a.onHold
         };
       });
     // `hooks` is the control plane's own health (#277): god and the operator
     // can read from fleet.json whether hooks are being enforced at all.
-    hive.writeFleetSnapshot({ ts: now, agents, hooks: hookServer.health() });
+    rt.hive.writeFleetSnapshot({ ts: now, agents, hooks: rt.hookServer.health() });
   } catch (e) {
     console.error('[fleet] snapshot failed:', e);
   }
@@ -1328,11 +1436,23 @@ function armHeartbeat(m: ScheduledMission): void {
       // Re-engage god when the floor is quiet OR when real agent/human mail is
       // waiting in god's inbox — the latter is independent of floor-quiet so a
       // worker's reply doesn't sit unread while other agents keep the floor busy.
-      const actionable = godActionableInboxCount();
-      if (isFloorQuiet(quiet) || actionable > 0) {
-        reengageGod(buildHeartbeatDigest(quiet, actionable));
+      // Each running hive is judged on its own floor (TODO(T7): per-hive
+      // cadence). The shared timer backs off when any hive was re-engaged, and
+      // tightens only when none was and some hive looks wedged.
+      let reengaged = false;
+      let stuck = false;
+      for (const rt of harnesses.all()) {
+        const actionable = godActionableInboxCount(rt);
+        if (isFloorQuiet(rt, quiet) || actionable > 0) {
+          reengageGod(rt, buildHeartbeatDigest(rt, quiet, actionable));
+          reengaged = true;
+        } else if (looksStuck(rt, quiet)) {
+          stuck = true;
+        }
+      }
+      if (reengaged) {
         next = Math.round(base * 2.5);            // back off after re-engaging
-      } else if (looksStuck(quiet)) {
+      } else if (stuck) {
         next = Math.max(30_000, Math.round(base / 4)); // tighten when an agent is wedged
       }
       const cur = readConfig().missions ?? [];
@@ -1571,6 +1691,11 @@ function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): Browse
   const ownerId = wc.id;
 
   allWindows.add(win);
+  // Attach the floor to its hive (starting the runtime if it is the first
+  // floor there). Before T9 every floor runs the hive of config.harnessHome; a
+  // window with none (onboarding) has no runtime until onboarding sets it.
+  const home = readConfig().harnessHome;
+  if (home) void attachFloor(ownerId, home);
   // Bind the floor's repo BEFORE the page loads: the renderer reads its roster
   // synchronously at module load, routed by this binding.
   if (opts.repoRoot) {
@@ -1699,6 +1824,13 @@ function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): Browse
     // The primary closing while other windows remain is a floor close too
     // (the shared god PTY has no owner, so it survives).
     if (isFloor || allWindows.size > 0) { try { ptyManager.killByOwner(wc); } catch { /* best-effort */ } }
+    // Leave the floor's hive: the last floor of a hive stops its runtime (god
+    // and agents included); other hives are untouched. Not on an app quit —
+    // the quit path stops every hive quietly, keeping worktrees for restore.
+    pendingAttach.delete(ownerId);
+    if (!appQuitting && !allowQuit && !lastWindowQuits) {
+      void harnesses.detach(ownerId).catch((e) => console.error('[hive] detach:', e));
+    }
     if (mainWindow === win) {
       mainWindow = null;
       for (const w of allWindows) { if (!w.isDestroyed()) { mainWindow = w; ptyManager.attachWebContents(w.webContents); break; } }
@@ -1831,6 +1963,12 @@ function findCodexHomeForSession(sessionId: string, siblingsRoot: string): strin
   }
 }
 
+/** A spawn that did not start a PTY must not leave its hive recorded for the id
+ *  (unless an earlier PTY with that id is still alive). */
+function forgetDeadPtyHive(id: string, rt: HarnessRuntime): void {
+  if (ptyHive.get(id) === rt.home && !ptyManager.list().some((p) => p.id === id)) ptyHive.delete(id);
+}
+
 /** Spawn options shared by the `pty:spawn` IPC handler and the god-triggered
  *  ephemeral-worker watcher. */
 type AgentSpawnOptions = SpawnOptions & { hive?: AgentMeta; isolate?: boolean; resume?: boolean; requireResume?: boolean; resumeSessionId?: string; provider?: AgentProvider; noAutoInstall?: boolean };
@@ -1845,7 +1983,11 @@ ipcMain.handle('pty:spawn', async (evt, opts: AgentSpawnOptions) => {
   // Record the spawning window as the PTY's owner so its output routes ONLY back
   // to that floor, then run the shared spawn core.
   const owner = BrowserWindow.fromWebContents(evt.sender)?.webContents ?? null;
-  return spawnAgentCore(opts, owner);
+  // The PTY belongs to the floor's hive. A floor with no hive yet (onboarding)
+  // has nothing to spawn into.
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (!rt) return { ok: false, error: 'no hive' };
+  return spawnAgentCore(opts, owner, rt);
 });
 
 /** Core agent-spawn logic — provider inference, the missing-CLI installer
@@ -1853,8 +1995,9 @@ ipcMain.handle('pty:spawn', async (evt, opts: AgentSpawnOptions) => {
  *  and the final PTY spawn. Extracted VERBATIM from the `pty:spawn` IPC handler so
  *  it can ALSO be invoked by the god-triggered ephemeral-worker watcher (which has
  *  no renderer `evt`). `owner` is the window that should receive this PTY's output
- *  (null → the primary window). Behavior-identical to the prior inline handler. */
-async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebContents | null): Promise<{ ok: boolean; error?: string; cwd?: string; worktreePath?: string; resumeNotFound?: boolean; resumed?: boolean; seedPrompt?: string }> {
+ *  (null → the primary window). `rt` is the hive the agent joins: its env
+ *  (HIVE_ROOT, HIVE_SOCK, AGENT_DIR, palace, worktree root) all come from it. */
+async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebContents | null, rt: HarnessRuntime): Promise<{ ok: boolean; error?: string; cwd?: string; worktreePath?: string; resumeNotFound?: boolean; resumed?: boolean; seedPrompt?: string }> {
   // ── cwd INGESTION — expand `~` exactly once, here ───────────────────────────
   // This is the single door every agent spawn comes through (`pty:spawn` IPC and
   // the god-triggered ephemeral-worker watcher), so it is where a user-typed
@@ -1865,8 +2008,12 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   // returned to the caller so the renderer records the same absolute path.
   opts.cwd = expandTilde(opts.cwd);
   if (opts.hive) opts.hive = { ...opts.hive, cwd: expandTilde(opts.hive.cwd) };
-  // The god is owner-less: every floor sees him and no floor close kills him.
+  // The god is owner-less: every floor of his hive sees him and no floor close
+  // kills him.
   const sharedPty = isSharedPtySpawn(opts);
+  // Record the PTY's hive before it can produce output or exit: routing of a
+  // shared PTY, the exit handler and every teardown resolve the hive from it.
+  ptyHive.set(opts.id, rt.home);
   // Which CLI is this? Explicit wins; else inferred from the binary
   // (claude/codex/grok/agy). Non-Claude providers skip every Claude-only spawn step
   // below. Persist the resolved provider onto opts (+ hive meta) so the registry
@@ -1931,6 +2078,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
       if (res.ok && rung.command) {
         pendingInstallRelaunch.set(opts.id, { opts, owner, bin, rung: rung.kind });
       }
+      if (!res.ok) forgetDeadPtyHive(opts.id, rt);
       syncKeepAwake();
       return res;
     }
@@ -1948,7 +2096,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   if (opts.isolate === true && await isRepo(opts.cwd)) {
     try {
       const origCwd = opts.cwd;
-      const wtRoot = join(readConfig().harnessHome ?? origCwd, 'worktrees');
+      const wtRoot = join(rt.home, 'worktrees');
       // The id is renderer-supplied (validated only as a string). Slugify it so a
       // crafted id can't inject path separators, then assert the resolved path
       // stays under the worktrees root (defends against bare '..' that slugify
@@ -1978,9 +2126,9 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
           const startCwd = worktreeCwd(wtPath, repoRoot, realOrig);
           opts.cwd = existsSync(startCwd) ? startCwd : wtPath;
           const subdir = relative(wtPath, opts.cwd).split(sep).join('/');
-          worktreePaths.set(opts.id, wtPath);
-          worktreeOrigins.set(opts.id, repoRoot);
-          if (subdir) worktreeSubdirs.set(opts.id, subdir);
+          rt.worktreePaths.set(opts.id, wtPath);
+          rt.worktreeOrigins.set(opts.id, repoRoot);
+          if (subdir) rt.worktreeSubdirs.set(opts.id, subdir);
           const deps = await linkWorktreeDeps(repoRoot, wtPath, subdir || undefined);
           if (!deps.ok) console.error('[worktree] dependency link failed:', deps.error);
         } else {
@@ -1992,15 +2140,21 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
     }
   }
   // Proxy-tier CLIs (qwen/crush) route their LLM traffic through a loopback sidecar
-  // whose UPSTREAM is read from the preset's bridge.baseUrlEnv inside hive.ensureAgent.
-  // For the local-LLM path, feed the user's configured base URL as that upstream so the
-  // proxy forwards to their endpoint (Ollama/LM Studio/vLLM). Set on process.env BEFORE
-  // ensureAgent reads it. (Crush's baseUrlEnv is an inert sentinel used ONLY as this
-  // upstream source; its real routing is the per-agent CRUSH_GLOBAL_CONFIG base_url.)
+  // whose UPSTREAM comes from the preset's bridge.baseUrlEnv. For the local-LLM path,
+  // feed the user's configured base URL as that upstream so the proxy forwards to
+  // their endpoint (Ollama/LM Studio/vLLM): handed to ensureAgent and put in THIS
+  // spawn's env only (never process.env, which every later spawn — of any hive —
+  // would inherit). The hive's own env then points the CLI at the loopback proxy.
+  // (Crush's baseUrlEnv is an inert sentinel used ONLY as this upstream source; its
+  // real routing is the per-agent CRUSH_GLOBAL_CONFIG base_url.)
+  let proxyUpstream: string | undefined;
   if (opts.hive && (provider === 'crush' || provider === 'qwen')) {
     const bridge = providerPreset(provider).bridge;
     const baseUrl = readConfig().providerBaseUrls?.[provider];
-    if (bridge && bridge.kind === 'proxy' && baseUrl) process.env[bridge.baseUrlEnv] = baseUrl;
+    if (bridge && bridge.kind === 'proxy' && baseUrl) {
+      proxyUpstream = baseUrl;
+      opts.env = { ...(opts.env ?? {}), [bridge.baseUrlEnv]: baseUrl };
+    }
   }
   // If the agent carries hive metadata, provision its workspace and add
   // provider-specific spawn injection. Non-Claude providers get shared AGENT_*
@@ -2009,17 +2163,17 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   // seedDelivery:'type-into-tui') rather than passed on argv. Surfaced in the spawn
   // result so the renderer types it through the per-pty write-chain. (ondev-b)
   let seedPrompt: string | undefined;
-  if (opts.hive && hive.enabled()) {
+  if (opts.hive && rt.hive.enabled()) {
     try {
       // Never blocks the spawn: any failure just omits the Projet block.
       let project: ProjectInfo | undefined;
       if (!opts.hive.isGod) {
         try { project = await resolveProjectInfo(opts.cwd, { baseBranch: baseBranchHint }); } catch { /* spawn without project */ }
       }
-      const inj = await hive.ensureAgent(
+      const inj = await rt.hive.ensureAgent(
         { ...opts.hive, cwd: opts.cwd, provider, project },
         {
-          semanticMemory: memory.active(),
+          semanticMemory: rt.memory.active(),
           knowledgeGraph: knowledge.active(),
           // Bake the ABSOLUTE KG CLI path into the agent's prompt. The prompt used
           // to spell it `$KG_CLI`, which is POSIX-only: under cmd.exe/PowerShell it
@@ -2032,7 +2186,8 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
           skillsDir: skillsResourceDir(),
           // The shared palace is mutated by the agent's own `mempalace` calls, so
           // the OS sandbox must let it through (empty when memory is off).
-          extraWritableDirs: [memory.env().MEMPALACE_PALACE_PATH].filter((p): p is string => !!p)
+          extraWritableDirs: [rt.memory.env().MEMPALACE_PALACE_PATH].filter((p): p is string => !!p),
+          upstreamBaseUrl: proxyUpstream
         }
       );
       opts.args = [...(opts.args ?? []), ...inj.args];
@@ -2043,7 +2198,11 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
       if (inj.degraded) breakerToast('Agent running degraded', inj.degraded);
       // Point the agent's mempalace CLI at the shared palace + the `kg` CLI at the
       // enterprise knowledge store (both no-ops / empty when their flags are off).
-      opts.env = { ...(opts.env ?? {}), ...inj.env, ...memory.env(), ...knowledge.env() };
+      opts.env = { ...(opts.env ?? {}), ...inj.env, ...rt.memory.env(), ...knowledge.env() };
+      // Telemetry is one app-global collector: tag every sample with its hive.
+      if (opts.env.OTEL_RESOURCE_ATTRIBUTES) {
+        opts.env.OTEL_RESOURCE_ATTRIBUTES = [opts.env.OTEL_RESOURCE_ATTRIBUTES, `hive.key=${rt.key}`].join(',');
+      }
     } catch (e) {
       // Hive provisioning is best-effort; never block a spawn on it.
       console.error('[hive] ensureAgent failed:', e);
@@ -2108,7 +2267,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
     // actually present (already or after the copy); otherwise fall back to a fresh
     // session rather than launching a `--resume` against a missing id.
     const explicitSid = typeof opts.resumeSessionId === 'string' ? opts.resumeSessionId.trim() : '';
-    const sid = explicitSid || (opts.resume === true ? hive.lastSession(opts.hive.id) : undefined);
+    const sid = explicitSid || (opts.resume === true ? rt.hive.lastSession(opts.hive.id) : undefined);
     if (sid && !args.includes('--resume')) {
       if (seedSessionTranscript(opts.cwd, sid)) {
         // Le démon d'arrière-plan de Claude Code peut encore tenir cette session
@@ -2147,7 +2306,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
     // resumeSessionId was read ONLY in the Claude branch, so a Codex agent
     // silently ignored it and started a brand-new empty session.
     const typedSid = typeof opts.resumeSessionId === 'string' ? opts.resumeSessionId.trim() : '';
-    const sid = typedSid || (opts.resume === true ? hive.lastSession(opts.hive.id) : undefined);
+    const sid = typedSid || (opts.resume === true ? rt.hive.lastSession(opts.hive.id) : undefined);
     if (sid && rf) {
       const args = opts.args ?? [];
       if (!args.includes(rf)) { args.push(rf, sid); opts.args = args; didResume = true; }
@@ -2178,6 +2337,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
     }
   }
   if (opts.requireResume === true && !didResume) {
+    forgetDeadPtyHive(opts.id, rt);
     return {
       ok: false,
       error: 'Existing session could not be resumed; no replacement process was started.',
@@ -2187,10 +2347,10 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   // Remember which agent owns this PTY so closing the tab can archive it. A
   // live terminal means active — ensureAgent above already cleared `archived`.
   if (opts.hive?.id) {
-    ptyToAgent.set(opts.id, opts.hive.id);
+    rt.ptyToAgent.set(opts.id, opts.hive.id);
     // Worker inbox-wake watchdog (#151): boot grace starts at spawn so the
     // initial orientation prompt is never mistaken for an idle agent.
-    workerWake.noteSpawn(opts.id);
+    rt.workerWake.noteSpawn(opts.id);
   }
   // Pre-accept Claude Code's bypass-mode warning + folder-trust dialog so the
   // agent (spawned with --permission-mode bypassPermissions) doesn't stall on an
@@ -2265,12 +2425,13 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
     await enableCodexRemoteForSpawn(opts, opts.hive.id);
   }
   const res = ptyManager.spawn(opts, owner, sharedPty);
+  if (!res.ok) forgetDeadPtyHive(opts.id, rt);
   syncKeepAwake(); // arm the power-save blocker while ≥1 agent PTY is alive (#18)
   // Hand the resolved worktree path back to the renderer so it can persist it on
   // the agent (only set when isolation actually provisioned a worktree above).
   // The restore flow re-enters this exact worktree (cwd = worktreePath) so a
   // restored isolated agent resumes in the CORRECT checkout, not the base repo.
-  const worktreePath = worktreePaths.get(opts.id);
+  const worktreePath = rt.worktreePaths.get(opts.id);
   // `cwd` echoes back the TILDE-EXPANDED absolute path so the renderer's agent
   // record matches what the registry and the PTY actually used.
   return { ...res, cwd: opts.cwd, ...(worktreePath ? { worktreePath } : {}), ...(resumeNotFound ? { resumeNotFound: true } : {}), ...(didResume ? { resumed: true } : {}), ...(seedPrompt ? { seedPrompt } : {}) };
@@ -2292,8 +2453,9 @@ ipcMain.handle('pty:kill', (_evt, id: string) => {
   // Kill the process, then run the shared lifecycle teardown (archive the agent,
   // remove its isolated worktree, drop the maps). teardownPty is idempotent, so
   // node-pty firing onExit once the child actually dies is a harmless no-op.
+  const rt = runtimeForPty(id);
   const res = ptyManager.kill(id);
-  teardownPty(id);
+  if (rt) teardownPty(rt, id);
   return res;
 });
 // Mettre un agent de côté : tue le process mais CONSERVE son worktree (et ses
@@ -2302,8 +2464,9 @@ ipcMain.handle('pty:kill', (_evt, id: string) => {
 // comme l'inverse est sûr (la file et l'entrée ne sont jamais archivées).
 ipcMain.handle('pty:park', (_evt, id: string) => {
   if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
+  const rt = runtimeForPty(id);
   const res = ptyManager.kill(id);
-  teardownPty(id, { keepWorktree: true });
+  if (rt) teardownPty(rt, id, { keepWorktree: true });
   return res;
 });
 ipcMain.handle('pty:list', () => ptyManager.list());
@@ -2433,12 +2596,11 @@ ipcMain.handle('integrations:test', async (_evt, payload: unknown) => {
 // ─── IPC: config ────────────────────────────────────────────────────────────
 ipcMain.handle('config:get', (): HarnessConfig => readConfig());
 ipcMain.handle('config:update', (_evt, patch: Partial<HarnessConfig>) => {
-  // FIRST RUN: every hive-bound service is started by bootstrapHiveServices(),
-  // which runs once at app-ready and early-returns on `!hive.enabled()` — i.e.
-  // whenever harnessHome is still null, which is exactly the state a fresh
-  // install boots in. Onboarding then sets harnessHome through THIS handler and
-  // nothing re-bootstrapped, so the hook server, message router, telemetry
-  // collector and mission scheduler all stayed dead for the rest of the session.
+  // FIRST RUN: every hive-bound service lives on the runtime a floor is attached
+  // to, and a fresh install boots with no harnessHome — so no floor has a hive.
+  // Onboarding then sets harnessHome through THIS handler; before this hook
+  // existed nothing started afterwards, so the hook server, message router,
+  // telemetry collector and mission scheduler all stayed dead for the session.
   //
   // Symptom: agents spawn and run (the PTY is not hive-bound), but no hook ever
   // reaches the app — no `hooks.sock` on disk, so no SessionStart, which means
@@ -2447,17 +2609,19 @@ ipcMain.handle('config:update', (_evt, patch: Partial<HarnessConfig>) => {
   // tool calls. Everything healed on the next app launch, which is what hid it.
   //
   // changeHome() has always handled this by relaunching; onboarding does not
-  // relaunch, so bootstrap here on the null → set transition. Gated on the
-  // transition so ordinary config writes never re-enter it.
-  const hiveWasEnabled = hive.enabled();
+  // relaunch, so attach the floors here on the null → set transition. Gated on
+  // the transition so ordinary config writes never re-enter it.
+  const hadHome = !!readConfig().harnessHome;
   const next = writeConfig(patch);
-  // Keep the hive's mirror of the spawn gate current. The queue itself reads
+  // Keep each hive's mirror of the spawn gate current. The queue itself reads
   // config per tick so it gates immediately; this is for the PROMPT, which is
   // built per spawn, so flipping the toggle reaches god the next time he starts.
-  if (typeof patch?.orchestratorMaySpawn === 'boolean') hive.setOrchestratorMaySpawn(patch.orchestratorMaySpawn);
-  if (!hiveWasEnabled && hive.enabled()) {
-    console.log('[hive] harnessHome configured — bootstrapping hive services');
-    try { bootstrapHiveServices(); } catch (e) { console.error('[hive] bootstrap after onboarding:', e); }
+  if (typeof patch?.orchestratorMaySpawn === 'boolean') {
+    for (const rt of harnesses.all()) rt.hive.setOrchestratorMaySpawn(patch.orchestratorMaySpawn);
+  }
+  if (!hadHome && next.harnessHome) {
+    console.log('[hive] harnessHome configured — starting the hive of every floor');
+    try { attachAllFloors(next.harnessHome); } catch (e) { console.error('[hive] attach after onboarding:', e); }
   }
   return next;
 });
@@ -2511,15 +2675,11 @@ async function changeHarnessHome(
 
   // Tear down everything bound to the OLD root before copying, so nothing writes
   // mid-copy — a live git commit into hive/.git would otherwise be copied as a
-  // half-written object and corrupt the moved repo.
-  try { clearMissionTimers(); } catch (e) { console.error('[changeHome] clearMissionTimers:', e); }
-  try { clearContextTimers(); } catch (e) { console.error('[changeHome] clearContextTimers:', e); }
-  try { stopEphemeralWorkerWatcher(); } catch (e) { console.error('[changeHome] stopWorkerWatcher:', e); }
-  try { integrationBroker.stop(); } catch (e) { console.error('[changeHome] broker.stop:', e); }
-  try { hive.stopRouter(); } catch (e) { console.error('[changeHome] stopRouter:', e); }
-  try { hookServer.stop(); } catch (e) { console.error('[changeHome] hookServer.stop:', e); }
-  try { memory.stop(); } catch (e) { console.error('[changeHome] memory.stop:', e); }
-  try { reflector.stop(); } catch (e) { console.error('[changeHome] reflector.stop:', e); }
+  // half-written object and corrupt the moved repo. Stopping the runtimes stops
+  // their router, hook socket, memory, reflector, beats and worker watcher, and
+  // kills their PTYs quietly (no archive, no worktree removal — like the old
+  // killAll). TODO(T9): only the asking floor's hive moves; the others stay up.
+  await stopAllRuntimesQuietly();
 
   if (mode === 'move' && oldHome) {
     try {
@@ -2538,8 +2698,7 @@ async function changeHarnessHome(
     } catch (e) {
       // Copy failed: recover IN PLACE against the unchanged old home (config never
       // repointed) so the user loses nothing, and surface the error — no relaunch.
-      bootstrapHiveServices();
-      const cfg = readConfig();
+      attachAllFloors(oldHome);
       return { ok: false, error: `Could not copy data: ${e instanceof Error ? e.message : String(e)}` };
     }
   }
@@ -2551,7 +2710,6 @@ async function changeHarnessHome(
   // Repoint config and relaunch so every service re-bootstraps against newHome.
   // (Identical recovery path to resetAll — relaunch is the clean re-bind.)
   writeConfig({ harnessHome: newHome });
-  try { ptyManager.killAll(); } catch (e) { console.error('[changeHome] killAll:', e); }
   // Dev (`npm run dev`): app.relaunch() would orphan the new process — electron-vite
   // exits with its Electron child, so the relaunched app loads a dead dev-server URL
   // (black screen). Re-bind in place instead: same services, then reload every
@@ -2559,8 +2717,7 @@ async function changeHarnessHome(
   // reload lands, so a late flush cannot reach the new home's rosters.
   if (isDev) {
     await migrateLegacyRosterOfHome();
-    bootstrapHiveServices();
-    const cfg = readConfig();
+    attachAllFloors(newHome);
     for (const w of BrowserWindow.getAllWindows()) {
       if (w.isDestroyed()) continue;
       const wc = w.webContents;
@@ -3132,33 +3289,35 @@ ipcMain.handle('floor:openForRepo', async (_evt, path: unknown) => {
 });
 
 // ─── IPC: hive (multi-agent coordination) ───────────────────────────────────
-ipcMain.handle('hive:registry', () => hive.registry());
+// TODO(T5): every hive:* handler below resolves the sender's hive.
+ipcMain.handle('hive:registry', () => primaryRuntime()?.hive.registry() ?? { godId: null, agents: {} });
 ipcMain.handle('hive:renameAgent', (_evt, id: unknown, name: unknown) => {
   if (typeof id !== 'string' || typeof name !== 'string') {
     return { ok: false, error: 'Invalid rename request' };
   }
-  return hive.renameAgent(id, name);
+  return primaryRuntime()?.hive.renameAgent(id, name) ?? { ok: false, error: 'hive disabled (no harnessHome)' };
 });
 ipcMain.handle('hive:setAgentHold', (_evt, id: unknown, hold: unknown) => {
   if (typeof id !== 'string' || typeof hold !== 'boolean') {
     return { ok: false, error: 'Invalid hold request' };
   }
-  return hive.setAgentHold(id, hold);
+  return primaryRuntime()?.hive.setAgentHold(id, hold) ?? { ok: false, error: 'hive disabled (no harnessHome)' };
 });
-ipcMain.handle('hive:board', () => hive.board());
-ipcMain.handle('hive:tasks', () => hive.tasks());
-ipcMain.handle('hive:log', (_evt, n: unknown) => hive.logTail(typeof n === 'number' ? n : 200));
-ipcMain.handle('hive:memory', (_evt, id: unknown) => (typeof id === 'string' ? hive.memory(id) : ''));
-ipcMain.handle('hive:inbox', (_evt, id: unknown) => (typeof id === 'string' ? hive.inbox(id) : []));
+ipcMain.handle('hive:board', () => primaryRuntime()?.hive.board() ?? '');
+ipcMain.handle('hive:tasks', () => primaryRuntime()?.hive.tasks() ?? { tasks: [] });
+ipcMain.handle('hive:log', (_evt, n: unknown) => primaryRuntime()?.hive.logTail(typeof n === 'number' ? n : 200) ?? []);
+ipcMain.handle('hive:memory', (_evt, id: unknown) => (typeof id === 'string' ? primaryRuntime()?.hive.memory(id) ?? '' : ''));
+ipcMain.handle('hive:inbox', (_evt, id: unknown) => (typeof id === 'string' ? primaryRuntime()?.hive.inbox(id) ?? [] : []));
 ipcMain.handle('hive:inboxMessages', (_evt, id: unknown, ids: unknown) => (
   typeof id === 'string' && Array.isArray(ids)
-    ? hive.inboxMessagesById(id, ids.filter((x): x is string => typeof x === 'string'))
+    ? primaryRuntime()?.hive.inboxMessagesById(id, ids.filter((x): x is string => typeof x === 'string')) ?? []
     : []
 ));
 ipcMain.handle('hive:send', (_evt, partial: Partial<HiveMessage>, from: unknown) => {
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+  const rt = primaryRuntime();
+  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
   const sender = typeof from === 'string' ? from : 'system';
-  const msg = hive.send(partial ?? {}, sender);
+  const msg = rt.hive.send(partial ?? {}, sender);
   return { ok: true, message: msg };
 });
 ipcMain.handle('hive:addTask', (_evt, task: unknown) => {
@@ -3166,32 +3325,37 @@ ipcMain.handle('hive:addTask', (_evt, task: unknown) => {
     || typeof (task as { id?: unknown }).id !== 'string') {
     return { ok: false, error: 'invalid task' };
   }
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  return { ok: hive.addTask(task as HiveTask) };
+  const rt = primaryRuntime();
+  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+  return { ok: rt.hive.addTask(task as HiveTask) };
 });
 ipcMain.handle('hive:patchTask', (_evt, id: unknown, patch: unknown) => {
   if (typeof id !== 'string' || !id || !patch || typeof patch !== 'object' || Array.isArray(patch)) {
     return { ok: false, error: 'invalid task patch' };
   }
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  return { ok: hive.patchTask(id, patch as Partial<Omit<HiveTask, 'id'>>) };
+  const rt = primaryRuntime();
+  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+  return { ok: rt.hive.patchTask(id, patch as Partial<Omit<HiveTask, 'id'>>) };
 });
 ipcMain.handle('hive:deleteTask', (_evt, id: unknown) => {
   if (typeof id !== 'string' || !id) return { ok: false, error: 'invalid task id' };
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  return { ok: hive.deleteTask(id) };
+  const rt = primaryRuntime();
+  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+  return { ok: rt.hive.deleteTask(id) };
 });
 ipcMain.handle('hive:setArchived', (_evt, id: unknown, archived: unknown) => {
   if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  hive.setArchived(id, archived === true);
+  const rt = primaryRuntime();
+  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+  rt.hive.setArchived(id, archived === true);
   return { ok: true };
 });
 ipcMain.handle('hive:patchAgentRole', (_evt, id: unknown, role: unknown) => {
   if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
   if (typeof role !== 'string') return { ok: false, error: 'invalid role' };
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  return hive.patchAgentRole(id, role);
+  const rt = primaryRuntime();
+  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+  return rt.hive.patchAgentRole(id, role);
 });
 
 // ─── IPC: skills (installed locally, and the browsable catalog) ─────────────
@@ -3263,7 +3427,12 @@ ipcMain.handle('skills:reveal', (_evt, path: unknown) => {
  */
 ipcMain.handle('tools:status', (): ToolStatus[] => {
   const win = process.platform === 'win32';
-  const mem = (() => { try { memory.resetBinCache(); return memory.status(); } catch { return null; } })();
+  // TODO(T5): the sender's hive.
+  const mem = (() => {
+    const m = primaryRuntime()?.memory;
+    if (!m) return null;
+    try { m.resetBinCache(); return m.status(); } catch { return null; }
+  })();
   return toolCatalog().map((spec): ToolStatus => {
     const installCommand = win ? spec.install.win32 : spec.install.posix;
     if (spec.id === 'mempalace') {
@@ -3292,18 +3461,37 @@ ipcMain.handle('tools:status', (): ToolStatus[] => {
 // that reliably notices mempalace being installed after boot, so it is what arms
 // the mine loop that boot's start() had to skip — otherwise the pill reads
 // "getting ready" until the app is restarted.
-ipcMain.handle('hive:memoryStatus', () => memory.refresh());
+// TODO(T5): the memory handlers resolve the sender's hive.
+/** Memory status of a floor with no hive: nothing is active. */
+function noHiveMemoryStatus(): MemoryStatus {
+  const c = readConfig();
+  return {
+    available: false, enabled: c.semanticMemory !== false, active: false, initialized: false,
+    palacePath: null, model: c.embeddingModel ?? 'minilm', bin: null
+  };
+}
+ipcMain.handle('hive:memoryStatus', () => primaryRuntime()?.memory.refresh() ?? noHiveMemoryStatus());
 ipcMain.handle('hive:searchMemory', (_evt, query: unknown, wing: unknown) => {
   if (typeof query !== 'string' || !query.trim()) return { ok: false, output: '', error: 'empty query' };
-  return memory.search(query, { wing: typeof wing === 'string' ? wing : undefined });
+  const rt = primaryRuntime();
+  if (!rt) return { ok: false, output: '', error: 'no hive' };
+  return rt.memory.search(query, { wing: typeof wing === 'string' ? wing : undefined });
 });
-ipcMain.handle('hive:memoryWakeUp', (_evt, wing: unknown) =>
-  memory.wakeUp(typeof wing === 'string' ? wing : undefined));
-ipcMain.handle('hive:mineNow', () => { memory.mineNow(); return { ok: true }; });
+ipcMain.handle('hive:memoryWakeUp', (_evt, wing: unknown) => {
+  const rt = primaryRuntime();
+  if (!rt) return { ok: false, output: '', error: 'no hive' };
+  return rt.memory.wakeUp(typeof wing === 'string' ? wing : undefined);
+});
+ipcMain.handle('hive:mineNow', () => {
+  const rt = primaryRuntime();
+  if (!rt) return { ok: false, error: 'no hive' };
+  rt.memory.mineNow();
+  return { ok: true };
+});
 // Condense memory.md on demand: an explicit id condenses that one agent (skips
 // the size trigger — a "condense now" button); no id runs a full threshold scan.
 ipcMain.handle('memory:reflectNow', (_evt, id: unknown) =>
-  reflector.reflectNow(typeof id === 'string' && id ? id : undefined));
+  primaryRuntime()?.reflector.reflectNow(typeof id === 'string' && id ? id : undefined) ?? []);
 
 // ─── IPC: enterprise Knowledge Graph (multimodal context for agents) ─────────
 ipcMain.handle('kg:status', () => knowledge.status());
@@ -3417,20 +3605,32 @@ function teardownAndQuit(): void {
   try { abortTeamAnalyses(); } catch (e) { console.error('[quit] abortTeamAnalyses:', e); }
   try { clearMissionTimers(); } catch (e) { console.error('[quit] clearMissionTimers:', e); }
   try { clearContextTimers(); } catch (e) { console.error('[quit] clearContextTimers:', e); }
-  try { stopEphemeralWorkerWatcher(); } catch (e) { console.error('[quit] stopWorkerWatcher:', e); }
   try { integrationBroker.stop(); } catch (e) { console.error('[quit] broker.stop:', e); }
-  try { hive.stopRouter(); } catch (e) { console.error('[quit] stopRouter:', e); }
-  try { hookServer.stop(); } catch (e) { console.error('[quit] hookServer.stop:', e); }
+  // Every hive: stop() runs its synchronous part right here (timers, router,
+  // hook socket, memory, reflector, proxy sidecars) and kills its PTYs quietly
+  // (appQuitting) — no archive storm, no worktree removal while we go down.
+  stopRuntimesForQuit();
   try { telemetry.stop(); } catch (e) { console.error('[quit] telemetry.stop:', e); }
-  try { memory.stop(); } catch (e) { console.error('[quit] memory.stop:', e); }
-  try { reflector.stop(); } catch (e) { console.error('[quit] reflector.stop:', e); }
   try { persist.close(); } catch (e) { console.error('[quit] persist.close:', e); }
-  try { hive.stopAllProxyBridges(); } catch (e) { console.error('[quit] stopAllProxyBridges:', e); }
+  // Final sweep for a PTY no hive claimed (none expected): the app is exiting.
   try { ptyManager.killAll(); } catch (e) { console.error('[quit] killAll:', e); }
   app.quit();
 }
+
+/** Stop every hive for an app exit. Synchronous where it matters: each
+ *  runtime's stop() does its service shutdown before its first await, and the
+ *  registry is then cleared. Idempotent (stop() is memoized). */
+function stopRuntimesForQuit(): void {
+  for (const rt of harnesses.all()) {
+    quietStops.add(rt);
+    try { void rt.stop(); } catch (e) { console.error('[quit] runtime stop:', e); }
+  }
+  pendingAttach.clear();
+  void harnesses.stopAll().catch((e) => console.error('[quit] stopAll:', e));
+}
 ipcMain.handle('app:confirmClose', () => {
-  closingTime.cancel(); // a hard quit overrides a closing time in progress
+  // A hard quit overrides a closing time in progress, in every hive.
+  for (const rt of harnesses.all()) closingTimes.get(rt)?.cancel();
   teardownAndQuit();
 });
 ipcMain.handle('app:cancelClose', () => {
@@ -3449,42 +3649,67 @@ ipcMain.handle('window:newFloor', () => {
 // The third quit-dialog button. The god broadcasts closing time, every worker
 // saves its memory and ACKs, the god concludes with CLOSING-TIME-COMPLETE —
 // only then does the harness tear down. See closingTime.ts for the protocol.
-const closingTime = new ClosingTimeController(
-  hive,
-  // Roster source: agents with a live PTY right now (ptyToAgent is pruned on
-  // every teardown). The registry alone would include ghost workers from
-  // sessions that ended with a hard quit — never archived, never able to ACK.
-  () => [...new Set(ptyToAgent.values())],
-  () => liveWebContents(),
-  () => teardownAndQuit(),
-  // #7C.2 steering — the graceful interrupt that reaches deeply busy agents
-  // at their next hook boundary instead of waiting for a Stop.
-  control
-);
-hive.setRoutedObserver((msg, targets) => closingTime.onRouted(msg, targets));
-ipcMain.handle('app:startClosingTime', () => closingTime.start());
-ipcMain.handle('app:cancelClosingTime', () => closingTime.cancel());
+// One controller per hive (each has its own god): see wireRuntime. The app
+// quits once every hive's god has concluded.
+const closingTimes = new WeakMap<HarnessRuntime, ClosingTimeController>();
+/** Hives whose god concluded closing time and are only waiting for the others. */
+const closingTimeDone = new WeakSet<HarnessRuntime>();
+
+function onClosingTimeConcluded(rt: HarnessRuntime): void {
+  closingTimeDone.add(rt);
+  const pending = harnesses.all().some((r) => closingTimes.get(r)?.isActive() && !closingTimeDone.has(r));
+  if (!pending) teardownAndQuit();
+}
+
+ipcMain.handle('app:startClosingTime', () => {
+  const runtimes = harnesses.all();
+  if (runtimes.length === 0) {
+    return { ok: false, error: 'No orchestrator is running — closing time needs the god agent to collect the reports.' };
+  }
+  const started: HarnessRuntime[] = [];
+  for (const rt of runtimes) {
+    const ct = closingTimes.get(rt);
+    if (!ct) continue;
+    const res = ct.start();
+    if (!res.ok) {
+      // A hive that cannot run the protocol (no live god) makes the whole
+      // graceful quit impossible: stand the others back up, fall back to the
+      // hard quit in the UI.
+      for (const r of started) closingTimes.get(r)?.cancel();
+      return res;
+    }
+    closingTimeDone.delete(rt);
+    started.push(rt);
+  }
+  return { ok: true };
+});
+ipcMain.handle('app:cancelClosingTime', () => {
+  for (const rt of harnesses.all()) closingTimes.get(rt)?.cancel();
+});
 
 // ─── IPC: full reset (wipe data + config, relaunch into onboarding) ──────────
-ipcMain.handle('app:resetAll', () => {
+ipcMain.handle('app:resetAll', async () => {
   allowQuit = true;
+  // What to erase, read off the running hives before they stop.
+  const runtimes = harnesses.all();
+  const wipe = runtimes.flatMap((rt) => [rt.hive.root(), rt.memory.palacePath()]);
   // Tear everything down first so nothing writes back into the dirs we wipe.
   try { clearMissionTimers(); } catch (e) { console.error('[reset] clearMissionTimers:', e); }
   try { clearContextTimers(); } catch (e) { console.error('[reset] clearContextTimers:', e); }
-  try { stopEphemeralWorkerWatcher(); } catch (e) { console.error('[reset] stopWorkerWatcher:', e); }
   try { integrationBroker.stop(); } catch (e) { console.error('[reset] broker.stop:', e); }
-  try { hive.stopRouter(); } catch (e) { console.error('[reset] stopRouter:', e); }
-  try { hookServer.stop(); } catch (e) { console.error('[reset] hookServer.stop:', e); }
+  // Stops each hive's router, hook socket, memory, reflector, worker watcher,
+  // beats, and kills its PTYs quietly.
+  await stopAllRuntimesQuietly();
   try { telemetry.stop(); } catch (e) { console.error('[reset] telemetry.stop:', e); }
-  try { memory.stop(); } catch (e) { console.error('[reset] memory.stop:', e); }
-  try { reflector.stop(); } catch (e) { console.error('[reset] reflector.stop:', e); }
   try { persist.close(); } catch (e) { console.error('[reset] persist.close:', e); }
   try { ptyManager.killAll(); } catch (e) { console.error('[reset] killAll:', e); }
-  try { hive.removeExposedCodexData(); } catch (e) { console.error('[reset] removeExposedCodexData:', e); }
+  for (const rt of runtimes) {
+    try { rt.hive.removeExposedCodexData(); } catch (e) { console.error('[reset] removeExposedCodexData:', e); }
+  }
   // Erase the hive (Michael's + every agent's memory, inboxes, tasks, board,
   // git history) and the semantic-memory palace. Only these harness-created
   // subdirs are removed — never the user's whole harnessHome folder.
-  for (const dir of [hive.root(), memory.palacePath()]) {
+  for (const dir of wipe) {
     if (!dir) continue;
     try { rmSync(dir, { recursive: true, force: true }); }
     catch (e) { console.error('[reset] rm', dir, e); }
@@ -3519,7 +3744,7 @@ ipcMain.handle('hive:agentUsage', (_evt, cwd: unknown) =>
 // (re)started session zeroes the gauge instead of leaving a stale value up.
 ipcMain.handle('hive:agentContext', (_evt, agentId: unknown) => {
   if (typeof agentId !== 'string') return null;
-  const tp = hookServer.transcriptPath(agentId);
+  const tp = primaryRuntime()?.hookServer.transcriptPath(agentId); // TODO(T5): sender's hive
   if (!tp) return null;
   return readContextTokens(tp) ?? 0;
 });
@@ -3531,10 +3756,12 @@ ipcMain.handle('hive:agentContext', (_evt, agentId: unknown) => {
 // starts over whenever `path` changes (a /clear or a respawn opens a new file).
 ipcMain.handle('hive:agentConversation', (_evt, agentId: unknown, offset: unknown, knownPath: unknown) => {
   if (typeof agentId !== 'string') return null;
-  let tp = hookServer.transcriptPath(agentId);
+  const rt = primaryRuntime(); // TODO(T5): sender's hive
+  if (!rt) return null;
+  let tp = rt.hookServer.transcriptPath(agentId);
   if (!tp) {
-    const sid = hive.lastSession(agentId);
-    const cwd = hive.registry().agents[agentId]?.cwd;
+    const sid = rt.hive.lastSession(agentId);
+    const cwd = rt.hive.registry().agents[agentId]?.cwd;
     if (sid && cwd && /^[A-Za-z0-9_-]+$/.test(sid)) tp = join(projectDir(cwd), `${sid}.jsonl`);
   }
   if (!tp) return null;
@@ -3558,48 +3785,56 @@ ipcMain.handle('telemetry:snapshot', () => telemetry.snapshot());
 // hook-derived status (#5C looping/zombie). Defined here so the channel exists
 // before Jim's policy lands; he produces, this lane consumes.
 ipcMain.handle('control:setBreakerState', (_evt, state: unknown) => {
+  // TODO(T5): echo to the sender's hive (rt.emit), not the focused window.
   try { liveWebContents()?.send('control:breakerState', state); } catch { /* window tore down */ }
   return { ok: true };
 });
 
 // ─── IPC: operator control over agents (#7C.1–7C.3) ─────────────────────────
 // All return the agent's fresh control snapshot so the UI can reflect state.
+// TODO(T5): every control:* handler resolves the sender's hive.
 ipcMain.handle('control:pause', (_evt, agentId: unknown, on: unknown) => {
-  if (typeof agentId !== 'string') return null;
-  control.pause(agentId, on === true);
-  return control.snapshot(agentId);
+  const ctl = primaryRuntime()?.control;
+  if (typeof agentId !== 'string' || !ctl) return null;
+  ctl.pause(agentId, on === true);
+  return ctl.snapshot(agentId);
 });
 ipcMain.handle('control:autoDelivery', (_evt, agentId: unknown, paused: unknown) => {
-  if (typeof agentId !== 'string') return null;
+  const ctl = primaryRuntime()?.control;
+  if (typeof agentId !== 'string' || !ctl) return null;
   const on = paused === true;
-  control.pauseAutoDelivery(agentId, on);
+  ctl.pauseAutoDelivery(agentId, on);
   const current = new Set(readConfig().autoDeliveryPausedAgents ?? []);
   if (on) current.add(agentId); else current.delete(agentId);
   writeConfig({ autoDeliveryPausedAgents: Array.from(current).sort() });
-  return control.snapshot(agentId);
+  return ctl.snapshot(agentId);
 });
 ipcMain.handle('control:resume', (_evt, agentId: unknown) => {
-  if (typeof agentId !== 'string') return null;
-  control.resume(agentId);
-  return control.snapshot(agentId);
+  const ctl = primaryRuntime()?.control;
+  if (typeof agentId !== 'string' || !ctl) return null;
+  ctl.resume(agentId);
+  return ctl.snapshot(agentId);
 });
 ipcMain.handle('control:gateTool', (_evt, agentId: unknown, tool: unknown, on: unknown) => {
-  if (typeof agentId !== 'string' || typeof tool !== 'string') return null;
-  control.gateTool(agentId, tool, on === true);
-  return control.snapshot(agentId);
+  const ctl = primaryRuntime()?.control;
+  if (typeof agentId !== 'string' || typeof tool !== 'string' || !ctl) return null;
+  ctl.gateTool(agentId, tool, on === true);
+  return ctl.snapshot(agentId);
 });
 ipcMain.handle('control:steer', (_evt, agentId: unknown, text: unknown) => {
-  if (typeof agentId !== 'string' || typeof text !== 'string') return null;
-  control.steer(agentId, text);
-  return control.snapshot(agentId);
+  const ctl = primaryRuntime()?.control;
+  if (typeof agentId !== 'string' || typeof text !== 'string' || !ctl) return null;
+  ctl.steer(agentId, text);
+  return ctl.snapshot(agentId);
 });
 ipcMain.handle('control:halt', (_evt, agentId: unknown) => {
-  if (typeof agentId !== 'string') return null;
-  control.halt(agentId);
-  return control.snapshot(agentId);
+  const ctl = primaryRuntime()?.control;
+  if (typeof agentId !== 'string' || !ctl) return null;
+  ctl.halt(agentId);
+  return ctl.snapshot(agentId);
 });
 ipcMain.handle('control:snapshot', (_evt, agentId: unknown) =>
-  typeof agentId === 'string' ? control.snapshot(agentId) : null);
+  typeof agentId === 'string' ? primaryRuntime()?.control.snapshot(agentId) ?? null : null);
 
 // ─── IPC: scheduled missions (recurring auto-dispatch) ──────────────────────
 ipcMain.handle('missions:list', () => readConfig().missions ?? []);
@@ -3625,7 +3860,7 @@ ipcMain.handle('missions:save', (_evt, missions) => {
 // ─── IPC: full-text search across hive files (board, tasks, memory) ──────────
 ipcMain.handle('hive:textSearch', (_evt, query: unknown) => {
   if (typeof query !== 'string' || !query.trim()) return { ok: false, results: [] };
-  const root = hive.root();
+  const root = primaryRuntime()?.hive.root(); // TODO(T5): sender's hive
   if (!root) return { ok: false, results: [] };
   const q = query.toLowerCase();
   const results: Array<{ source: string; excerpt: string }> = [];
@@ -3792,19 +4027,30 @@ interface SpawnRequest {
 
 /** Polling cadence — matches the hive router. */
 const WORKER_TICK_MS = 1500;
-let workerWatchTimer: ReturnType<typeof setInterval> | null = null;
-/** Re-entrancy guard so a slow tick (await spawn / git checks) never overlaps. */
-let workerTickRunning = false;
+
+/** Per-hive state of the ephemeral-worker controller. */
+interface WorkerWatchState {
+  /** Re-entrancy guard so a slow tick (await spawn / git checks) never overlaps. */
+  tickRunning: boolean;
+  lastGcSweepAt: number;
+  gcSweepRunning: boolean;
+}
+const workerWatch = new WeakMap<HarnessRuntime, WorkerWatchState>();
+function workerWatchOf(rt: HarnessRuntime): WorkerWatchState {
+  let st = workerWatch.get(rt);
+  if (!st) { st = { tickRunning: false, lastGcSweepAt: 0, gcSweepRunning: false }; workerWatch.set(rt, st); }
+  return st;
+}
 
 /** HIVE_ROOT/spawn-requests — the queue dir god drops requests into. */
-function spawnRequestsDir(): string | null {
-  const root = hive.root();
+function spawnRequestsDir(rt: HarnessRuntime): string | null {
+  const root = rt.hive.root();
   return root ? join(root, 'spawn-requests') : null;
 }
 
 /** Move a processed request out of the queue so it's never reprocessed. */
-function archiveRequest(filePath: string, sub: '.done' | '.failed'): void {
-  const queue = spawnRequestsDir();
+function archiveRequest(rt: HarnessRuntime, filePath: string, sub: '.done' | '.failed'): void {
+  const queue = spawnRequestsDir(rt);
   try {
     if (!queue) throw new Error('no hive root');
     const dir = join(queue, sub);
@@ -3831,8 +4077,8 @@ function archiveRequest(filePath: string, sub: '.done' | '.failed'): void {
  *  own timestamp), falling back to the file's mtime when `created_at` is missing
  *  or unparseable. When neither yields a usable timestamp we DON'T count it
  *  (fail toward keeping the worker alive — the idle reaper is the backstop). */
-function workerDoneAt(workerId: string, spawnedAt: number): number | null {
-  const root = hive.root();
+function workerDoneAt(rt: HarnessRuntime, workerId: string, spawnedAt: number): number | null {
+  const root = rt.hive.root();
   if (!root) return null;
   const base = join(root, 'agents', workerId, 'outbox');
   let doneAt: number | null = null;
@@ -3861,19 +4107,19 @@ function workerDoneAt(workerId: string, spawnedAt: number): number | null {
  *  request, missing CLI, spawn error) archive to .failed and inform god. On success the worker is
  *  registered (for done-scan / reaping / safe teardown) and dispatched its
  *  objective via the standard inbox path. */
-async function processSpawnRequest(filePath: string): Promise<void> {
+async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promise<void> {
   let raw: SpawnRequest;
   try {
     raw = JSON.parse(readFileSync(filePath, 'utf8')) as SpawnRequest;
   } catch (e) {
     console.error('[worker] unparseable spawn-request:', filePath, e);
-    informGod('[worker spawn rejected] unparseable request', `Could not parse spawn-request ${basename(filePath)} — ${String(e)}`);
-    archiveRequest(filePath, '.failed');
+    informGod(rt, '[worker spawn rejected] unparseable request', `Could not parse spawn-request ${basename(filePath)} — ${String(e)}`);
+    archiveRequest(rt, filePath, '.failed');
     return;
   }
   const fail = (reason: string): void => {
-    informGod(`[worker spawn rejected] ${reason}`, `Spawn-request ${basename(filePath)} rejected: ${reason}.`);
-    archiveRequest(filePath, '.failed');
+    informGod(rt, `[worker spawn rejected] ${reason}`, `Spawn-request ${basename(filePath)} rejected: ${reason}.`);
+    archiveRequest(rt, filePath, '.failed');
   };
 
   const objective = typeof raw.objective === 'string' ? raw.objective.trim() : '';
@@ -3882,7 +4128,7 @@ async function processSpawnRequest(filePath: string): Promise<void> {
   const reqId = (typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : basename(filePath).replace(/\.json$/i, ''))
     .replace(/[^A-Za-z0-9._-]/g, '-');
   const workerId = `worker-${reqId}`;
-  if (liveWorkers.has(workerId)) { fail(`worker "${workerId}" already running`); return; }
+  if (rt.liveWorkers.has(workerId)) { fail(`worker "${workerId}" already running`); return; }
 
   // Worker request files are hand/LLM-authored, so `~/…` shows up here too — expand
   // before the existence check (Node reads `~` literally).
@@ -3946,7 +4192,9 @@ async function processSpawnRequest(filePath: string): Promise<void> {
 
   let res: { ok: boolean; error?: string; cwd?: string; worktreePath?: string };
   try {
-    res = await spawnAgentCore(spawnOpts, liveWebContents());
+    // Owned by a floor of THIS hive (its first), never the focused window of
+    // another hive.
+    res = await spawnAgentCore(spawnOpts, floorSinks(rt.home)[0] ?? null, rt);
   } catch (e) {
     res = { ok: false, error: String(e) };
   }
@@ -3961,7 +4209,7 @@ async function processSpawnRequest(filePath: string): Promise<void> {
   // and never re-enters liveWorkers: ephemerality is a property of the hiring,
   // not of the card, so a restored worker is a regular agent (no reaping).
   try {
-    liveWebContents()?.send('hive:agentSpawned', {
+    rt.emit('hive:agentSpawned', {
       id: workerId,
       name: meta.name,
       provider: raw.provider ?? 'claude',
@@ -3977,7 +4225,7 @@ async function processSpawnRequest(filePath: string): Promise<void> {
   } catch { /* window torn down */ }
 
   // Register for done-scan / idle-reap / safe teardown (pty id == workerId).
-  liveWorkers.set(workerId, { workerId, reqId, name: meta.name, baseBranch, spawnedAt: Date.now() });
+  rt.liveWorkers.set(workerId, { workerId, reqId, name: meta.name, baseBranch, spawnedAt: Date.now() });
 
   // Dispatch the objective via the standard inbox path (zero new transport),
   // with an autonomy preamble. `from: god` so the worker treats it as a god
@@ -3985,27 +4233,28 @@ async function processSpawnRequest(filePath: string): Promise<void> {
   try {
     const prefix = '[AUTONOMOUS WORKER TASK — no interactive human is watching. Work autonomously; do not ask interactive questions.] The task starts now: ';
     const suffix = `\n\n[CAPABILITIES] Before you start, consult your capability catalog — run the \`/capabilities\` skill (or read \`$AGENT_DIR/.claude/skills/capabilities/SKILL.md\`). It lists your temporal date-range skills (\`/today\`, \`/last30Days\`, \`/lastQuarter\`, …) and the integrations available to you (reached via the loopback broker) and how to call each. For any time-scoped work, resolve the dates with those skills instead of computing them by hand.\n\n[WORKER COMPLETION] When finished, signal done by sending ONE outbox message to god with "act":"done" and a short result summary — that releases this ephemeral worker (terminal closed; your branch is handed to god). Do NOT push to any remote; god is the sole integrator.`;
-    hive.send({ to: workerId, conversation: `worker-${reqId}`, act: 'request', subject: meta.name, body: `${prefix}${objective}${suffix}` }, 'god');
+    rt.hive.send({ to: workerId, conversation: `worker-${reqId}`, act: 'request', subject: meta.name, body: `${prefix}${objective}${suffix}` }, 'god');
   } catch (e) {
     console.error('[worker] dispatch send failed:', e);
   }
 
   console.log(`[worker] spawned ${workerId} (cwd=${cwd}, base=${baseBranch})`);
-  archiveRequest(filePath, '.done');
+  archiveRequest(rt, filePath, '.done');
 }
 
 /** Total tokens (input+output+cache) a worker has burned so far, from the usage
  *  provider — 0 when unknown. Mirrors the breaker's `tokensOf`. Used only by the
  *  (default-off) per-worker token cap. */
-function workerTokensUsed(workerId: string): number {
+function workerTokensUsed(rt: HarnessRuntime, workerId: string): number {
+  // Only a worker of this hive. TODO(T8): telemetry keyed by hive — today the
+  // collector's key is the agent id alone.
+  if (!rt.liveWorkers.has(workerId)) return 0;
   const s = usageProvider.getAgentUsage(workerId);
   return s ? s.input + s.output + s.cacheRead + s.cacheCreation : 0;
 }
 
 /** Throttle for the GC sweep — git checks are cheap but pointless every 1.5s tick. */
 const GC_SWEEP_MS = 60_000;
-let lastGcSweepAt = 0;
-let gcSweepRunning = false;
 
 /** Reclaim preserved worker worktrees (+ their scratch dirs) whose work is now
  *  integrated, or whose worktree was already removed by hand. Fail-safe: a worktree
@@ -4013,19 +4262,20 @@ let gcSweepRunning = false;
  *  KEEPS it (never discards un-integrated work — god is the sole integrator). Runs
  *  inside the worker tick, throttled to GC_SWEEP_MS, and is a no-op when nothing is
  *  preserved (the common case → zero cost). */
-async function gcPreservedWorktrees(): Promise<void> {
-  if (gcSweepRunning || preservedWorktrees.size === 0) return;
-  gcSweepRunning = true;
+async function gcPreservedWorktrees(rt: HarnessRuntime): Promise<void> {
+  const st = workerWatchOf(rt);
+  if (st.gcSweepRunning || rt.preservedWorktrees.size === 0) return;
+  st.gcSweepRunning = true;
   try {
-    for (const [key, e] of [...preservedWorktrees]) {
+    for (const [key, e] of [...rt.preservedWorktrees]) {
       // A worker id that is live again (reqId reuse) → never GC its worktree or
       // scratch out from under the new run; leave the stale entry for a later sweep.
-      if (liveWorkers.has(e.workerId)) continue;
+      if (rt.liveWorkers.has(e.workerId)) continue;
       // (a) Worktree already gone (removed at clean teardown, or god removed it by
       //     hand per the preserve note) → just reclaim the scratch dir + drop tracking.
       if (!existsSync(e.wtPath)) {
-        removeWorkerScratch(e.workerId);
-        preservedWorktrees.delete(key);
+        removeWorkerScratch(rt, e.workerId);
+        rt.preservedWorktrees.delete(key);
         console.log(`[worker gc] ${e.workerId}: worktree already gone — reclaimed scratch`);
         continue;
       }
@@ -4038,27 +4288,29 @@ async function gcPreservedWorktrees(): Promise<void> {
       if (!safe.gc) continue; // keep — fail-safe
       const r = await removeWorktree(e.origCwd, e.wtPath);
       if (!r.ok) { console.error(`[worker gc] removeWorktree failed (keeping ${e.workerId}):`, r.error); continue; }
-      removeWorkerScratch(e.workerId);
-      preservedWorktrees.delete(key);
+      removeWorkerScratch(rt, e.workerId);
+      rt.preservedWorktrees.delete(key);
       console.log(`[worker gc] reclaimed ${e.workerId} (${safe.detail})`);
-      informGod(
+      informGod(rt,
         `[worker worktree reclaimed] ${e.workerId}`,
         `The preserved worktree for ${e.workerId} is now integrated (${safe.detail}), so it and its scratch dir were garbage-collected.\nWorktree: ${e.wtPath}`
       );
     }
   } finally {
-    gcSweepRunning = false;
+    st.gcSweepRunning = false;
   }
 }
 
 /** One controller tick: (1) finish/reap live workers (frees slots), then (2) pull
  *  new requests up to the concurrency cap. Order matters so a freed slot is reused
  *  the same tick. */
-async function ephemeralWorkerTick(): Promise<void> {
-  if (workerTickRunning) return;
-  workerTickRunning = true;
+async function ephemeralWorkerTick(rt: HarnessRuntime): Promise<void> {
+  const st = workerWatchOf(rt);
+  if (st.tickRunning) return;
+  st.tickRunning = true;
   try {
     const cfg = readConfig();
+    // Global setting, applied PER HIVE: counted against this hive's workers.
     const maxWorkers = Math.max(1, cfg.maxConcurrentWorkers ?? 4);
     const idleTimeoutMs = Math.max(1, cfg.workerIdleTimeoutMinutes ?? 20) * 60_000;
 
@@ -4070,9 +4322,9 @@ async function ephemeralWorkerTick(): Promise<void> {
     //     no hive archive, no hive:agentArchived, frozen floor cards, and god
     //     kept mailing dead agents (seen live 2026-08-16 with worker-business/
     //     worker-qa/worker-bizreview). A double teardown is a harmless no-op.
-    for (const [workerId, rec] of [...liveWorkers]) {
+    for (const [workerId, rec] of [...rt.liveWorkers]) {
       if (rec.releasing) continue;
-      const doneAt = workerDoneAt(workerId, rec.spawnedAt);
+      const doneAt = workerDoneAt(rt, workerId, rec.spawnedAt);
       if (doneAt !== null) {
         // Success: the worker already replied in-thread; just release it.
         rec.releasing = true;
@@ -4088,7 +4340,7 @@ async function ephemeralWorkerTick(): Promise<void> {
         // and only mail from BEFORE the done signal: a follow-up that crossed
         // the worker's done is still nobody's, so it stays pending. God hears
         // which requests/queries were filed unread, so none vanishes silently.
-        const settled = hive.settleInbox(workerId, doneAt);
+        const settled = rt.hive.settleInbox(workerId, doneAt);
         if (settled.moved > 0) console.log(`[worker] ${workerId}: filed ${settled.moved} unread inbox message(s) under inbox/.done`);
         if (settled.kept > 0) console.log(`[worker] ${workerId}: left ${settled.kept} message(s) that arrived after its done signal pending`);
         // The worker's own work order is dispatched in conversation
@@ -4100,7 +4352,7 @@ async function ephemeralWorkerTick(): Promise<void> {
         if (unanswered.length > 0) {
           const oneLine = (s: string): string => s.replace(/[\r\n]+/g, ' ');
           const lines = unanswered.map((m) => `- ${m.act} ${oneLine(m.id)} from ${oneLine(m.from)}: "${oneLine(m.subject)}"`);
-          informGod(
+          informGod(rt,
             `[worker released — mail filed unread] ${workerId}`,
             `Worker ${workerId} signaled done and was released. These messages were still unread in its inbox and were filed under inbox/.done without an answer:\n`
             + lines.join('\n')
@@ -4108,7 +4360,7 @@ async function ephemeralWorkerTick(): Promise<void> {
           );
         }
         ptyManager.kill(workerId);
-        teardownPty(workerId);
+        teardownPty(rt, workerId);
         continue;
       }
       const idleMs = ptyManager.idleFor(workerId);
@@ -4116,12 +4368,12 @@ async function ephemeralWorkerTick(): Promise<void> {
       if (idleMs > idleTimeoutMs) {
         rec.releasing = true;
         console.warn(`[worker] reaping idle ${workerId} (${Math.round(idleMs / 60000)}min idle)`);
-        informGod(
+        informGod(rt,
           `[worker reaped — idle] ${workerId}`,
           `Worker ${workerId} produced no output for ${Math.round(idleMs / 60000)} min (> the ${Math.round(idleTimeoutMs / 60000)} min cap) and never signaled done, so it was reaped. Any committed work on its branch is preserved for you.`
         );
         ptyManager.kill(workerId);
-        teardownPty(workerId);
+        teardownPty(rt, workerId);
       }
     }
 
@@ -4138,39 +4390,37 @@ async function ephemeralWorkerTick(): Promise<void> {
     //     Declining also means declining to CONSUME. A request dropped in while
     //     this is off stays in the queue and runs when it is turned on, rather
     //     than being eaten and failed for a reason god never asked about.
-    const dir = readConfig().orchestratorMaySpawn ? spawnRequestsDir() : null;
+    const dir = readConfig().orchestratorMaySpawn ? spawnRequestsDir(rt) : null;
     if (dir && existsSync(dir)) {
       let files: string[] = [];
       try { files = readdirSync(dir).filter(f => f.endsWith('.json')).sort(); } catch { /* dir vanished */ }
       for (const f of files) {
-        if (liveWorkers.size >= maxWorkers) break;
-        await processSpawnRequest(join(dir, f));
+        if (rt.liveWorkers.size >= maxWorkers) break;
+        await processSpawnRequest(rt, join(dir, f));
       }
     }
 
     // (3) GC preserved worktrees whose work has since integrated. Throttled to
     //     GC_SWEEP_MS and a no-op when nothing is preserved (the common case).
     const now = Date.now();
-    if (preservedWorktrees.size > 0 && now - lastGcSweepAt >= GC_SWEEP_MS) {
-      lastGcSweepAt = now;
-      await gcPreservedWorktrees();
+    if (rt.preservedWorktrees.size > 0 && now - st.lastGcSweepAt >= GC_SWEEP_MS) {
+      st.lastGcSweepAt = now;
+      await gcPreservedWorktrees(rt);
     }
   } catch (e) {
     console.error('[worker] tick error:', e);
   } finally {
-    workerTickRunning = false;
+    st.tickRunning = false;
   }
 }
 
-function startEphemeralWorkerWatcher(): void {
-  if (workerWatchTimer || !hive.enabled()) return;
-  const dir = spawnRequestsDir();
+/** Poll this hive's spawn-requests queue. The timer belongs to the runtime:
+ *  its stop() clears it. */
+function startWorkerWatcher(rt: HarnessRuntime): void {
+  if (!rt.hive.enabled()) return;
+  const dir = spawnRequestsDir(rt);
   if (dir) { try { mkdirSync(dir, { recursive: true }); } catch { /* noop */ } }
-  workerWatchTimer = setInterval(() => { void ephemeralWorkerTick(); }, WORKER_TICK_MS);
-}
-
-function stopEphemeralWorkerWatcher(): void {
-  if (workerWatchTimer) { clearInterval(workerWatchTimer); workerWatchTimer = null; }
+  rt.addTimer(setInterval(() => { void ephemeralWorkerTick(rt); }, WORKER_TICK_MS));
 }
 
 /** Snapshot of one live ephemeral worker for the renderer Workers tab. */
@@ -4198,7 +4448,8 @@ interface PreservedSnapshot {
 ipcMain.handle('workers:list', (): { live: WorkerSnapshot[]; preserved: PreservedSnapshot[]; maxWorkers: number } => {
   const cfg = readConfig();
   const now = Date.now();
-  const live: WorkerSnapshot[] = [...liveWorkers.values()].map((rec) => {
+  const rt = primaryRuntime(); // TODO(T5): sender's hive
+  const live: WorkerSnapshot[] = rt ? [...rt.liveWorkers.values()].map((rec) => {
     const idle = ptyManager.idleFor(rec.workerId);
     return {
       workerId: rec.workerId,
@@ -4208,14 +4459,14 @@ ipcMain.handle('workers:list', (): { live: WorkerSnapshot[]; preserved: Preserve
       spawnedAt: rec.spawnedAt,
       ageMs: Math.max(0, now - rec.spawnedAt),
       idleMs: idle === undefined ? null : idle,
-      tokensUsed: workerTokensUsed(rec.workerId),
+      tokensUsed: workerTokensUsed(rt, rec.workerId),
       releasing: !!rec.releasing,
       status: rec.releasing ? 'releasing' : 'working'
     };
-  });
-  const preserved: PreservedSnapshot[] = [...preservedWorktrees.values()].map((e) => ({
+  }) : [];
+  const preserved: PreservedSnapshot[] = rt ? [...rt.preservedWorktrees.values()].map((e) => ({
     workerId: e.workerId, wtPath: e.wtPath, baseBranch: e.baseBranch, preservedAt: e.preservedAt
-  }));
+  })) : [];
   return { live, preserved, maxWorkers: Math.max(1, cfg.maxConcurrentWorkers ?? 4) };
 });
 
@@ -4229,73 +4480,50 @@ ipcMain.handle('workers:list', (): { live: WorkerSnapshot[]; preserved: Preserve
  *  and fleet.json forever after this call. */
 ipcMain.handle('workers:stop', (_evt, workerId: string): { ok: boolean; error?: string } => {
   if (typeof workerId !== 'string' || !workerId) return { ok: false, error: 'invalid worker id' };
-  const rec = liveWorkers.get(workerId);
+  const rt = primaryRuntime(); // TODO(T5): sender's hive
+  if (!rt) return { ok: false, error: 'no hive' };
+  const rec = rt.liveWorkers.get(workerId);
   if (!rec) return { ok: false, error: 'no such live worker' };
   if (rec.releasing) return { ok: true }; // already stopping
   rec.releasing = true;
   console.log(`[worker] manual stop requested for ${workerId}`);
   try { ptyManager.kill(workerId); } catch (e) { return { ok: false, error: String(e) }; }
-  teardownPty(workerId);
+  teardownPty(rt, workerId);
   return { ok: true };
 });
 
-/** Start every hive-bound background service against the current harnessHome.
- *  Called on boot, and again to recover in place if a folder-change copy fails
- *  (config:changeHome tears these down before copying). No-op without a home. */
-function bootstrapHiveServices(): void {
-  if (!hive.enabled()) return;
-  hive.ensureHive();
-  hive.refreshGeneratedDocs();
-  // Tell the hive what it is running inside, BEFORE anything spawns: the prompt
-  // builder reads this, so an agent spawned earlier would never learn it.
-  hive.setRuntimeInfo({ version: app.getVersion(), packaged: app.isPackaged, appPath: app.getAppPath() });
-  hive.setOrchestratorMaySpawn(readConfig().orchestratorMaySpawn === true);
-  // An app-start marker in the event log. log.jsonl had twelve event kinds and
-  // none of them meant "the app restarted", so a relaunch, and more importantly a
-  // switch between a packaged build and a local one, was invisible to every agent
-  // reading the feed. That gap cost a multi-hour investigation whose answer was
-  // exactly this: a local build inherits the launching shell's umask, a
-  // Finder-launched app does not.
-  hive.appendLog({
-    kind: 'app-start',
-    version: app.getVersion(),
-    packaged: app.isPackaged,
-    // WHICH bundle, not just which version. Version plus packaged is not enough
-    // to tell two builds apart: a stale copy in /Applications and a fresh one in
-    // dist/ can report the same version and both be packaged, and picking the
-    // wrong one by habit looks exactly like the new build being broken. Cost us
-    // twice before this line existed.
-    appPath: app.getAppPath(),
-    exePath: process.execPath,
-    electron: process.versions.electron,
-    platform: process.platform
-  });
-  control.replaceAutoDeliveryPauses(readConfig().autoDeliveryPausedAgents ?? []);
-  archiveOrphanedAgents(); // #57/#58: archive stale archived:false entries with no live PTY
-  hive.startRouter();
-  startEphemeralWorkerWatcher(); // poll HIVE_ROOT/spawn-requests → ephemeral workers
+/** App-global services, started once the first hive starts (a fresh install
+ *  with no harnessHome runs none of them, as before): the integration broker,
+ *  the telemetry collector, and the mission / context-trigger schedulers
+ *  (which iterate over the running hives when they fire). The per-hive part of
+ *  the old bootstrap lives in HarnessRuntime.start() and armRuntime(). */
+let appServicesStarted = false;
+function ensureAppServices(): void {
+  if (appServicesStarted) return;
+  appServicesStarted = true;
   // Phase 2: the loopback secret broker. Bind it BEFORE workers spawn so each spawn can
   // be granted a capability token + the broker URL in its env. Loopback-only, idempotent.
   void integrationBroker.start().then((r) => {
     if (r.ok) console.log('[broker] integration broker listening on', integrationBroker.url());
     else console.error('[broker] failed to start:', r.error);
   });
-  ensureDefaultMissions(); // one-time: seed the built-in hourly ops standup
-  syncMissions(); // arm recurring auto-dispatch missions now the router is live
-  syncContextTriggers(); // …and the context trigger's own compact/clear cadences
-  hookServer.start();
+  try {
+    ensureDefaultMissions(); // one-time: seed the built-in hourly ops standup
+    syncMissions(); // arm recurring auto-dispatch missions
+    syncContextTriggers(); // …and the context trigger's own compact/clear cadences
+  } catch (e) { console.error('[scheduler] arm:', e); }
   // Bind the telemetry collector BEFORE the renderer spawns any agent, then point
-  // the hive at it so every subsequent spawn is instrumented. Best-effort — a bind
-  // failure just leaves telemetry off (transcript reconciler stays). No breaker.start():
-  // the breaker is POLICY-only, ticked by the heartbeat beat (#1, ships disabled).
+  // every hive at it so each subsequent spawn is instrumented (a runtime started
+  // later reads otlpEndpoint in its start()). Best-effort — a bind failure just
+  // leaves telemetry off (transcript reconciler stays). No breaker.start(): the
+  // breaker is POLICY-only, ticked by the breaker beat.
   void telemetry.start().then((r) => {
-    if (r.ok && r.endpoint) { hive.setOtelEndpoint(r.endpoint); console.log('[telemetry] collector listening', r.endpoint); }
-    else console.error('[telemetry] collector failed to start:', r.error);
+    if (r.ok && r.endpoint) {
+      otlpEndpoint = r.endpoint;
+      for (const rt of harnesses.all()) rt.hive.setOtelEndpoint(r.endpoint);
+      console.log('[telemetry] collector listening', r.endpoint);
+    } else console.error('[telemetry] collector failed to start:', r.error);
   });
-  memory.start(); // init shared palace + mine loop (no-op without mempalace)
-  reflector.start(); // bound oversized memory.md files on a timer (no-op until threshold)
-
-  armAlwaysOnBeats();
 }
 
 /** Cadence of the worker inbox-wake watchdog (#151). Well under the renderer's
@@ -4303,13 +4531,13 @@ function bootstrapHiveServices(): void {
 const WORKER_WAKE_POLL_MS = 15_000;
 /** How often the beat verifies the hook socket is bound AND still ours (#277). */
 const HOOK_HEALTH_MS = 15_000;
-let workerWakeTimer: ReturnType<typeof setInterval> | null = null;
-let hookHealthTimer: ReturnType<typeof setInterval> | null = null;
 
 /** Type the renderer's guarded nudge into one worker's PTY — text first, Enter a
  *  tick later (the exact submitToPty pattern: a single-chunk write would land the
  *  "\r" inside the input box and never submit). Best-effort + never throws. */
-function nudgeWorker(ptyId: string, ids: string[] = []): void {
+function nudgeWorker(rt: HarnessRuntime, ptyId: string, ids: string[] = []): void {
+  // The PTY must still belong to this hive (a respawn may have reused the id).
+  if (ptyHive.get(ptyId) !== rt.home) return;
   // Same text the renderer queues (#187's inboxNudgeText), so the two wake paths
   // produce byte-identical nudges: the queue's one-pending rule recognises either
   // via isInboxNudge, and a watchdog nudge names its ids so the agent can still
@@ -4333,18 +4561,18 @@ function nudgeWorker(ptyId: string, ids: string[] = []): void {
  *  post-boot-grace, not paused/halted, no pending HITL, cooldown), then types the
  *  same nudge the renderer would have. God is never a candidate (its heartbeat
  *  path already re-engages it). */
-function runWorkerWakeBeat(): void {
-  if (!hive.enabled()) return;
-  const reg = hive.registry();
+function runWorkerWakeBeat(rt: HarnessRuntime): void {
+  if (!rt.hive.enabled()) return;
+  const reg = rt.hive.registry();
   if (!reg?.agents || !reg.godId) return;
   const now = Date.now();
   const facts: WorkerWakeFacts[] = [];
   for (const [agentId, a] of Object.entries(reg.agents)) {
     if (agentId === reg.godId || a?.archived) continue;
-    const ptyId = ptyForAgent(agentId);
+    const ptyId = ptyForAgent(rt, agentId);
     if (!ptyId) continue;
-    const snap = control.snapshot(agentId);
-    const mail = hive.inbox(agentId);
+    const snap = rt.control.snapshot(agentId);
+    const mail = rt.hive.inbox(agentId);
     // Oldest pending message: the stall rule measures how long the worker has
     // ignored its mail, and telemetry says whether it has done ANY turn since.
     let oldestMailAt = 0;
@@ -4374,17 +4602,17 @@ function runWorkerWakeBeat(): void {
       oldestMailAt
     });
   }
-  const nudged = new Set(workerWake.decide(facts, now));
+  const nudged = new Set(rt.workerWake.decide(facts, now));
   for (const agentId of nudged) {
-    const ptyId = ptyForAgent(agentId);
+    const ptyId = ptyForAgent(rt, agentId);
     if (!ptyId) continue;
     // Re-read at delivery time, not from the facts snapshot: the agent may have
     // drained the mail during the beat, and a nudge naming ids it already filed
     // is the exact staleness #187 exists to stop.
-    const ids = hive.inbox(agentId).map((m) => m.id).filter(Boolean);
+    const ids = rt.hive.inbox(agentId).map((m) => m.id).filter(Boolean);
     if (!ids.length) { console.log(`[worker-wake] ${agentId} drained before delivery, skipping`); continue; }
     console.log(`[worker-wake] nudging ${agentId} on ${ptyId} (${ids.length} pending)`);
-    nudgeWorker(ptyId, ids);
+    nudgeWorker(rt, ptyId, ids);
   }
   // A worker sitting on old mail without a nudge is the failure this watchdog
   // exists for — say WHY it is being held, once per cooldown, so the log can
@@ -4393,34 +4621,41 @@ function runWorkerWakeBeat(): void {
     if (nudged.has(f.agentId) || f.inboxIds.length === 0) continue;
     const mailAge = f.oldestMailAt && f.oldestMailAt > 0 ? now - f.oldestMailAt : 0;
     if (mailAge < WORKER_WAKE_REPORT_MS) continue;
-    if (!workerWake.shouldReportHold(f.agentId, now)) continue;
-    const hold = workerWake.explain(f, now);
+    if (!rt.workerWake.shouldReportHold(f.agentId, now)) continue;
+    const hold = rt.workerWake.explain(f, now);
     const quiet = f.lastOutputAt > 0 ? `${Math.round((now - f.lastOutputAt) / 1000)}s` : 'never';
-    const activeAt = Math.max(f.lastActivityAt ?? 0, workerWake.turnHookAt(f.agentId));
+    const activeAt = Math.max(f.lastActivityAt ?? 0, rt.workerWake.turnHookAt(f.agentId));
     const active = activeAt > 0 ? `${Math.round((now - activeAt) / 1000)}s ago` : 'never';
     console.warn(`[worker-wake] holding ${f.agentId}: ${hold} (mail pending ${Math.round(mailAge / 1000)}s, pty quiet ${quiet}, last activity ${active})`);
   }
 }
 
-/** (Re)arm the always-on beats (decoupled from the optional heartbeat): the live
- *  fleet snapshot Michael reads (~8s) + the breaker/cost-ledger beat (~30s).
- *  Guarded (clear-then-set) so a re-bootstrap (changeHome recovery) OR a
- *  powerMonitor resume can't stack duplicate timers — these are setInterval
- *  handles that freeze during true system sleep and must be re-armed on wake. */
-function armAlwaysOnBeats(): void {
-  if (fleetTimer) clearInterval(fleetTimer);
-  writeFleetSnapshot();
-  fleetTimer = setInterval(writeFleetSnapshot, 8_000);
-  if (breakerBeatTimer) clearInterval(breakerBeatTimer);
-  breakerBeatTimer = setInterval(() => { try { runBreakerBeat(300_000); } catch (e) { console.error('[breaker beat]', e); } }, 30_000);
-  if (workerWakeTimer) clearInterval(workerWakeTimer);
-  workerWakeTimer = setInterval(() => { try { runWorkerWakeBeat(); } catch (e) { console.error('[worker-wake beat]', e); } }, WORKER_WAKE_POLL_MS);
-  runWorkerWakeBeat(); // catch-up on arm — power-resume re-arms and drains the backlog
-  // The hook socket is the whole control plane; a session where it is silently
-  // unbound looks exactly like "no workers have spawned yet" (#277). Verify it
-  // — bound, and the path still ours — and re-bind when it is not.
-  if (hookHealthTimer) clearInterval(hookHealthTimer);
-  hookHealthTimer = setInterval(() => { hookServer.ensureListening().catch((e) => console.error('[hooks beat]', e)); }, HOOK_HEALTH_MS);
+/** A runtime's always-on beat handles, kept so a re-arm can clear them. */
+interface RuntimeBeats { fleet: NodeJS.Timeout; breaker: NodeJS.Timeout; wake: NodeJS.Timeout; hooks: NodeJS.Timeout }
+const runtimeBeats = new WeakMap<HarnessRuntime, RuntimeBeats>();
+
+/** (Re)arm one hive's always-on beats (decoupled from the optional heartbeat):
+ *  the live fleet snapshot Michael reads (~8s), the breaker/cost-ledger beat
+ *  (~30s), the worker inbox-wake watchdog and the hook-socket health check.
+ *  Registered on the runtime (its stop() clears them) and clear-then-set, so a
+ *  powerMonitor resume can't stack duplicates — these are setInterval handles
+ *  that freeze during true system sleep and must be re-armed on wake. */
+function armRuntimeBeats(rt: HarnessRuntime): void {
+  const prev = runtimeBeats.get(rt);
+  if (prev) for (const t of Object.values(prev)) clearInterval(t);
+  writeFleetSnapshot(rt);
+  const beats: RuntimeBeats = {
+    fleet: setInterval(() => writeFleetSnapshot(rt), 8_000),
+    breaker: setInterval(() => { try { runBreakerBeat(rt, 300_000); } catch (e) { console.error('[breaker beat]', e); } }, 30_000),
+    wake: setInterval(() => { try { runWorkerWakeBeat(rt); } catch (e) { console.error('[worker-wake beat]', e); } }, WORKER_WAKE_POLL_MS),
+    // The hook socket is the whole control plane; a session where it is silently
+    // unbound looks exactly like "no workers have spawned yet" (#277). Verify it
+    // — bound, and the path still ours — and re-bind when it is not.
+    hooks: setInterval(() => { rt.hookServer.ensureListening().catch((e) => console.error('[hooks beat]', e)); }, HOOK_HEALTH_MS)
+  };
+  runtimeBeats.set(rt, beats);
+  for (const t of Object.values(beats)) rt.addTimer(t);
+  runWorkerWakeBeat(rt); // catch-up on arm — power-resume re-arms and drains the backlog
 }
 
 /** Wall-clock instant we last observed the machine suspend or lock, so a resume
@@ -4439,8 +4674,9 @@ let resumeHealthTimer: NodeJS.Timeout | null = null;
  *  We only LOG + NOTIFY here (no auto-kill/respawn — true revive is renderer-owned
  *  via pty:spawn) and emit `power:resume` as the integration point for the
  *  follow-on renderer auto-revive card. */
-function healthCheckPtys(reason: string, awayMs: number | null): void {
-  const ptys = ptyManager.list();
+function healthCheckPtys(rt: HarnessRuntime, reason: string, awayMs: number | null): void {
+  // This hive's terminals only; its floors get its own dead list.
+  const ptys = ptyManager.list().filter((p) => ptyHive.get(p.id) === rt.home);
   const dead: string[] = [];
   for (const p of ptys) {
     if (typeof p.pid === 'number' && p.pid > 0) {
@@ -4450,14 +4686,19 @@ function healthCheckPtys(reason: string, awayMs: number | null): void {
   }
   const away = awayMs != null ? ` (away ~${Math.round(awayMs / 1000)}s)` : '';
   if (dead.length) {
-    console.warn(`[power] ${reason}${away}: ${dead.length}/${ptys.length} PTY(s) look wedged (process gone):`, dead.join(', '));
+    console.warn(`[power] ${reason}${away} (${rt.key}): ${dead.length}/${ptys.length} PTY(s) look wedged (process gone):`, dead.join(', '));
     breakerToast('Agents need a restart', `${dead.length} agent terminal(s) didn't survive sleep — re-open them to resume.`);
   } else {
-    console.log(`[power] ${reason}${away}: ${ptys.length} PTY(s) healthy`);
+    console.log(`[power] ${reason}${away} (${rt.key}): ${ptys.length} PTY(s) healthy`);
   }
   // Single integration point for the (separate) renderer auto-revive card: it can
-  // listen for 'power:resume' and respawn the `dead` PTYs with --resume.
-  try { liveWebContents()?.send('power:resume', { reason, awayMs, dead, total: ptys.length }); } catch { /* window gone */ }
+  // listen for 'power:resume' and respawn the `dead` PTYs with --resume. ONE
+  // window per hive (two floors reviving the shared god would race): the
+  // focused window when it belongs to this hive, else the hive's first floor.
+  const focused = liveWebContents();
+  const sinks = floorSinks(rt.home);
+  const target = focused && sinks.includes(focused) ? focused : sinks[0];
+  try { target?.send('power:resume', { reason, awayMs, dead, total: ptys.length }); } catch { /* window gone */ }
 }
 
 /** Re-arm everything that runs on a frozen libuv timer after the machine slept,
@@ -4477,7 +4718,9 @@ function onSystemResume(reason: string): void {
   // run, so a compact/clear that came due while the machine slept fires ONCE here
   // rather than being lost or replayed N times.
   try { syncContextTriggers(); } catch (e) { console.error('[power] syncContextTriggers on resume', e); }
-  try { armAlwaysOnBeats(); } catch (e) { console.error('[power] armAlwaysOnBeats on resume', e); }
+  for (const rt of harnesses.all()) {
+    try { armRuntimeBeats(rt); } catch (e) { console.error('[power] armRuntimeBeats on resume', e); }
+  }
   // The hive message router (outbox→inbox drain) is a setInterval that freezes
   // during true system sleep exactly like the beats above — but it was the one
   // always-on timer never re-armed on wake. Symptom: after a long sleep the
@@ -4487,12 +4730,14 @@ function onSystemResume(reason: string): void {
   // idempotent) and immediately drain the backlog that accrued while we were out
   // instead of waiting for the first post-wake tick. The renderer's idle inbox-wake
   // nudge (useHive.ts) then wakes each parked recipient once its mail lands.
-  try {
-    hive.stopRouter();
-    hive.startRouter();
-    const drained = hive.routeOnce();
-    if (drained > 0) console.log(`[power] ${reason} — flushed ${drained} queued hive message(s)`);
-  } catch (e) { console.error('[power] router re-arm on resume', e); }
+  for (const rt of harnesses.all()) {
+    try {
+      rt.hive.stopRouter();
+      rt.hive.startRouter();
+      const drained = rt.hive.routeOnce();
+      if (drained > 0) console.log(`[power] ${reason} — flushed ${drained} queued hive message(s) (${rt.key})`);
+    } catch (e) { console.error('[power] router re-arm on resume', e); }
+  }
   try { syncKeepAwake(); } catch (e) { console.error('[power] syncKeepAwake on resume', e); }
   const awayMs = lastSuspendAt != null ? Date.now() - lastSuspendAt : null;
   // Give PTYs a beat to resume their pipes before judging them wedged; reset any
@@ -4500,7 +4745,7 @@ function onSystemResume(reason: string): void {
   if (resumeHealthTimer) clearTimeout(resumeHealthTimer);
   resumeHealthTimer = setTimeout(() => {
     resumeHealthTimer = null;
-    healthCheckPtys(reason, awayMs);
+    for (const rt of harnesses.all()) healthCheckPtys(rt, reason, awayMs);
   }, 15_000);
 }
 
@@ -4513,8 +4758,8 @@ app.whenReady().then(async () => {
   // Guarded: a DB failure (e.g. a bad native build) must degrade to defaults,
   // never block app startup.
   try { persist.open(); } catch (e) { console.error('[db] open failed:', e); }
-  // Bootstrap the hive (if harnessHome is configured) and start the message router.
-  bootstrapHiveServices();
+  // The hive (if harnessHome is configured) starts with the first window
+  // attached to it — see createWindow / attachFloor.
   // Survive sleep/lock. macOS freezes libuv timers during true system sleep, so a
   // locked/idle/slept Mac stops firing schedules and can wedge PTYs. On wake we
   // re-arm the scheduler (catching up missed missions ONCE) + beats + keep-awake,
@@ -4556,7 +4801,7 @@ app.whenReady().then(async () => {
 app.on('before-quit', (e) => {
   if (allowQuit) { appQuitting = true; return; }
   const count = ptyManager.list().length;
-  if (count === 0) { appQuitting = true; return; }
+  if (count === 0) { appQuitting = true; stopRuntimesForQuit(); return; }
   e.preventDefault();
   if (mainWindow) {
     mainWindow.focus();

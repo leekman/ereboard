@@ -22,7 +22,7 @@ test('teardownPlan: a kill removes the worktree (gated for a worker) and archive
 test('pty:park tears down with keepWorktree and teardownPty follows teardownPlan', () => {
   const src = readFileSync('src/main/index.ts', 'utf8');
   const park = src.slice(src.indexOf("ipcMain.handle('pty:park'"), src.indexOf("ipcMain.handle('pty:list'"));
-  assert.match(park, /teardownPty\(id, \{ keepWorktree: true \}\)/);
+  assert.match(park, /teardownPty\(rt, id, \{ keepWorktree: true \}\)/);
   const fn = src.slice(src.indexOf('function teardownPty('), src.indexOf('function teardownPty(') + 4000);
   assert.match(fn, /teardownPlan\(\{/);
 });

@@ -47,7 +47,8 @@ test('dev changeHome re-binds in place: migrates the new home, blocks and reload
   const body = source.slice(start, source.indexOf('app.relaunch();', start));
   assert.match(body, /if \(isDev\) \{/);
   assert.match(body, /await migrateLegacyRosterOfHome\(\)/);
-  assert.match(body, /bootstrapHiveServices\(\)/);
+  // The hive services re-bind by attaching every floor to the new home's runtime.
+  assert.match(body, /attachAllFloors\(newHome\)/);
   assert.match(body, /floorWritesBlocked\.add\(/);
   assert.match(body, /\.reload\(\)/);
 });

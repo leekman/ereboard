@@ -122,7 +122,7 @@ test('the ephemeral-worker tick settles the inbox on the done path, up to the do
   const source = fs.readFileSync(path.join(__dirname, '..', 'src/main/index.ts'), 'utf8');
   const done = source.indexOf('signaled done — releasing');
   assert.ok(done > 0, 'the done branch exists');
-  const settle = source.indexOf('hive.settleInbox(workerId, doneAt)', done);
+  const settle = source.indexOf('rt.hive.settleInbox(workerId, doneAt)', done);
   assert.ok(settle > 0, 'the done branch settles the inbox with the done signal as the cut-off');
   const kill = source.indexOf('ptyManager.kill(workerId)', done);
   assert.ok(settle < kill, 'the settle happens before the PTY is killed (the worker dir still exists either way, but the order keeps the log readable)');

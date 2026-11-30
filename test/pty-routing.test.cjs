@@ -19,6 +19,16 @@ test('the god PTY is a shared (owner-less) spawn', () => {
   assert.equal(isSharedPtySpawn({ id: 'pty-x' }), false);
 });
 
+test('a hive-qualified god PTY id is shared too', () => {
+  assert.equal(isSharedPtySpawn({ id: 'pty-abcd1234-god' }), true);
+  assert.equal(isSharedPtySpawn({ id: 'pty-abcd1234-alice' }), false);
+});
+
+test('a shared PTY goes only to the floors of its own hive', () => {
+  // `all` is the floor list of the PTY's hive: B (another hive) is never reached.
+  assert.deepEqual(ptyOutputTargets({ owner: null, shared: true }, P, () => [A]), [A]);
+});
+
 test('a shared PTY broadcasts to every window', () => {
   assert.deepEqual(ptyOutputTargets({ owner: null, shared: true }, P, () => [A, B, P]), [A, B, P]);
 });
@@ -49,9 +59,12 @@ test('PtyManager routes and kills through the helpers', () => {
   assert.match(src, /this\.sendToSession\(session, `pty:exit:\$\{opts\.id\}`/);
 });
 
-test('main spawns the god owner-less and gives the PTY manager every window', () => {
+test('main spawns the god owner-less and gives the PTY manager the floors of its hive', () => {
   const src = fs.readFileSync('src/main/index.ts', 'utf8');
-  assert.match(src, /ptyManager\.setBroadcastSinks\(/);
+  assert.match(src, /ptyManager\.setBroadcastSinks\(\(ptyId\) =>/);
+  assert.match(src, /runtimeForPty\(ptyId\)/);
+  const pty = fs.readFileSync('src/main/pty.ts', 'utf8');
+  assert.match(pty, /this\.broadcastSinks\(session\.id\)/);
   assert.match(src, /const sharedPty = isSharedPtySpawn\(opts\)/);
   assert.equal((src.match(/ptyManager\.spawn\([\s\S]{0,400}?owner,\s*sharedPty\s*\)|ptyManager\.spawn\(opts, owner, sharedPty\)/g) || []).length, 2);
 });

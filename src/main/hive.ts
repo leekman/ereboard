@@ -672,6 +672,11 @@ export class HiveManager {
        *  MemPalace dir, which `mempalace` mutates). Absolute paths; ignored
        *  for providers without a sandbox. */
       extraWritableDirs?: string[];
+      /** A proxy-tier CLI's upstream base URL (the user's configured local
+       *  endpoint), handed in per spawn so the caller never has to set it on
+       *  process.env. Falls back to `process.env[baseUrlEnv]`, then the cloud
+       *  default. */
+      upstreamBaseUrl?: string;
     } = {}
   ): Promise<SpawnInjection> {
     const root = this.root();
@@ -862,7 +867,8 @@ export class HiveManager {
             // the user's configured value as the sidecar's UPSTREAM, then point the
             // CLI at the loopback proxy instead. Fall back to the cloud default if
             // the user hasn't set one.
-            const upstream = process.env[desc.baseUrlEnv]
+            const upstream = opts.upstreamBaseUrl
+              || process.env[desc.baseUrlEnv]
               || (desc.api === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1');
             // A loopback bind on port 0 fails only transiently (a busy moment, a
             // slow sidecar start past the 4s ceiling), so try a few times before

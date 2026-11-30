@@ -84,18 +84,22 @@ test('refreshGeneratedDocs replaces stale generated hive docs', (t) => {
   assertGenerated(root);
 });
 
-test('hive-service bootstrap refreshes generated hive docs', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'src/main/index.ts'), 'utf8');
-  const bootstrapBody = source.match(/function bootstrapHiveServices\(\): void \{([\s\S]*?)^\}/m)?.[1];
+test('hive runtime start refreshes generated hive docs', () => {
+  // The hive bootstrap moved from index.ts (bootstrapHiveServices) to the
+  // per-hive runtime's start().
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src/main/harnessRuntime.ts'), 'utf8');
+  const startBody = source.match(/async start\(\): Promise<void> \{([\s\S]*?)^  \}/m)?.[1];
 
-  assert.ok(bootstrapBody, 'bootstrapHiveServices() is missing');
+  assert.ok(startBody, 'HarnessRuntime.start() is missing');
   assert.match(
-    bootstrapBody,
-    /hive\.ensureHive\(\);\s*hive\.refreshGeneratedDocs\(\);/,
-    'bootstrapHiveServices() must refresh generated docs after ensuring the hive'
+    startBody,
+    /this\.hive\.ensureHive\(\);\s*this\.hive\.refreshGeneratedDocs\(\);/,
+    'start() must refresh generated docs after ensuring the hive'
   );
+  const main = ['src/main/index.ts', 'src/main/harnessRuntime.ts']
+    .map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
   assert.equal(
-    source.match(/hive\.refreshGeneratedDocs\(\);/g)?.length,
+    main.match(/\.refreshGeneratedDocs\(\);/g)?.length,
     1,
     'refreshGeneratedDocs() must have one production caller'
   );

@@ -348,9 +348,9 @@ export class PtyManager {
     this.webContents = wc;
   }
 
-  /** Every live window — the broadcast targets of a shared PTY. */
-  private broadcastSinks: () => WebContents[] = () => [];
-  setBroadcastSinks(fn: () => WebContents[]): void {
+  /** The broadcast targets of a shared PTY: the floors of that PTY's hive. */
+  private broadcastSinks: (ptyId: string) => WebContents[] = () => [];
+  setBroadcastSinks(fn: (ptyId: string) => WebContents[]): void {
     this.broadcastSinks = fn;
   }
 
@@ -394,7 +394,7 @@ export class PtyManager {
    *  destroyed", which surfaces as the main-process crash dialog. Guard it. */
   private sendToSession(session: PtySession, channel: string, payload: unknown): void {
     const targets = ptyOutputTargets(session, this.webContents, () => {
-      try { return this.broadcastSinks(); } catch { return []; }
+      try { return this.broadcastSinks(session.id); } catch { return []; }
     });
     for (const wc of targets) this.safeSend(channel, payload, wc);
   }
@@ -842,8 +842,20 @@ export class PtyManager {
    *  trees die without us SIGKILLing mid-cleanup. */
   killAll() {
     this.exitHandler = null;
+    this.killQuietly([...this.sessions.keys()]);
+  }
+
+  /** `killAll` for a subset (one hive's PTYs when its runtime shuts down quietly,
+   *  e.g. on app quit): the same wholesale kill, synchronous tree sweep on Windows
+   *  included, without any natural-exit teardown. The exit handler stays armed for
+   *  every other PTY; these sessions are removed first, so their late onExit fails
+   *  the session-identity guard and is ignored. Unknown ids are skipped. */
+  killQuietly(ids: string[]): void {
     const sweepNow = process.platform === 'win32';
-    for (const s of this.sessions.values()) {
+    for (const id of ids) {
+      const s = this.sessions.get(id);
+      if (!s) continue;
+      this.sessions.delete(id);
       const pid = s.proc.pid;
       if (sweepNow) {
         // Capture and kill the intact Windows process tree before closing
@@ -857,6 +869,5 @@ export class PtyManager {
         ensureKilled(pid);
       }
     }
-    this.sessions.clear();
   }
 }
