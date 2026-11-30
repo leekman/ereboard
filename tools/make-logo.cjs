@@ -1,28 +1,18 @@
 'use strict';
 /**
- * Munder Difflin brand mark — Michael's portrait on the brand yellow tile.
+ * Ereboard brand mark — a dwarven forge: hammer over anvil, sparks flying,
+ * on a dark ember tile.
  *
- * THE SVG IS THE SOURCE OF TRUTH. docs/logo.svg is authored here as pure
- * vector — every sprite pixel is a run-merged <rect>, no fonts, no gradients,
- * no filters — so it renders identically in every browser and scales from a
- * 16px favicon to print. Every raster below is generated from the same geometry,
- * never traced back from a PNG.
- *
- * Grown out of the PH thumbnail (tools/make-ph-thumbnail.cjs): same sprite, same
- * flat brand ground, reframed as a mark.
+ * THE SPRITE BELOW IS THE SOURCE OF TRUTH. build/icon.svg is authored from it
+ * as pure vector (row runs merged into <rect>s, no fonts, gradients or filters)
+ * and every raster is generated from the same geometry, never traced back.
  *
  * Writes, from one source:
- *   docs/logo.svg          source of truth (full bleed, ink border)
- *   docs/logo.png          512  — site favicon, site header (dark), in-app
- *                                 toolbar + app favicon, README header
- *   docs/logo-light.png    512  — site header on light theme (warm border)
- *   docs/favicon-32.png     32  — native-size favicon, so browsers stop
- *                                 downsampling a 512px portrait into mush
- *   docs/apple-touch-icon.png 180
- *   build/icon.svg         design source for the app icon (margined)
- *   build/icon.png        1024  — Linux, and the electron-builder base
- *   build/icon.ico               — Windows, full bleed, 16..256
- *   build/icon.icns              — macOS, margined + drop shadow, 16..1024
+ *   build/icon.svg                      design source of the app icon
+ *   build/icon.png               1024   Linux, and the electron-builder base
+ *   build/icon.ico                      Windows, 16..256
+ *   build/icon.icns                     macOS, 16..1024 (iconutil, macOS only)
+ *   src/renderer/src/assets/brand/logo.png  512, square, no tile — in-app chrome
  *
  *   node tools/make-logo.cjs
  */
@@ -32,164 +22,112 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { execFileSync } = require('node:child_process');
 
-// Resolve from THIS file, not a hardcoded checkout: the path below pointed at a
-// different clone entirely, so running the generator here would have read that
-// repo's sprite and written its assets.
 const ROOT = path.resolve(__dirname, '..');
-const loadTs = require(path.join(ROOT, 'test/load-ts.cjs'));
-const art = loadTs('src/renderer/src/scene/office/portraitArt.ts');
-
-const SW = art.SCENE_W;
-
-// ── palette ───────────────────────────────────────────────────────────────
-const GROUND = [241, 181, 61];    // #F1B53D — brand yellow, sampled from the shipping icon
-const WHITE  = [250, 248, 244];
-const PUPIL  = [46, 38, 42];
-
-// Two border weights, matching the pair the site already ships: near-black for
-// dark surfaces, warm brown for the light theme (sampled from logo-light.png).
-const BORDERS = { ink: [26, 19, 32], warm: [110, 75, 12] };
-
-// Tile geometry, inherited from the old build/icon.svg so the new mark lands in
-// the same family. Ratios are of the TILE, so both framings stay proportional.
-const R_RADIUS = 144 / 800;
-const R_STROKE = 26 / 800;
-
-// Two framings from one source, used for different things:
-//   mark — full bleed. Site, README, favicons, in-app toolbar, Windows .ico.
-//          A transparent margin is dead space in every one of those.
-//   icon — macOS-style margined tile with a drop shadow, for the .icns.
-// Both framings are now FULL BLEED.
-//
-// The margined variant put a band of brand yellow between the tile edge and the
-// figure, and that gap is what made the sprite's outermost columns — the far
-// edge of the hair (rows 3-11) and the outer shoulder (rows 19-24), with the
-// face between them — read as two detached dark tabs rather than as Michael's
-// own silhouette. At Dock size they looked like the edges of other characters.
-//
-// Full bleed fixes it without touching a single sprite pixel: the figure meets
-// the tile, so those columns read as the outline they are. Cropping them off
-// instead was tried and was wrong — it cut away real hair and shoulder.
-const FRAMES = { mark: 0, icon: 0 };
 
 // ── sprite ────────────────────────────────────────────────────────────────
-/** Eyes dead centre: a mark looks AT you. (Canon pupils sit at the inner pixel.) */
-function centreEyes(base) {
-  const sp = Uint8ClampedArray.from(base);
-  const set = (x, y, c) => {
-    const i = (y * SW + x) * 4;
-    sp[i] = c[0]; sp[i + 1] = c[1]; sp[i + 2] = c[2]; sp[i + 3] = 255;
-  };
-  for (const x of [5, 6, 10, 11]) for (const y of [9, 10]) set(x, y, WHITE);
-  set(6, 9, PUPIL);
-  set(10, 9, PUPIL);
-  return sp;
+// 24x24, one char per pixel; '.' is the tile ground.
+const GROUND = '#2B211C';
+const PALETTE = {
+  k: '#120D0B',  // outline
+  H: '#9AA3AE',  // hammer head
+  h: '#D7DDE3',  // hammer head / anvil face highlight
+  w: '#8A5A33',  // handle
+  A: '#6E7682',  // anvil, lit
+  a: '#4B515B',  // anvil, shade
+  Y: '#FFD15C',  // spark, hot
+  y: '#FF8A2A',  // spark, cooling
+  r: '#E0472B'   // ember
+};
+const SPRITE = [
+  '........................',
+  '...y.............y......',
+  '..........kkkkkkkk......',
+  '..Y.......kHhhhhHk...Y..',
+  '..........kHHHHHHk......',
+  '..........kkkwwkkk......',
+  '............kwwk........',
+  '.....y......kwwk...y....',
+  '............kwwk........',
+  '...Y........kwwk.....Y..',
+  '.....YY.....kkkk..YY....',
+  '......Yy.r......r.yY....',
+  '......kkkkkkkkkkkkkkkkk.',
+  '.kkkkkhhhhhhhhhhhhhhhhk.',
+  '..kkAAAAAAAAAAAAAAAAAAk.',
+  '....kkkaaaaaaaaaaaaaaak.',
+  '.........kaaaaaaaak.....',
+  '..........kaaaaaak......',
+  '..........kaaaaaak......',
+  '.........kaaaaaaaak.....',
+  '........kAAAAAAAAAAk....',
+  '.......kaaaaaaaaaaaak...',
+  '.......kkkkkkkkkkkkkk...',
+  '........................'
+];
+const SW = SPRITE[0].length, SH = SPRITE.length;
+for (const [i, row] of SPRITE.entries()) {
+  if (row.length !== SW) throw new Error(`sprite row ${i} is ${row.length} wide, expected ${SW}`);
+  for (const ch of row) if (ch !== '.' && !PALETTE[ch]) throw new Error(`sprite row ${i}: unknown colour '${ch}'`);
 }
 
-// Sprite rows, measured not guessed: 1-17 head and hair, 18 shoulders,
-// 19-24 tie, 25+ torso. Carrying to 28 gives the tile something to clip, so the
-// bust is cut by the frame instead of floating above the bottom edge.
-const CROP_ROWS = 28;
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const BORDER = rgb('#1A1320');
+const GROUND_RGB = rgb(GROUND);
 
-// Framing lifted from the thumbnail, whose proportions are the ones that work:
-// the FIGURE (14 columns wide, x2..x15 — not the full 18-wide sprite box) spans
-// 58% of the frame, with 5% air above the hair. That leaves the brand yellow
-// reading as a field, which matters — at small sizes the yellow is recognised
-// before the face is. Filling the frame edge to edge kills it.
-const R_FIGURE = 140 / 240;
-const R_HEADROOM = 12 / 240;
+// Tile geometry: rounded square with an ink border, full bleed.
+const R_RADIUS = 144 / 800;
+const R_STROKE = 26 / 800;
+// The sprite spans this share of the tile, centred (40px cells at 1024).
+const R_SPRITE = 960 / 1024;
 
-/**
- * Sprite -> a grid of colour|null, one cell per sprite pixel.
- *
- * No contour is drawn, deliberately. The face only meets the ground at a few
- * cheek pixels — everywhere else the silhouette is dark hair and a navy suit,
- * both of which already separate hard from the yellow. A dilated outline just
- * fuses with the hair into a black mass.
- */
-function buildGrid(sprite) {
-  const gw = SW, gh = CROP_ROWS;
-  const cells = [];
-  for (let gy = 0; gy < gh; gy++) {
-    for (let gx = 0; gx < gw; gx++) {
-      const i = (gy * SW + gx) * 4;
-      if (sprite[i + 3] < 128) continue;
-      cells.push({ gx, gy, c: [sprite[i], sprite[i + 1], sprite[i + 2]] });
-    }
-  }
-  const ys = cells.map((c) => c.gy), xs = cells.map((c) => c.gx);
-  return {
-    gw, gh, cells,
-    x0: Math.min(...xs), x1: Math.max(...xs) + 1,
-    y0: Math.min(...ys), y1: Math.max(...ys) + 1
-  };
+function layout(N, flat) {
+  const tile = { x: 0, y: 0, w: N, h: N, r: flat ? 0 : N * R_RADIUS };
+  const stroke = flat ? 0 : N * R_STROKE;
+  const scale = (N * R_SPRITE) / SW;   // exact: 40 at 1024, fractional below 64
+  const off = (N - scale * SW) / 2;
+  return { tile, stroke, scale, ox: off, oy: off };
 }
 
-/** Place the grid in the tile at an INTEGER scale, bleeding off the bottom. */
-function layout(N, grid, frame) {
-  const margin = N * FRAMES[frame];
-  const tile = { x: margin, y: margin, w: N - 2 * margin, h: N - 2 * margin };
-  tile.r = tile.w * R_RADIUS;
-  const stroke = tile.w * R_STROKE;
-  // Integer scale keeps every sprite pixel square — the whole point of the mark.
-  // ROUNDED, not floored: flooring throws away up to a whole pixel of scale,
-  // which at 64px is a third of the figure. Overflow is clipped by the tile.
-  const scale = Math.max(1, Math.round((tile.w * R_FIGURE) / (grid.x1 - grid.x0)));
-  const drawnW = (grid.x1 - grid.x0) * scale;
-  return {
-    tile, stroke, scale,
-    ox: Math.round(tile.x + (tile.w - drawnW) / 2 - grid.x0 * scale),
-    oy: Math.round(tile.y + tile.h * R_HEADROOM - grid.y0 * scale)
-  };
+function spriteAt(L, px, py) {
+  const gx = Math.floor((px - L.ox) / L.scale), gy = Math.floor((py - L.oy) / L.scale);
+  if (gx < 0 || gy < 0 || gx >= SW || gy >= SH) return null;
+  const ch = SPRITE[gy][gx];
+  return ch === '.' ? null : rgb(PALETTE[ch]);
 }
 
 // ── SVG ───────────────────────────────────────────────────────────────────
-/** Merge each row's identical-colour runs into one rect — fewer, cleaner nodes. */
-function runs(grid) {
-  const at = new Map(grid.cells.map((c) => [c.gy * grid.gw + c.gx, c.c]));
-  const out = [];
-  for (let gy = 0; gy < grid.gh; gy++) {
-    let start = null, cur = null;
-    const flush = (end) => { if (start !== null) out.push({ gy, gx: start, len: end - start, c: cur }); start = null; };
-    for (let gx = 0; gx <= grid.gw; gx++) {
-      const c = at.get(gy * grid.gw + gx);
-      const key = c ? c.join(',') : null;
-      if (key !== (cur ? cur.join(',') : null)) { flush(gx); if (c) { start = gx; cur = c; } else cur = null; }
-    }
-    flush(grid.gw);
-  }
-  return out;
-}
-
-const hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
-
-function buildSvg(N, grid, frame, border) {
-  const L = layout(N, grid, frame);
+function buildSvg(N) {
+  const L = layout(N, false);
   const t = L.tile, s = L.stroke;
-  // Stroke straddles the path, so inset by half of it — otherwise the border
-  // spills past the tile and gets clipped by the viewBox edge.
   const rx = t.x + s / 2, ry = t.y + s / 2, rw = t.w - s, rh = t.h - s, rr = t.r - s / 2;
-  const body = runs(grid).map((r) => {
-    const x = L.ox + r.gx * L.scale, y = L.oy + r.gy * L.scale;
-    return `    <rect x="${x}" y="${y}" width="${r.len * L.scale}" height="${L.scale}" fill="${hex(r.c)}"/>`;
-  }).join('\n');
-
+  const rects = [];
+  SPRITE.forEach((row, gy) => {
+    for (let gx = 0; gx < SW;) {
+      const ch = row[gx];
+      let n = 1;
+      while (gx + n < SW && row[gx + n] === ch) n++;
+      if (ch !== '.') {
+        rects.push(`    <rect x="${L.ox + gx * L.scale}" y="${L.oy + gy * L.scale}" width="${n * L.scale}" height="${L.scale}" fill="${PALETTE[ch]}"/>`);
+      }
+      gx += n;
+    }
+  });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${N}" height="${N}" viewBox="0 0 ${N} ${N}" shape-rendering="crispEdges">
-  <!-- Munder Difflin — the brand mark, and the source of truth for every raster
-       in build/ and docs/. Generated by tools/make-logo.cjs; edit that, not this.
+  <!-- Ereboard — the brand mark, and the source of truth for every raster
+       in build/. Generated by tools/make-logo.cjs; edit that, not this.
        Pure vector: no fonts, no gradients, no filters. -->
-  <title>Munder Difflin</title>
+  <title>Ereboard</title>
   <defs>
     <clipPath id="tile">
       <rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="${rr}"/>
     </clipPath>
   </defs>
   <g clip-path="url(#tile)">
-    <rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${hex(GROUND)}"/>
-${body}
+    <rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${GROUND}"/>
+${rects.join('\n')}
   </g>
   <rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="${rr}"
-        fill="none" stroke="${hex(border)}" stroke-width="${s}" shape-rendering="geometricPrecision"/>
+        fill="none" stroke="${'#1A1320'}" stroke-width="${s}" shape-rendering="geometricPrecision"/>
 </svg>
 `;
 }
@@ -242,25 +180,13 @@ function sdRoundRect(px, py, x, y, w, h, r) {
   return Math.hypot(ax, ay) + Math.min(Math.max(qx, qy), 0) - r;
 }
 
-const SS = 4;   // 4x4 supersampling — smooth tile edge, hard pixel-art edges
+const SS = 4;   // 4x4 supersampling — smooth tile edge and small sizes
 
-/**
- * The tile is an analytic rounded rect, so its drop shadow is the SAME shape
- * offset down — no convolution needed, just a soft falloff on the distance
- * field. Exact at any size and effectively free.
- */
-function rasterise(N, grid, frame, border) {
-  const L = layout(N, grid, frame);
+/** flat: plain square, no rounded tile or border (in-app chrome rounds it itself). */
+function rasterise(N, flat = false) {
+  const L = layout(N, flat);
   const t = L.tile, s = L.stroke;
   const rx = t.x + s / 2, ry = t.y + s / 2, rw = t.w - s, rh = t.h - s, rr = t.r - s / 2;
-  const shadow = frame === 'icon' ? { dy: N * 0.020, blur: N * 0.030, a: 0.30 } : null;
-
-  const at = new Map(grid.cells.map((c) => [c.gy * grid.gw + c.gx, c.c]));
-  const spriteAt = (px, py) => {
-    const gx = Math.floor((px - L.ox) / L.scale), gy = Math.floor((py - L.oy) / L.scale);
-    return at.get(gy * grid.gw + gx) ?? null;
-  };
-
   const out = Buffer.alloc(N * N * 4);
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
@@ -268,34 +194,20 @@ function rasterise(N, grid, frame, border) {
       for (let sy = 0; sy < SS; sy++) {
         for (let sx = 0; sx < SS; sx++) {
           const px = x + (sx + 0.5) / SS, py = y + (sy + 0.5) / SS;
-          const d = sdRoundRect(px, py, rx, ry, rw, rh, rr);
-          if (d > s / 2) continue;                    // outside the stroke entirely
+          const d = flat ? -Infinity : sdRoundRect(px, py, rx, ry, rw, rh, rr);
+          if (d > s / 2) continue;
           cov++;
-          if (d > -s / 2) { ink++; continue; }        // within the border band
-          const c = spriteAt(px, py) ?? GROUND;
+          if (d > -s / 2) { ink++; continue; }
+          const c = spriteAt(L, px, py) ?? GROUND_RGB;
           rSum += c[0]; gSum += c[1]; bSum += c[2];
         }
       }
-      const tileA = cov / (SS * SS);
-
-      let sa = 0;
-      if (shadow) {
-        const d = sdRoundRect(x + 0.5, y + 0.5 - shadow.dy, rx, ry, rw, rh, rr) - s / 2;
-        sa = Math.min(1, Math.max(0, 0.5 - d / shadow.blur)) * shadow.a;
-      }
-      if (!tileA && !sa) continue;
-
-      // Tile over shadow, straight (un-premultiplied) output.
-      const outA = tileA + sa * (1 - tileA);
-      const wT = tileA / outA, wS = 1 - wT;          // shadow colour is pure black
+      if (!cov) continue;
       const i = (y * N + x) * 4;
-      if (cov) {
-        out[i] = Math.round(((rSum + ink * border[0]) / cov) * wT);
-        out[i + 1] = Math.round(((gSum + ink * border[1]) / cov) * wT);
-        out[i + 2] = Math.round(((bSum + ink * border[2]) / cov) * wT);
-      }
-      void wS;                                        // black contributes nothing
-      out[i + 3] = Math.round(outA * 255);
+      out[i] = Math.round((rSum + ink * BORDER[0]) / cov);
+      out[i + 1] = Math.round((gSum + ink * BORDER[1]) / cov);
+      out[i + 2] = Math.round((bSum + ink * BORDER[2]) / cov);
+      out[i + 3] = Math.round((cov / (SS * SS)) * 255);
     }
   }
   return encodePng(N, out);
@@ -322,41 +234,34 @@ function buildIco(pngs) {
 }
 
 // ── run ───────────────────────────────────────────────────────────────────
-const grid = buildGrid(centreEyes(art.sceneFrameBufs('michael').front[0]));
 const D = (p) => path.join(ROOT, p);
 const wrote = [];
 const write = (rel, buf) => {
   fs.writeFileSync(D(rel), buf);
-  wrote.push(`${rel.padEnd(28)} ${(buf.length / 1024).toFixed(1)} KB`);
+  wrote.push(`${rel.padEnd(40)} ${(buf.length / 1024).toFixed(1)} KB`);
 };
 
-// Source of truth + the site/app rasters (full bleed).
-write('docs/logo.svg', Buffer.from(buildSvg(1024, grid, 'mark', BORDERS.ink)));
-write('docs/logo.png', rasterise(512, grid, 'mark', BORDERS.ink));
-write('docs/logo-light.png', rasterise(512, grid, 'mark', BORDERS.warm));
-write('docs/favicon-32.png', rasterise(32, grid, 'mark', BORDERS.ink));
-write('docs/apple-touch-icon.png', rasterise(180, grid, 'mark', BORDERS.ink));
+write('build/icon.svg', Buffer.from(buildSvg(1024)));
+write('build/icon.png', rasterise(1024));
+write('build/icon.ico', buildIco([16, 32, 48, 64, 128, 256].map((size) => ({ size, data: rasterise(size) }))));
+write('src/renderer/src/assets/brand/logo.png', rasterise(512, true));
 
-// App icons.
-write('build/icon.svg', Buffer.from(buildSvg(1024, grid, 'icon', BORDERS.ink)));
-write('build/icon.png', rasterise(1024, grid, 'icon', BORDERS.ink));
-write('build/icon.ico', buildIco([16, 32, 48, 64, 128, 256].map((size) => ({
-  size, data: rasterise(size, grid, 'mark', BORDERS.ink)
-}))));
-
-// macOS .icns via iconutil, from a margined+shadowed iconset.
-const setDir = D('build/icon.iconset');
-fs.rmSync(setDir, { recursive: true, force: true });
-fs.mkdirSync(setDir, { recursive: true });
-for (const [name, size] of [
-  ['icon_16x16', 16], ['icon_16x16@2x', 32], ['icon_32x32', 32], ['icon_32x32@2x', 64],
-  ['icon_128x128', 128], ['icon_128x128@2x', 256], ['icon_256x256', 256],
-  ['icon_256x256@2x', 512], ['icon_512x512', 512], ['icon_512x512@2x', 1024]
-]) {
-  fs.writeFileSync(path.join(setDir, `${name}.png`), rasterise(size, grid, 'icon', BORDERS.ink));
+if (process.platform === 'darwin') {
+  const setDir = D('build/icon.iconset');
+  fs.rmSync(setDir, { recursive: true, force: true });
+  fs.mkdirSync(setDir, { recursive: true });
+  for (const [name, size] of [
+    ['icon_16x16', 16], ['icon_16x16@2x', 32], ['icon_32x32', 32], ['icon_32x32@2x', 64],
+    ['icon_128x128', 128], ['icon_128x128@2x', 256], ['icon_256x256', 256],
+    ['icon_256x256@2x', 512], ['icon_512x512', 512], ['icon_512x512@2x', 1024]
+  ]) {
+    fs.writeFileSync(path.join(setDir, `${name}.png`), rasterise(size));
+  }
+  execFileSync('iconutil', ['-c', 'icns', setDir, '-o', D('build/icon.icns')]);
+  fs.rmSync(setDir, { recursive: true, force: true });
+  wrote.push(`${'build/icon.icns'.padEnd(40)} ${(fs.statSync(D('build/icon.icns')).size / 1024).toFixed(1)} KB`);
+} else {
+  wrote.push('build/icon.icns                          skipped (iconutil is macOS-only)');
 }
-execFileSync('iconutil', ['-c', 'icns', setDir, '-o', D('build/icon.icns')]);
-fs.rmSync(setDir, { recursive: true, force: true });
-wrote.push(`build/icon.icns              ${(fs.statSync(D('build/icon.icns')).size / 1024).toFixed(1)} KB`);
 
 console.log(wrote.join('\n'));
