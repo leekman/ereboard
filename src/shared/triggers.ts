@@ -1,17 +1,15 @@
 /**
  * TRIGGERS — every way the God orchestrator gets woken up without a human typing.
  *
- * This module is the single contract shared by main, preload and renderer. Four
+ * This module is the single contract shared by main, preload and renderer. Three
  * trigger types live under one roof:
  *
  *   schedules  — recurring dispatched missions (the pre-existing `ScheduledMission`;
  *                still owned by config.missions, surfaced under Triggers)
  *   context    — auto-compaction / auto-clearing of agent terminal context
- *   webhook    — inbound HTTP from arbitrary callers, one entry per endpoint
  *   org        — inbound peer messages from teammates' clone nodes (UI only for now)
  *
- * The webhook and org types both admit an outside party, so both share one
- * `TriggerMode` gate and both write to one `TriggerHistoryEntry` ledger.
+ * The org type admits an outside party, so it carries a `TriggerMode` gate.
  */
 
 /* ────────────────────────────── behaviour gate ───────────────────────────── */
@@ -34,38 +32,6 @@ export const TRIGGER_MODES: { value: TriggerMode; label: string; blurb: string }
 ];
 
 export const DEFAULT_TRIGGER_MODE: TriggerMode = 'strict';
-
-/**
- * What an inbound message is asking for. A *directive* wants the hive to do work;
- * *communication* is informational (a status question, an FYI, a reply).
- * Senders may declare it; `classifyInboundKind` guesses when they don't.
- */
-export type InboundKind = 'directive' | 'communication';
-
-/** Resolve a mode + kind into whether the message may be routed without a human. */
-export function isAutoAllowed(mode: TriggerMode, kind: InboundKind): boolean {
-  if (mode === 'allow-all') return true;
-  if (mode === 'communication-only') return kind === 'communication';
-  return false; // strict
-}
-
-/**
- * Best-effort guess at intent when the payload doesn't declare `kind`.
- *
- * Deliberately conservative: anything we aren't confident is chatter is treated as
- * a directive, because mis-labelling a directive as communication is what lets
- * unapproved work through in `communication-only` mode. Callers who care should
- * send an explicit `kind`.
- */
-export function classifyInboundKind(text: string): InboundKind {
-  const t = text.trim().toLowerCase();
-  if (!t) return 'communication';
-  // A leading question with no imperative reads as someone asking, not tasking.
-  const asksOnly = /^(what|how|when|where|who|why|is|are|do|does|did|can|could|status|any)\b/.test(t)
-    && t.endsWith('?')
-    && !/\b(fix|build|ship|deploy|run|write|create|add|remove|delete|refactor|implement|update|merge|revert)\b/.test(t);
-  return asksOnly ? 'communication' : 'directive';
-}
 
 /* ──────────────────────────── context trigger ────────────────────────────── */
 
@@ -147,49 +113,6 @@ export const DEFAULT_CONTEXT_TRIGGER: ContextTriggerConfig = {
   }
 };
 
-/* ──────────────────────────── webhook triggers ───────────────────────────── */
-
-/**
- * One inbound endpoint. Several may exist at once; they are multiplexed over a
- * single HTTP server + tunnel and told apart by the `id` in the request path, so
- * adding a webhook costs no extra port and no extra tunnel.
- *
- * `secret` is per-endpoint: revoking one caller never disturbs the others.
- */
-export interface WebhookTrigger {
-  id: string;
-  name: string;
-  /** Shared secret the caller echoes in `x-md-webhook-secret`. Never logged. */
-  secret: string;
-  enabled: boolean;
-  mode: TriggerMode;
-  /** User-editable JSON Schema (serialised) that inbound bodies are checked against. */
-  schema: string;
-  createdAt: number;
-}
-
-/**
- * The default contract for an inbound POST. Users may edit this per webhook to
- * match whatever the calling system already emits; `message` is the only field the
- * router truly needs.
- */
-export const DEFAULT_WEBHOOK_SCHEMA_OBJECT = {
-  type: 'object',
-  required: ['message'],
-  properties: {
-    message: { type: 'string', description: 'What you want the orchestrator to know or do.' },
-    title: { type: 'string', description: 'Short label for the kanban card.' },
-    kind: {
-      type: 'string',
-      enum: ['directive', 'communication'],
-      description: 'directive = asks the hive to act; communication = informational.'
-    },
-    from: { type: 'string', description: 'Who is sending, for the trigger history.' }
-  }
-} as const;
-
-export const DEFAULT_WEBHOOK_SCHEMA = JSON.stringify(DEFAULT_WEBHOOK_SCHEMA_OBJECT, null, 2);
-
 /* ────────────────────────── organisation trigger ─────────────────────────── */
 
 /**
@@ -216,94 +139,3 @@ export const CLONE_NODE_BLURB =
   'Set an organisation key and your teammates can message your clone node — the copy of '
   + 'Ereboard running on your machine. Each teammate runs their own, so an org key '
   + 'is how two installs find each other.';
-
-/* ──────────────────────────── trigger history ────────────────────────────── */
-
-/**
- * One line in the ledger. Both directions are recorded so the operator can read a
- * conversation as a conversation: what they sent us, and what we said back.
- * `correlationId` ties our outbound reply to the inbound that prompted it.
- */
-export interface TriggerHistoryEntry {
-  id: string;
-  source: 'webhook' | 'org';
-  /** Which webhook (or which peer) — `WebhookTrigger.id` for webhooks. */
-  sourceId: string;
-  /** Display name at the time of the event, so history survives a rename/delete. */
-  sourceName: string;
-  direction: 'inbound' | 'outbound';
-  /** The other party: who sent it to us, or who we sent it to. */
-  peer: string;
-  title?: string;
-  /** Full message body — never truncated at rest; the UI decides how much to show. */
-  body: string;
-  kind: InboundKind;
-  decision?: 'auto-allowed' | 'pending' | 'approved' | 'rejected';
-  correlationId?: string;
-  taskId?: string;
-  at: number;
-}
-
-/** Ledger cap. Oldest entries are dropped past this so the file can't grow forever. */
-export const TRIGGER_HISTORY_LIMIT = 500;
-
-/* ───────────────────────── minimal schema validation ─────────────────────── */
-
-/**
- * A deliberately small JSON-Schema subset checker — `type`, `required`,
- * `properties`, `enum`. The project has no validation dependency and inbound
- * webhook bodies do not justify adding one; anything this doesn't understand is
- * ignored rather than treated as a failure, so an exotic user schema degrades to
- * "accept" instead of locking the caller out of their own endpoint.
- */
-export function validateAgainstSchema(
-  value: unknown,
-  schema: unknown
-): { ok: true } | { ok: false; error: string } {
-  if (!schema || typeof schema !== 'object') return { ok: true };
-  const s = schema as Record<string, unknown>;
-
-  const expected = typeof s.type === 'string' ? s.type : undefined;
-  if (expected && !matchesType(value, expected)) {
-    return { ok: false, error: `expected ${expected}` };
-  }
-
-  if (Array.isArray(s.enum) && !s.enum.some((e) => e === value)) {
-    return { ok: false, error: `must be one of ${s.enum.map((e) => String(e)).join(', ')}` };
-  }
-
-  if (expected === 'object' || (!expected && isPlainObject(value))) {
-    if (!isPlainObject(value)) return { ok: false, error: 'expected object' };
-    for (const key of Array.isArray(s.required) ? s.required : []) {
-      if (typeof key !== 'string') continue;
-      const v = (value as Record<string, unknown>)[key];
-      if (v === undefined || v === null || v === '') return { ok: false, error: `${key} required` };
-    }
-    const props = isPlainObject(s.properties) ? s.properties : {};
-    for (const [key, sub] of Object.entries(props)) {
-      const v = (value as Record<string, unknown>)[key];
-      if (v === undefined) continue; // absent optionals are fine; `required` covers the rest
-      const r = validateAgainstSchema(v, sub);
-      if (!r.ok) return { ok: false, error: `${key}: ${r.error}` };
-    }
-  }
-
-  return { ok: true };
-}
-
-function matchesType(value: unknown, type: string): boolean {
-  switch (type) {
-    case 'string': return typeof value === 'string';
-    case 'number': return typeof value === 'number' && Number.isFinite(value);
-    case 'integer': return typeof value === 'number' && Number.isInteger(value);
-    case 'boolean': return typeof value === 'boolean';
-    case 'array': return Array.isArray(value);
-    case 'object': return isPlainObject(value);
-    case 'null': return value === null;
-    default: return true; // unknown type keyword — don't fail the caller over it
-  }
-}
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}

@@ -120,8 +120,7 @@ test('content direction in components is gated, never content-sniffed', () => {
     'components/CommandCenterPanel', 'components/FullscreenTerminal',
     'components/MemoryPanel', 'components/MessageQueueComposer',
     'components/TasksKanban', 'components/ThreadsPanel',
-    'components/triggers/ContextSection', 'components/triggers/SchedulesSection',
-    'components/triggers/TriggerHistoryTab'
+    'components/triggers/ContextSection', 'components/triggers/SchedulesSection'
   ];
   let gated = 0;
   for (const f of files) {
@@ -209,8 +208,7 @@ test('no Arabic string is left as its English source', () => {
     'onboarding.providerBlurb.gemini',
     'addAgent.projectPlaceholder',           // /path/to/your/project — a filesystem path
     'onboarding.home.placeholder',           // /path/to/HarnessAgents — same
-    'mcpDefaults.toggleNote',                // "{{id}}: {{state}}" — pure interpolation
-    'webhooksSection.summary'                // "{{count}} · {{state}}" — same
+    'mcpDefaults.toggleNote'                 // "{{id}}: {{state}}" — pure interpolation
   ]);
   const e = pathsOf(en), a = pathsOf(ar);
   const untranslated = [];

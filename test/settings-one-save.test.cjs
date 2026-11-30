@@ -83,10 +83,7 @@ test('the divider between Connections sections is defined once too', () => {
   assert.equal(inline.length, 0, 'an inline divider survived the extraction');
 });
 
-test('no integration was removed from Connections', () => {
-  // The founder was explicit: nothing but Slack is deleted from this tab.
-  for (const key of ['settings.connections.webhooks']) {
-    assert.ok(MODAL.includes(key), `${key} vanished from the Connections tab`);
-  }
+test('the Slack and webhook controls are gone from Connections', () => {
   assert.doesNotMatch(MODAL, /slack/i, 'the Slack controls are gone');
+  assert.doesNotMatch(MODAL, /webhook/i, 'the webhook controls are gone');
 });

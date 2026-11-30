@@ -16,11 +16,8 @@ import type { IntegrationRecord } from '../shared/integrations';
 import {
   DEFAULT_CONTEXT_TRIGGER,
   DEFAULT_ORG_TRIGGER,
-  DEFAULT_TRIGGER_MODE,
-  DEFAULT_WEBHOOK_SCHEMA,
   type ContextTriggerConfig,
-  type OrgTriggerConfig,
-  type WebhookTrigger
+  type OrgTriggerConfig
 } from '../shared/triggers';
 
 /** A recurring auto-dispatched mission fired on an interval by the scheduler. */
@@ -330,38 +327,16 @@ export interface HarnessConfig {
   realtimeVoiceEnabled?: boolean;
   realtimeIdleDisconnectMs?: number;
 
-  // ─── Generic inbound webhook + status API (LEGACY, single-endpoint) ─────────
-  // Superseded by `webhookTriggers`, which allows many endpoints over one server
-  // and one tunnel. These three are kept because they are the MIGRATION SOURCE
-  // (`migrateTriggersV1` folds them into a `WebhookTrigger`) and because the main
-  // process still reads them until the server is rewired onto the new list.
-  // Nothing new should be written here.
-  /** @deprecated Use `webhookTriggers[].enabled`. */
-  webhookEnabled?: boolean;
-  /** App-generated shared secret callers echo in `x-md-webhook-secret`. Never
-   *  logged, and never forwarded into the routed message/card/response.
-   *  @deprecated Use `webhookTriggers[].secret` (one secret per endpoint, so
-   *  revoking one caller never disturbs the others). */
-  webhookSecret?: string;
-  /** Local HTTP port the generic webhook server binds to (default 3849).
-   *  @deprecated The port is a property of the shared server, not of any one
-   *  trigger; `webhookTriggers` are multiplexed over it by id. */
-  webhookPort?: number;
-
   // ─── Triggers (src/shared/triggers.ts owns every type here) ────────────────
   /** Auto-compaction / auto-clearing of agent terminal context. Both halves ship
    *  in DEFAULT_CONTEXT_TRIGGER; `readConfig` deep-fills them, because the
    *  top-level merge below is one level deep and a half-written sub-object would
    *  otherwise reach consumers with `undefined` thresholds. */
   contextTrigger?: ContextTriggerConfig;
-  /** Inbound HTTP endpoints, one entry per caller. Replaces the legacy single
-   *  webhook above; several coexist on one port, told apart by `id` in the path. */
-  webhookTriggers?: WebhookTrigger[];
   /** Peer messaging between teammates' clone nodes. Persistence + UI only today —
    *  no transport service reads `apiKey` yet. */
   orgTrigger?: OrgTriggerConfig;
-  /** One-time guard for `migrateTriggersV1` (legacy webhook → webhookTriggers,
-   *  1h → 2h compact cadence). Set once the migration has run to completion. */
+  /** One-time guard for `migrateTriggersV1` (1h → 2h compact cadence). Set once the migration has run to completion. */
   triggersMigratedV1?: boolean;
 
   // ─── Memory reflection (the janitor's condense half) ───────────────────────
@@ -411,14 +386,10 @@ const DEFAULTS: HarnessConfig = {
   multiWindow: true,
   tvShowOffices: false,
   officeTheme: 'office',
-  webhookEnabled: false,
-  webhookSecret: undefined,
-  webhookPort: undefined,
-  // Triggers. These three are the ONLY object/array defaults that get handed
+  // Triggers. These two are the ONLY object/array defaults that get handed
   // straight back out of `readConfig` for a config that never persisted them, so
   // `withTriggerDefaults` re-copies them on every read — see the note there.
   contextTrigger: DEFAULT_CONTEXT_TRIGGER,
-  webhookTriggers: [],
   orgTrigger: DEFAULT_ORG_TRIGGER,
   triggersMigratedV1: false,
   // Memory reflection — preventive; nobody is over threshold today, so it sits
@@ -463,10 +434,7 @@ function withTriggerDefaults(cfg: HarnessConfig): HarnessConfig {
       compact: { ...DEFAULT_CONTEXT_TRIGGER.compact, ...cfg.contextTrigger?.compact },
       clear: { ...DEFAULT_CONTEXT_TRIGGER.clear, ...cfg.contextTrigger?.clear }
     },
-    orgTrigger: { ...DEFAULT_ORG_TRIGGER, ...cfg.orgTrigger },
-    webhookTriggers: Array.isArray(cfg.webhookTriggers)
-      ? cfg.webhookTriggers.map((t) => ({ ...t }))
-      : []
+    orgTrigger: { ...DEFAULT_ORG_TRIGGER, ...cfg.orgTrigger }
   };
 }
 
@@ -481,14 +449,9 @@ let triggersMigrationRan = false;
  *
  * Runs from `readConfig`, so it is complete before any consumer can observe the
  * config — there is no boot ordering to get wrong and no window in which half
- * the app sees the old shape. Two things move:
+ * the app sees the old shape. One thing moves:
  *
- *   1. The single legacy webhook (`webhookEnabled`/`webhookSecret`) becomes one
- *      `WebhookTrigger` with the stable id `legacy`, so the caller that already
- *      holds that secret keeps working across the upgrade. Skipped when
- *      `webhookTriggers` is already populated — the user has moved on, and
- *      re-adding a synthesised entry would resurrect a revoked endpoint.
- *   2. The seeded `compact-maintenance` mission moves from the old 1h cadence to
+ *   - The seeded `compact-maintenance` mission moves from the old 1h cadence to
  *      2h, but ONLY if it still reads exactly 1h. A user-chosen interval is a
  *      decision, not a stale default, and is left alone.
  *
@@ -500,21 +463,6 @@ function migrateTriggersV1(cfg: HarnessConfig): HarnessConfig {
   triggersMigrationRan = true;
   try {
     const next: HarnessConfig = { ...cfg, triggersMigratedV1: true };
-
-    const legacySecret = typeof cfg.webhookSecret === 'string' ? cfg.webhookSecret.trim() : '';
-    if (legacySecret && (cfg.webhookTriggers?.length ?? 0) === 0) {
-      next.webhookTriggers = [
-        {
-          id: 'legacy',
-          name: 'Default webhook',
-          secret: legacySecret,
-          enabled: cfg.webhookEnabled ?? false,
-          mode: DEFAULT_TRIGGER_MODE,
-          schema: DEFAULT_WEBHOOK_SCHEMA,
-          createdAt: Date.now()
-        }
-      ];
-    }
 
     const missions = Array.isArray(cfg.missions) ? cfg.missions : [];
     const stale = (m: ScheduledMission): boolean =>
@@ -544,9 +492,15 @@ export function readConfig(): HarnessConfig {
   try {
     const raw = readFileSync(p, 'utf8');
     const parsed = JSON.parse(raw);
-    // Keys of removed features (Slack) are dropped on read, so the next write
-    // no longer carries them.
-    for (const k of Object.keys(parsed)) if (k.startsWith('slack')) delete parsed[k];
+    // A config.json holding `null`, a number or an array is unusable: defaults.
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return withTriggerDefaults({ ...DEFAULTS });
+    }
+    // Keys of removed features (Slack, webhooks) are dropped on read, so the
+    // next write no longer carries them.
+    for (const k of Object.keys(parsed)) {
+      if (k.startsWith('slack') || k.startsWith('webhook')) delete parsed[k];
+    }
     return normalizeStoredHomes(migrateTriggersV1(withTriggerDefaults({ ...DEFAULTS, ...parsed })));
   } catch {
     return withTriggerDefaults({ ...DEFAULTS });
@@ -596,7 +550,7 @@ function persistConfig(next: HarnessConfig): HarnessConfig {
   // leaves either the old config.json or the new one, never half of either. A
   // bare writeFileSync truncates the live file first, and readConfig maps any
   // unparseable config.json to factory defaults — one torn write would wipe
-  // harnessHome, the webhook secrets and every saved setting. Same
+  // harnessHome and every saved setting. Same
   // discipline as roster.ts and hive.ts atomicWriteJson.
   const tmp = `${p}.tmp-${Math.random().toString(36).slice(2, 10)}`;
   try {

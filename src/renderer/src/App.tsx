@@ -156,11 +156,10 @@ export function App() {
       // Triggers tab read one list, not two copies that drift — whichever surface
       // saves calls these same setters and the other repaints. No extra IPC: main
       // deep-fills both fields on every config read (withTriggerDefaults), so
-      // getConfig() already serves what listWebhooks()/getOrgTrigger() would.
+      // getConfig() already serves what getOrgTrigger() would.
       // `c` is typed as the PRELOAD's HarnessConfig, which hasn't picked the two
       // fields up yet (another lane's file); the renderer mirror type declares them.
       const withTriggers = c as HarnessConfig;
-      useStore.getState().setWebhookTriggers(withTriggers.webhookTriggers ?? []);
       useStore.getState().setOrgTrigger(withTriggers.orgTrigger ?? DEFAULT_ORG_TRIGGER);
     });
     return () => { cancelled = true; };

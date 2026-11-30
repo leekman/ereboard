@@ -29,7 +29,7 @@ spawned milliseconds earlier and is covered by the boot-grace window, so there i
 user draft it could land on.)
 
 ```
-composer / Slack ingress ─┐
+composer ───────────────────┐
 inbox nudge (effect #3) ──┼──▶ enqueueMessage(agentId, text) ──▶ MD queue ──▶ drain (#4) ──▶ PTY
 scheduled /compact (#6) ──┘
 ```

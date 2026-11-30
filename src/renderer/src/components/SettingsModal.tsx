@@ -4,12 +4,9 @@ import { agentModels, type HarnessConfig } from '@/store/config';
 import { useStore } from '@/store/store';
 import {
   CLONE_NODE_BLURB,
-  DEFAULT_TRIGGER_MODE,
-  DEFAULT_WEBHOOK_SCHEMA,
   TRIGGER_MODES,
   type OrgTriggerConfig,
-  type TriggerMode,
-  type WebhookTrigger
+  type TriggerMode
 } from '@shared/triggers';
 import { PixelPanel } from './PixelPanel';
 import { PixelButton } from './PixelButton';
@@ -44,21 +41,10 @@ export interface SettingsModalProps {
  * covers the window in which a method is still missing at runtime.
  */
 interface TriggersApi {
-  listWebhooks: () => Promise<WebhookTrigger[]>;
-  saveWebhooks: (list: WebhookTrigger[]) => Promise<{ ok: boolean; error?: string }>;
-  deleteWebhook: (id: string) => Promise<{ ok: boolean; error?: string }>;
-  generateWebhookSecret: () => Promise<{ ok: boolean; secret?: string }>;
-  webhooksStatus: () => Promise<{ running: boolean; url?: string }>;
   getOrgTrigger: () => Promise<OrgTriggerConfig>;
   setOrgTrigger: (cfg: OrgTriggerConfig) => Promise<{ ok: boolean; error?: string }>;
 }
 const triggersApi = (): TriggersApi => window.cth as unknown as TriggersApi;
-
-/** Process-unique id for a new webhook — it is the path segment callers POST to,
- *  so it must be stable and collision-free across renames. */
-function newWebhookId(): string {
-  return `wh-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
 
 /** Pixel-aesthetic text input, mirroring AddAgentModal's inputStyle. */
 const inputStyle: CSSProperties = {
@@ -81,39 +67,6 @@ const labelStyle: CSSProperties = {
   color: 'var(--cth-ink-700)'
 };
 
-/** The request/response contract shown behind the webhook i icon. Every webhook
- *  shares one server and one tunnel and is told apart by its id in the path, so
- *  `<tunnel>` is the public base URL and `<webhookId>` picks the endpoint. The
- *  secret/token go in headers so they stay out of URLs and access logs. */
-const webhookApiDoc = (godName: string): string => `Webhook API
-
-Every webhook has its own URL, its own secret and its own mode. They share one
-server and one tunnel; the id in the path says which one you are calling.
-
-Trigger work (POST <tunnel>/<webhookId>):
-  header  x-md-webhook-secret: <that webhook's secret>
-  body    {"message": "do X for me", "title": "optional short title",
-           "kind": "directive" | "communication", "from": "who is calling"}
-  -> 200  {"ok": true, "token": "<capability token>", "taskId": "<card id>"}
-  -> 202  {"ok": true, "status": "awaiting approval"}
-
-Check status (GET <tunnel>/<webhookId>):
-  header  x-md-webhook-token: <token>     (or  ?token=<token>)
-  -> 200  {"ok": true, "status": "todo|doing|blocked|done",
-           "title": "...", "result": "<summary or null>"}
-
-The mode decides which of the two answers you get:
-  allow all           routes straight through -> 200
-  communication only  chatter routes; a directive gets 202 awaiting approval
-  strict              everything gets 202 awaiting approval
-
-A 202 means the message is parked in Trigger History until you approve it; the
-token you were handed still reads that task once it is routed. The secret
-authorizes new work, the token only reads one task's status. Keep both private.
-
-Each webhook checks bodies against its own JSON schema — edit that in the
-Triggers tab of ${godName}'s Command Center.`;
-
 /** Clear every renderer-side persisted key so a relaunch starts truly empty. */
 function clearLocalState(): void {
   try {
@@ -127,7 +80,7 @@ function clearLocalState(): void {
 }
 
 // v0.3.4 redesign: six tabs, one topic each. 'AI Engines' folded into
-// Agents & Models; MCP + webhook + REST live together in Connections;
+// Agents & Models; MCP + REST live together in Connections;
 // Danger Zone became a red row at the bottom of General.
 /* The small-caps section heading, defined once. It was written out inline
    seventeen times, in three slightly different forms, which is how a tab ends
@@ -204,8 +157,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
    *     one back to diff it, so there is no staged value to hold.
    *   - Free Flow, which arms a global hotkey in main. Staging that would leave
    *     the hotkey and the checkbox disagreeing until you pressed Save.
-   * Webhooks keep their own controls too: they connect and
-   * disconnect live rather than storing a preference.
    */
   const [pending, setPending] = useState<Partial<HarnessConfig>>({});
   /** Auto-compact lives inside the missions array, so it is resolved at save
@@ -353,23 +304,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
   };
 
 
-  // --- Webhook triggers (a LIST; src/shared/triggers.ts owns the type) ---------
-  // The list itself lives in the store, not in local state: the Triggers tab
-  // edits the same webhooks, and one of the two surfaces holding a private copy
-  // is exactly the drift this feature exists to prevent.
-  const webhookTriggers = useStore((s) => s.webhookTriggers);
-  const setWebhookTriggersStore = useStore((s) => s.setWebhookTriggers);
-  /** Public base URL of the shared tunnel; each webhook's endpoint is `<base>/<id>`. */
-  const [webhookUrl, setWebhookUrl] = useState('');
-  const [webhookRunning, setWebhookRunning] = useState(false);
-  const [webhookBusy, setWebhookBusy] = useState(false);
-  const [webhookNote, setWebhookNote] = useState('');
-  /** Which secrets the user has unmasked, by webhook id. Reset on every reopen. */
-  const [shownSecrets, setShownSecrets] = useState<Record<string, boolean>>({});
-  /** Webhook awaiting a second delete click — deleting one revokes a live caller. */
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-  const [showWebhookHelp, setShowWebhookHelp] = useState(false);
-
   // --- Organisation trigger (peer messaging; configuration only for now) ------
   const orgTrigger = useStore((s) => s.orgTrigger);
   const setOrgTriggerStore = useStore((s) => s.setOrgTrigger);
@@ -446,107 +380,15 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     // every render below comes off the store.
     void (async () => {
       try {
-        const list = await triggersApi().listWebhooks();
-        if (alive && Array.isArray(list)) useStore.getState().setWebhookTriggers(list);
-      } catch { /* keep the mirror App seeded from getConfig() */ }
-      try {
         const org = await triggersApi().getOrgTrigger();
         if (alive && org) useStore.getState().setOrgTrigger(org);
       } catch { /* ditto */ }
-      try {
-        const s = await triggersApi().webhooksStatus();
-        if (!alive) return;
-        setWebhookRunning(s.running);
-        if (s.url) setWebhookUrl(s.url);
-      } catch { /* status unavailable - assume not listening */ }
     })();
     return () => { alive = false; };
   }, []);
 
-  // --- Webhook trigger handlers ---
-  /** The one write path. Updates the shared mirror FIRST so the Triggers tab
-   *  repaints immediately, then persists. Pass `persist: false` for keystroke
-   *  edits (a rename) — the blur commits them. */
-  const applyWebhooks = async (list: WebhookTrigger[], persist = true) => {
-    setWebhookTriggersStore(list);
-    if (!persist) return;
-    setWebhookBusy(true); setWebhookNote('');
-    try {
-      const res = await triggersApi().saveWebhooks(list);
-      if (res && res.ok === false) { setWebhookNote(res.error ?? 'could not save'); return; }
-      setWebhookNote('saved');
-      setTimeout(() => setWebhookNote(''), 1500);
-    } catch (e) {
-      setWebhookNote(e instanceof Error ? e.message : String(e));
-    } finally { setWebhookBusy(false); }
-  };
-
-  /** Replace one entry by id (the shape every per-row control uses). */
-  const patchWebhook = (id: string, patch: Partial<WebhookTrigger>, persist = true) =>
-    applyWebhooks(webhookTriggers.map((w) => (w.id === id ? { ...w, ...patch } : w)), persist);
-
-  /** New endpoint: main mints the secret (256-bit), and it ships DISABLED —
-   *  turning on a public surface is always an explicit second click. */
-  const addWebhook = async () => {
-    setWebhookBusy(true); setWebhookNote('');
-    let secret = '';
-    try {
-      const res = await triggersApi().generateWebhookSecret();
-      secret = res.ok && res.secret ? res.secret : '';
-    } catch (e) {
-      setWebhookNote(e instanceof Error ? e.message : String(e));
-    } finally { setWebhookBusy(false); }
-    if (!secret) { setWebhookNote('could not generate a secret'); return; }
-    const entry: WebhookTrigger = {
-      id: newWebhookId(),
-      name: `Webhook ${webhookTriggers.length + 1}`,
-      secret,
-      enabled: false,
-      mode: DEFAULT_TRIGGER_MODE,
-      schema: DEFAULT_WEBHOOK_SCHEMA,
-      createdAt: Date.now()
-    };
-    setShownSecrets((s) => ({ ...s, [entry.id]: true })); // show it once, to copy
-    await applyWebhooks([...webhookTriggers, entry]);
-  };
-
-  /** Mint a fresh secret for ONE endpoint. The old one stops working at once —
-   *  that is the point, and it never disturbs the other webhooks. */
-  const rotateWebhookSecret = async (id: string) => {
-    setWebhookBusy(true); setWebhookNote('');
-    let secret = '';
-    try {
-      const res = await triggersApi().generateWebhookSecret();
-      secret = res.ok && res.secret ? res.secret : '';
-    } catch (e) {
-      setWebhookNote(e instanceof Error ? e.message : String(e));
-    } finally { setWebhookBusy(false); }
-    if (!secret) { setWebhookNote('could not generate a secret'); return; }
-    setShownSecrets((s) => ({ ...s, [id]: true }));
-    await patchWebhook(id, { secret });
-    setWebhookNote('new secret — copy it now');
-  };
-
-  const removeWebhook = async (id: string) => {
-    setPendingDelete(null);
-    setWebhookBusy(true); setWebhookNote('');
-    try {
-      await triggersApi().deleteWebhook(id);
-      setWebhookNote('deleted');
-      setTimeout(() => setWebhookNote(''), 1500);
-    } catch (e) {
-      setWebhookNote(e instanceof Error ? e.message : String(e));
-    } finally { setWebhookBusy(false); }
-    // Mirror the removal either way: if main rejected it, the next open re-reads.
-    setWebhookTriggersStore(webhookTriggers.filter((w) => w.id !== id));
-  };
-
-  /** Endpoint URL for one webhook: every entry shares the tunnel, the id picks it. */
-  const webhookEndpoint = (id: string) => (webhookUrl ? `${webhookUrl.replace(/\/$/, '')}/${id}` : '');
-
   // --- Organisation trigger handlers ---
-  /** Same contract as webhooks: mirror first (so the Triggers tab is live), then
-   *  persist. Keystroke edits pass `persist: false` and commit on blur. */
+  /** Mirror first (so the Triggers tab is live), then persist. Keystroke edits pass `persist: false` and commit on blur. */
   const applyOrg = async (next: OrgTriggerConfig, persist = true) => {
     setOrgTriggerStore(next);
     if (!persist) return;
@@ -1160,7 +1002,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                     </>
                   )}
 
-                  {/* CONNECTIONS — everything external (MCP + webhook + REST) */}
+                  {/* CONNECTIONS — everything external (MCP + REST) */}
                   {activeSection === 'Connections' && (
                     <>
                       <McpDefaultsSettings config={config} />
@@ -1171,207 +1013,8 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                   {activeSection === 'Connections' && (
                     <>
                       {/* Connected-services registry (generic, registry-driven).
-                          Leads the section; the hardcoded Webhook/Free Flow
-                          blocks below stay as-is. */}
+                          Leads the section. */}
                       <IntegrationsRegistry />
-
-                      <div style={sectionRule} />
-
-                      {/* Webhook triggers — a LIST of endpoints, one per caller.
-                          Everything renders off the store mirror, so a change made
-                          in the Triggers tab lands here without a refetch (and the
-                          other way round). */}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div style={sectionHeadTight}>
-                          {t('settings.connections.webhooks')}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
-                              {t('settings.connections.webhooks')}
-                              <button
-                                type="button"
-                                aria-label={t('settings.connections.showWebhookHelp')}
-                                aria-expanded={showWebhookHelp}
-                                onClick={() => setShowWebhookHelp((v) => !v)}
-                                style={{
-                                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                  width: 16, height: 16, padding: 0, cursor: 'pointer',
-                                  border: 'none', borderRadius: '50%',
-                                  background: showWebhookHelp ? 'var(--cth-ink-700)' : 'var(--cth-ink-300)',
-                                  color: showWebhookHelp ? 'var(--cth-paper-100)' : 'var(--cth-ink-900)',
-                                  fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '16px'
-                                }}
-                              >i</button>
-                            </span>
-                            <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                              {t('settings.connections.webhooksDesc')}
-                            </span>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{
-                              fontSize: 12, lineHeight: '16px',
-                              color: webhookRunning ? 'var(--cth-mint-700, #1f7a4d)' : 'var(--cth-ink-500)'
-                            }}>
-                              {webhookRunning ? t('settings.connections.listeningOn') : t('settings.connections.notListening')}
-                            </span>
-                            <PixelButton variant="primary" size="sm" onClick={addWebhook} disabled={webhookBusy}>
-                              {t('settings.connections.addWebhook')}
-                            </PixelButton>
-                          </div>
-                        </div>
-
-                        {showWebhookHelp && (
-                          <pre style={{
-                            margin: 0, padding: 10, whiteSpace: 'pre-wrap',
-                            background: 'var(--cth-paper-100)',
-                            boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
-                            fontFamily: 'var(--cth-font-mono)', fontSize: 11, lineHeight: '16px',
-                            color: 'var(--cth-ink-700)'
-                          }}>{webhookApiDoc(godName)}</pre>
-                        )}
-
-                        {/* Public surface warning. Loud, not buried. */}
-                        <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-status-blocked)' }}>
-                          {t('settings.connections.webhookWarning')}
-                        </span>
-
-                        {webhookTriggers.length === 0 ? (
-                          <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                            {t('settings.connections.noWebhooks')}
-                          </span>
-                        ) : (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                            {webhookTriggers.map((w) => {
-                              const shown = shownSecrets[w.id] === true;
-                              const endpoint = webhookEndpoint(w.id);
-                              const modeBlurb = TRIGGER_MODES.find((m) => m.value === w.mode)?.blurb ?? '';
-                              return (
-                                <div
-                                  key={w.id}
-                                  style={{
-                                    display: 'flex', flexDirection: 'column', gap: 8,
-                                    padding: '10px 12px',
-                                    background: 'var(--cth-cream-100)',
-                                    boxShadow: `inset 0 0 0 ${w.enabled ? 1.5 : 1}px ${w.enabled ? 'var(--cth-ink-500)' : 'var(--cth-ink-100)'}`
-                                  }}
-                                >
-                                  {/* Name, on/off, delete. Renaming is live in the
-                                      mirror on every keystroke and persists on blur. */}
-                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                    <input
-                                      value={w.name}
-                                      onChange={(e) => { void patchWebhook(w.id, { name: e.target.value }, false); }}
-                                      onBlur={() => { void applyWebhooks(webhookTriggers); }}
-                                      placeholder={t('settings.connections.namePlaceholder')}
-                                      style={{ ...inputStyle, flex: 1 }}
-                                    />
-                                    <PixelButton
-                                      variant={w.enabled ? 'primary' : 'secondary'}
-                                      size="sm"
-                                      onClick={() => { void patchWebhook(w.id, { enabled: !w.enabled }); }}
-                                      disabled={webhookBusy}
-                                    >
-                                      {w.enabled ? t('common.on') : t('common.off')}
-                                    </PixelButton>
-                                    {/* Two clicks: deleting revokes a caller's access for good. */}
-                                    <PixelButton
-                                      variant={pendingDelete === w.id ? 'destructive' : 'ghost'}
-                                      size="sm"
-                                      onClick={() => {
-                                        if (pendingDelete === w.id) void removeWebhook(w.id);
-                                        else setPendingDelete(w.id);
-                                      }}
-                                      disabled={webhookBusy}
-                                    >
-                                      {pendingDelete === w.id ? t('settings.connections.sure') : t('common.delete')}
-                                    </PixelButton>
-                                  </div>
-
-                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                    <span style={{ ...labelStyle, width: 56, flexShrink: 0 }}>{t('settings.connections.url')}</span>
-                                    <input
-                                      readOnly
-                                      value={endpoint || t('settings.connections.endpointPlaceholder')}
-                                      onFocus={(e) => e.currentTarget.select()}
-                                      style={{
-                                        ...inputStyle, fontFamily: 'var(--cth-font-mono)', fontSize: 12,
-                                        color: endpoint ? 'var(--cth-ink-900)' : 'var(--cth-ink-500)'
-                                      }}
-                                    />
-                                    <PixelButton
-                                      variant="secondary"
-                                      size="sm"
-                                      onClick={() => { void window.cth.copyToClipboard(endpoint); }}
-                                      disabled={!endpoint}
-                                    >
-                                      {t('common.copy')}
-                                    </PixelButton>
-                                  </div>
-
-                                  {/* Masked by default; never in a title attribute. */}
-                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                    <span style={{ ...labelStyle, width: 56, flexShrink: 0 }}>{t('settings.connections.secret')}</span>
-                                    <input
-                                      type={shown ? 'text' : 'password'}
-                                      readOnly
-                                      value={w.secret}
-                                      onFocus={(e) => e.currentTarget.select()}
-                                      style={{ ...inputStyle, fontFamily: 'var(--cth-font-mono)' }}
-                                    />
-                                    <PixelButton
-                                      variant="secondary"
-                                      size="sm"
-                                      onClick={() => setShownSecrets((s) => ({ ...s, [w.id]: !shown }))}
-                                    >
-                                      {shown ? t('common.hide') : t('common.show')}
-                                    </PixelButton>
-                                    <PixelButton
-                                      variant="secondary"
-                                      size="sm"
-                                      onClick={() => { void window.cth.copyToClipboard(w.secret); }}
-                                    >
-                                      {t('common.copy')}
-                                    </PixelButton>
-                                    <PixelButton
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => { void rotateWebhookSecret(w.id); }}
-                                      disabled={webhookBusy}
-                                    >
-                                      {t('settings.connections.rotate')}
-                                    </PixelButton>
-                                  </div>
-
-                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                    <span style={{ ...labelStyle, width: 56, flexShrink: 0 }}>{t('settings.connections.mode')}</span>
-                                    <select
-                                      value={w.mode}
-                                      onChange={(e) => { void patchWebhook(w.id, { mode: e.target.value as TriggerMode }); }}
-                                      style={{ ...inputStyle, width: 160, flexShrink: 0 }}
-                                    >
-                                      {TRIGGER_MODES.map((m) => (
-                                        <option key={m.value} value={m.value}>{m.label}</option>
-                                      ))}
-                                    </select>
-                                    <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                                      {modeBlurb}
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                          {t('settings.connections.webhooksHint', { godName })}
-                        </span>
-
-                        {webhookNote && (
-                          <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>{webhookNote}</span>
-                        )}
-                      </div>
 
                       <div style={sectionRule} />
 

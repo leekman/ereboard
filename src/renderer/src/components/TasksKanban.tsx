@@ -134,7 +134,7 @@ export function TasksKanban() {
 
   // Dismiss a card off the board (human-initiated). The kanban is otherwise the
   // god's to write, but a person can clear a card they no longer want tracked.
-  // Main removes the named id from its latest on-disk ledger, so a webhook or
+  // Main removes the named id from its latest on-disk ledger, so another writer or
   // god card added since this renderer's last poll cannot be lost.
   const dismissTask = useCallback(async (id: string) => {
     setTasks((prev) => prev.filter((t) => t.id !== id)); // optimistic

@@ -197,7 +197,7 @@ export function TriggerCard({ title, blurb, summary, defaultOpen = false, childr
   );
 }
 
-/** A card inside a card — one webhook, one context rule. */
+/** A card inside a card — one context rule, one org rule. */
 export function SubCard({ children }: { children: ReactNode }) {
   return (
     <div style={{
@@ -242,7 +242,7 @@ export function SubHeader({ open, onToggle, title, sub, right }: {
 /* ──────────────────────────── trigger mode ───────────────────────────────── */
 
 /** The shared `strict / allow-all / communication-only` gate. Labels and blurbs
- *  come from `TRIGGER_MODES` so webhooks and org can never drift apart. */
+ *  come from `TRIGGER_MODES` so every trigger type can never drift apart. */
 export function ModePicker({ value, onChange }: { value: TriggerMode; onChange: (m: TriggerMode) => void }) {
   const current = TRIGGER_MODES.find((m) => m.value === value) ?? TRIGGER_MODES[0];
   return (

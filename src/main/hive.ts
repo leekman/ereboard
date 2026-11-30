@@ -109,11 +109,6 @@ export interface HiveTask {
   humanQA?: HumanQA[];
   /** Outcome summary of the card, written when it reaches 'done'. Optional. */
   result?: string;
-  /** Set when this task originated from a generic webhook POST. Stores the SHA-256
-   *  of the capability token (never the raw token — that's returned to the caller
-   *  once and never persisted), so a GET status lookup can match by hashing the
-   *  presented token. Read-only capability: it never widens routing or exposure. */
-  webhook?: { tokenHash: string };
 }
 
 export interface AgentMeta {
@@ -1910,7 +1905,7 @@ export class HiveManager {
 
   /** Append one card against the latest on-disk ledger. Renderer callers must
    *  use this instead of re-writing a collection they read before another
-   *  source (webhook, god, voice) added work. Idempotent by task id. */
+   *  source (god, voice) added work. Idempotent by task id. */
   addTask(task: HiveTask): boolean {
     const ledger = this.tasks() as { tasks?: HiveTask[] };
     const tasks = Array.isArray(ledger?.tasks) ? ledger.tasks : [];
@@ -1920,7 +1915,7 @@ export class HiveManager {
   }
 
   /** Patch one card against the latest on-disk ledger, preserving unrelated
-   *  cards and fields (notably webhook.tokenHash). */
+   *  cards and fields. */
   patchTask(id: string, patch: Partial<Omit<HiveTask, 'id'>>): boolean {
     const ledger = this.tasks() as { tasks?: HiveTask[] };
     const tasks = Array.isArray(ledger?.tasks) ? ledger.tasks : [];
