@@ -60,3 +60,11 @@ test('main spawns ephemeral workers on a hive-qualified PTY id', () => {
   const hive = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'src', 'hooks', 'useHive.ts'), 'utf8');
   assert.match(hive, /ptyId: rec\.ptyId \?\? rec\.id/);
 });
+
+test('worker broker grants are keyed by the hive-qualified PTY id', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'index.ts'), 'utf8');
+  assert.match(src, /integrationBroker\.grant\(workerPtyId, /);
+  assert.match(src, /integrationBroker\.revoke\(workerPtyId\)/);
+  assert.doesNotMatch(src, /integrationBroker\.(grant|revoke)\(workerId/);
+  assert.doesNotMatch(src, /integrationBroker\.revoke\(workerRec/);
+});

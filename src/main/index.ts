@@ -579,7 +579,7 @@ function teardownPty(rt: HarnessRuntime, id: string, opts: { keepWorktree?: bool
   const wasWorker = !!workerRec;
   // 0) Revoke this id's broker capability (if any). Idempotent + harmless for a
   //    non-worker PTY; ensures a dead worker's token can never reach an integration.
-  try { integrationBroker.revoke(id); if (workerRec) integrationBroker.revoke(workerRec.workerId); } catch { /* best-effort */ }
+  try { integrationBroker.revoke(id); } catch { /* best-effort */ }
   // 1) Archive the agent — retained + flagged; only live-PTY agents are active.
   const agentId = rt.ptyToAgent.get(id);
   if (agentId) {
@@ -4352,7 +4352,7 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
   // is up; the grant is revoked in teardownPty (and below if the spawn fails).
   const brokerEnv: Record<string, string> = {};
   if (integrationBroker.running()) {
-    const token = integrationBroker.grant(workerId, integrations.enabledIds());
+    const token = integrationBroker.grant(workerPtyId, integrations.enabledIds());
     brokerEnv.MD_BROKER_URL = integrationBroker.url();
     brokerEnv.MD_BROKER_TOKEN = token;
   }
@@ -4372,7 +4372,7 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
   } catch (e) {
     res = { ok: false, error: String(e) };
   }
-  if (!res.ok) { integrationBroker.revoke(workerId); fail(`spawn failed — ${res.error ?? 'unknown error'}`); return; }
+  if (!res.ok) { integrationBroker.revoke(workerPtyId); fail(`spawn failed — ${res.error ?? 'unknown error'}`); return; }
 
   // A god-hired worker is a MAIN-initiated spawn, so the renderer would never
   // card it on its own (same reason as the voice-spawn broadcast): without this
