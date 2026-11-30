@@ -64,6 +64,7 @@ import { RosterStore, listRepoRosters, readAllRosterAgents } from './roster';
 import { migrateLegacyRoster } from './rosterMigration';
 import { FloorRegistry, normalizeFloorRepo } from './floors';
 import { runHiddenClaude } from './hiddenClaude';
+import { releaseBackgroundSession } from './claudeBackground';
 import { runAgentDraft, runTeamAnalysis, writeTeamHires, hiresDir, sanitizeAgentDraftInput, sanitizeTeamInput, TEAM_INPUT_CAPS } from './teamComposer';
 import { buildTeamPrompt, type TeamPromptInput } from '../shared/teamPrompt';
 import { buildWorkerLaunch } from './workerLaunch';
@@ -2914,6 +2915,12 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
     const sid = explicitSid || (opts.resume === true ? hive.lastSession(opts.hive.id) : undefined);
     if (sid && !args.includes('--resume')) {
       if (seedSessionTranscript(opts.cwd, sid)) {
+        // Le démon d'arrière-plan de Claude Code peut encore tenir cette session
+        // (terminal fermé avec l'app) : `--resume` sortirait alors en code 1.
+        const bin = opts.command.trim().split(/\s+/)[0] || opts.command;
+        if (await releaseBackgroundSession(resolveCliCommand(bin), sid)) {
+          console.warn(`[resume] session "${sid}" tenue en arrière-plan par Claude Code — arrêtée avant reprise`);
+        }
         args.push('--resume', sid);
         didResume = true;
       } else if (explicitSid) {
