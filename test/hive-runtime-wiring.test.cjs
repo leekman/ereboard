@@ -131,3 +131,101 @@ test('beats re-armed on resume unregister their old timers', () => {
   const at = src.indexOf('function armRuntimeBeats(rt: HarnessRuntime)');
   assert.match(src.slice(at, src.indexOf('\n}\n', at)), /rt\.clearTimer\(t\)/);
 });
+
+// ─── T5: IPC handlers resolve the hive of the SENDING floor ──────────────────
+
+/** Raw source of one IPC handler, from its registration to the next top-level
+ *  statement (handlers are both `=> expr);` one-liners and `{ … });` blocks). */
+function ipcBody(src, channel) {
+  const m = src.match(new RegExp(`ipcMain\\.(handle|on)\\('${channel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`));
+  assert.ok(m, `${channel} is registered`);
+  const start = m.index;
+  const rest = src.slice(start + m[0].length);
+  const end = rest.search(/\n(?=ipcMain\.|\/\/|\/\*\*|function |async function |const |let |type |interface |\n)/);
+  return src.slice(start, start + m[0].length + (end < 0 ? rest.length : end));
+}
+
+/** Body of a top-level function. */
+function fnBody(src, name) {
+  const at = src.search(new RegExp(`(async )?function ${name}\\(`));
+  assert.ok(at >= 0, `function ${name} exists`);
+  return src.slice(at, src.indexOf('\n}\n', at));
+}
+
+/** Helpers a handler may resolve its hive through; each one goes through runtimeForSender. */
+const SENDER_HELPERS = ['senderHomeSync', 'scopeCtx', 'senderRoster', 'senderPtyRuntime', 'configForSender'];
+const SENDER_RESOLUTION = new RegExp(`\\b(runtimeForSender|runtimeForSenderReady|${SENDER_HELPERS.join('|')})\\(`);
+
+const SENDER_SCOPED = [
+  'hive:registry', 'hive:renameAgent', 'hive:setAgentHold', 'hive:board', 'hive:tasks', 'hive:log',
+  'hive:memory', 'hive:inbox', 'hive:inboxMessages', 'hive:send', 'hive:addTask', 'hive:patchTask',
+  'hive:deleteTask', 'hive:setArchived', 'hive:patchAgentRole',
+  'hive:memoryStatus', 'hive:searchMemory', 'hive:memoryWakeUp', 'hive:mineNow', 'memory:reflectNow',
+  'hive:agentUsage', 'hive:agentContext', 'hive:agentConversation', 'hive:textSearch', 'tools:status',
+  'telemetry:usage', 'telemetry:spans', 'telemetry:snapshot',
+  'control:setBreakerState', 'control:pause', 'control:autoDelivery', 'control:resume', 'control:gateTool',
+  'control:steer', 'control:halt', 'control:snapshot',
+  'workers:list', 'workers:stop',
+  'pty:write', 'pty:resize', 'pty:redraw', 'pty:kill', 'pty:park', 'pty:list',
+  'config:homeSync', 'config:get', 'floor:harnessInfo', 'floor:hiveKeySync',
+  'roster:readSync', 'roster:read', 'roster:write',
+  'scope:get', 'scope:set', 'teams:list', 'teams:save', 'teams:touch', 'teams:forget',
+  'team:draftAgent', 'team:write', 'team:openFolder'
+];
+
+test('every hive-bound IPC handler resolves the sending floor\'s hive', () => {
+  const src = fs.readFileSync('src/main/index.ts', 'utf8');
+  for (const ch of SENDER_SCOPED) {
+    const body = ipcBody(src, ch);
+    assert.match(body, SENDER_RESOLUTION, `${ch} resolves its hive from evt.sender`);
+    assert.doesNotMatch(body, /readConfig\(\)\.harnessHome/, `${ch} never reads the global harnessHome`);
+    assert.doesNotMatch(body, /primaryRuntime\(/, `${ch} no longer uses the primary-runtime shim`);
+  }
+  for (const helper of SENDER_HELPERS) {
+    const body = fnBody(src, helper);
+    assert.match(body, /runtimeForSender(Ready)?\(|senderHomeSync\(/, `${helper} goes through runtimeForSender`);
+    assert.doesNotMatch(body, /readConfig\(\)\.harnessHome/, `${helper} never reads the global harnessHome`);
+  }
+});
+
+test('the primary-runtime shim and its TODO(T5) markers are gone', () => {
+  const src = fs.readFileSync('src/main/index.ts', 'utf8');
+  assert.doesNotMatch(src, /primaryRuntime/);
+  assert.doesNotMatch(src, /TODO\(T5\)/);
+});
+
+test('pty:* act only on PTYs of the sender\'s hive; pty:list lists only those', () => {
+  const src = fs.readFileSync('src/main/index.ts', 'utf8');
+  assert.match(fnBody(src, 'senderPtyRuntime'), /runtimeForPty\(id\) === rt/);
+  for (const ch of ['pty:write', 'pty:resize', 'pty:redraw', 'pty:kill', 'pty:park']) {
+    assert.match(ipcBody(src, ch), /senderPtyRuntime\(evt\.sender, id\)/, `${ch} checks the PTY's hive`);
+  }
+  const list = ipcBody(src, 'pty:list');
+  assert.match(list, /runtimeForSenderReady\(evt\.sender\)/);
+  assert.match(list, /runtimeForPty\(p\.id\) === rt/);
+});
+
+test('sync floor reads (home, hive key) answer before the attach resolves', () => {
+  const src = fs.readFileSync('src/main/index.ts', 'utf8');
+  const sync = fnBody(src, 'senderHomeSync');
+  assert.match(sync, /attachTarget\.get\(/, 'an in-flight attach answers with its target home');
+  assert.match(fnBody(src, 'attachFloor'), /attachTarget\.set\(floorId, /);
+  assert.match(ipcBody(src, 'config:homeSync'), /senderHomeSync\(evt\.sender\)/);
+  assert.match(ipcBody(src, 'floor:hiveKeySync'), /harnessKey\(/);
+});
+
+test('config:get shows the floor\'s own home as harnessHome', () => {
+  const src = fs.readFileSync('src/main/index.ts', 'utf8');
+  assert.match(fnBody(src, 'configForSender'), /harnessHome: rt\?\.home \?\? null/);
+  assert.match(ipcBody(src, 'config:get'), /configForSender\(evt\.sender\)/);
+  // config:update still reads the GLOBAL harnessHome for the onboarding
+  // transition (null → set), but answers with the floor-scoped view.
+  assert.match(ipcBody(src, 'config:update'), /return configForSender\(evt\.sender\)/);
+});
+
+test('control:setBreakerState echoes to the sender\'s hive only', () => {
+  const src = fs.readFileSync('src/main/index.ts', 'utf8');
+  const body = ipcBody(src, 'control:setBreakerState');
+  assert.match(body, /rt\.emit\('control:breakerState'/);
+  assert.doesNotMatch(body, /liveWebContents\(/);
+});

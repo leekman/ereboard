@@ -32,6 +32,7 @@ import { linkWorktreeDeps, unlinkWorktreeDeps } from './worktreeDeps';
 import type { AgentMeta, HiveMessage, HiveTask } from './hive';
 import { HarnessRuntime, type WorkerRec } from './harnessRuntime';
 import { HarnessRegistry } from './harnessRegistry';
+import { harnessKey, normalizeHome } from './harnessKey';
 import type { BreakerInput } from './breaker';
 import { CumulativeSampleGate, type UsageProvider } from './usage';
 import type { MemoryStatus } from './memory';
@@ -277,12 +278,32 @@ function runtimeForHome(home: string): HarnessRuntime | null {
   return harnesses.byHome(home);
 }
 
-/** TODO(T5): IPC handlers resolve their hive from the sending floor
- *  (runtimeForSender). Until then they use the runtime of config.harnessHome —
- *  the only hive running before T9. */
-function primaryRuntime(): HarnessRuntime | null {
-  const home = readConfig().harnessHome;
-  return home ? runtimeForHome(home) : null;
+/** The home a floor's hive lives in, answerable SYNCHRONOUSLY (sync IPC cannot
+ *  await): while an attach is in flight it is that attach's target home — the
+ *  exact home the registry is binding the floor to, so a page loading right
+ *  after its window was created (`config:homeSync`, `floor:hiveKeySync`, the
+ *  roster read at module load) gets its own hive, not null; otherwise the home
+ *  of the runtime the floor is bound to; null when it has none (onboarding). */
+function senderHomeSync(wc: Electron.WebContents): string | null {
+  if (pendingAttach.has(wc.id)) {
+    const target = attachTarget.get(wc.id);
+    if (target) return target;
+  }
+  return runtimeForSender(wc)?.home ?? null;
+}
+
+/** The runtime of the hive that owns PTY `id`, if that is the sending floor's
+ *  hive; null otherwise — a floor never touches another hive's PTY. */
+function senderPtyRuntime(wc: Electron.WebContents, id: string): HarnessRuntime | null {
+  const rt = runtimeForSender(wc);
+  return rt && runtimeForPty(id) === rt ? rt : null;
+}
+
+/** Agent ids a hive knows: its registry plus the agents with a live PTY in it. */
+function hiveAgentIds(rt: HarnessRuntime): Set<string> {
+  const ids = new Set<string>(rt.ptyToAgent.values());
+  try { for (const id of Object.keys(rt.hive.registry().agents)) ids.add(id); } catch { /* unreadable registry */ }
+  return ids;
 }
 
 /** The runtime an app-global agent-keyed signal (telemetry) belongs to: the hive
@@ -301,6 +322,9 @@ function runtimeOwningAgent(agentId: string): HarnessRuntime | null {
 /** The last attach issued per floor (the registry may hand a superseded attach
  *  a stopped runtime: only the latest one counts). */
 const pendingAttach = new Map<number, Promise<HarnessRuntime | null>>();
+/** The normalized home of each floor's last attach (meaningful while that
+ *  attach is in pendingAttach; see senderHomeSync). */
+const attachTarget = new Map<number, string>();
 
 /** Bind a floor to the hive at `home`, starting its runtime if it is the first
  *  floor there. Resolves to the runtime, or null if the floor was detached (or
@@ -309,6 +333,7 @@ function attachFloor(floorId: number, home: string): Promise<HarnessRuntime | nu
   // The home exists before the registry normalizes it, so the registry key, the
   // runtime's home and floorsOf() all resolve symlinks the same way.
   try { mkdirSync(resolve(expandTilde(home)), { recursive: true }); } catch { /* start() reports it */ }
+  attachTarget.set(floorId, normalizeHome(home));
   ensureAppServices();
   const p: Promise<HarnessRuntime | null> = harnesses.attach(floorId, home).then(
     (rt) => {
@@ -319,7 +344,11 @@ function attachFloor(floorId: number, home: string): Promise<HarnessRuntime | nu
     (e) => { console.error('[hive] runtime start failed for', home, e); return null; }
   );
   pendingAttach.set(floorId, p);
-  void p.finally(() => { if (pendingAttach.get(floorId) === p) pendingAttach.delete(floorId); });
+  void p.finally(() => {
+    if (pendingAttach.get(floorId) !== p) return;
+    pendingAttach.delete(floorId);
+    attachTarget.delete(floorId);
+  });
   return p;
 }
 
@@ -1831,6 +1860,7 @@ function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): Browse
     // and agents included); other hives are untouched. Not on an app quit —
     // the quit path stops every hive quietly, keeping worktrees for restore.
     pendingAttach.delete(ownerId);
+    attachTarget.delete(ownerId);
     if (!appQuitting && !allowQuit && !lastWindowQuits) {
       void harnesses.detach(ownerId).catch((e) => console.error('[hive] detach:', e));
     }
@@ -2487,40 +2517,54 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   // record matches what the registry and the PTY actually used.
   return { ...res, cwd: opts.cwd, ...(worktreePath ? { worktreePath } : {}), ...(resumeNotFound ? { resumeNotFound: true } : {}), ...(didResume ? { resumed: true } : {}), ...(seedPrompt ? { seedPrompt } : {}) };
 }
-ipcMain.handle('pty:write', (_evt, id: string, data: string) => {
+// pty:* act only on a PTY of the SENDING floor's hive (senderPtyRuntime): a
+// floor can never write to, resize, kill or park another hive's terminal. No
+// Ready wait here — a PTY only exists once its floor's attach has resolved.
+ipcMain.handle('pty:write', (evt, id: string, data: string) => {
   if (typeof id !== 'string' || typeof data !== 'string') return { ok: false, error: 'invalid args' };
+  if (!senderPtyRuntime(evt.sender, id)) return { ok: false, error: 'not this hive' };
   return ptyManager.write(id, data);
 });
-ipcMain.handle('pty:resize', (_evt, id: string, cols: number, rows: number) => {
+ipcMain.handle('pty:resize', (evt, id: string, cols: number, rows: number) => {
   if (typeof id !== 'string' || typeof cols !== 'number' || typeof rows !== 'number') return { ok: false, error: 'invalid args' };
+  if (!senderPtyRuntime(evt.sender, id)) return { ok: false, error: 'not this hive' };
   return ptyManager.resize(id, cols, rows);
 });
-ipcMain.handle('pty:redraw', (_evt, id: string) => {
+ipcMain.handle('pty:redraw', (evt, id: string) => {
   if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
+  if (!senderPtyRuntime(evt.sender, id)) return { ok: false, error: 'not this hive' };
   return ptyManager.redraw(id);
 });
-ipcMain.handle('pty:kill', (_evt, id: string) => {
+ipcMain.handle('pty:kill', (evt, id: string) => {
   if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
   // Kill the process, then run the shared lifecycle teardown (archive the agent,
   // remove its isolated worktree, drop the maps). teardownPty is idempotent, so
   // node-pty firing onExit once the child actually dies is a harmless no-op.
-  const rt = runtimeForPty(id);
+  const rt = senderPtyRuntime(evt.sender, id);
+  if (!rt) return { ok: false, error: 'not this hive' };
   const res = ptyManager.kill(id);
-  if (rt) teardownPty(rt, id);
+  teardownPty(rt, id);
   return res;
 });
 // Mettre un agent de côté : tue le process mais CONSERVE son worktree (et ses
 // node_modules liés) pour une reprise ultérieure.
 // N'émet pas `hive:agentArchived` : l'ordre `await parkPty(id); parkAgents([id])`
 // comme l'inverse est sûr (la file et l'entrée ne sont jamais archivées).
-ipcMain.handle('pty:park', (_evt, id: string) => {
+ipcMain.handle('pty:park', (evt, id: string) => {
   if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  const rt = runtimeForPty(id);
+  const rt = senderPtyRuntime(evt.sender, id);
+  if (!rt) return { ok: false, error: 'not this hive' };
   const res = ptyManager.kill(id);
-  if (rt) teardownPty(rt, id, { keepWorktree: true });
+  teardownPty(rt, id, { keepWorktree: true });
   return res;
 });
-ipcMain.handle('pty:list', () => ptyManager.list());
+// Only the PTYs of the sender's hive. Read at floor load (god auto-spawn), so it
+// waits for the floor's own attach rather than answering "nothing runs".
+ipcMain.handle('pty:list', async (evt) => {
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (!rt) return [];
+  return ptyManager.list().filter((p) => runtimeForPty(p.id) === rt);
+});
 
 // Resolve a pasted Claude session id to the cwd it originally ran in, so the Add
 // Agent dialog can auto-fill the folder for a resume (#2 zero-step resume). Reads
@@ -2645,8 +2689,15 @@ ipcMain.handle('integrations:test', async (_evt, payload: unknown) => {
 });
 
 // ─── IPC: config ────────────────────────────────────────────────────────────
-ipcMain.handle('config:get', (): HarnessConfig => readConfig());
-ipcMain.handle('config:update', (_evt, patch: Partial<HarnessConfig>) => {
+/** The config as a floor sees it: global settings, but `harnessHome` is the home
+ *  of the floor's OWN hive (null: none yet). Waits for the floor's in-flight
+ *  attach, so a just-opened floor never reads "no home" and shows onboarding. */
+async function configForSender(wc: Electron.WebContents): Promise<HarnessConfig> {
+  const rt = await runtimeForSenderReady(wc);
+  return { ...readConfig(), harnessHome: rt?.home ?? null };
+}
+ipcMain.handle('config:get', (evt): Promise<HarnessConfig> => configForSender(evt.sender));
+ipcMain.handle('config:update', (evt, patch: Partial<HarnessConfig>) => {
   // FIRST RUN: every hive-bound service lives on the runtime a floor is attached
   // to, and a fresh install boots with no harnessHome — so no floor has a hive.
   // Onboarding then sets harnessHome through THIS handler; before this hook
@@ -2674,7 +2725,9 @@ ipcMain.handle('config:update', (_evt, patch: Partial<HarnessConfig>) => {
     console.log('[hive] harnessHome configured — starting the hive of every floor');
     try { attachAllFloors(next.harnessHome); } catch (e) { console.error('[hive] attach after onboarding:', e); }
   }
-  return next;
+  // Same floor-scoped view as config:get (after the onboarding attach above, so
+  // the floor that just set its home gets it back).
+  return configForSender(evt.sender);
 });
 ipcMain.handle('config:ensureHome', (_evt, path: unknown) => {
   if (typeof path !== 'string' || path.length === 0) return { ok: false, error: 'invalid path' };
@@ -2961,30 +3014,45 @@ ipcMain.handle('git:checkout', async (_evt, cwd: unknown, ref: unknown, detach: 
 // Each window is a FLOOR bound to one repo (`floors`), and its roster IPC is
 // routed by the sender to that repo's own `rosters/<slug>.json`. An unbound
 // window (no repo chosen yet) reads null and can never write a roster.
-ipcMain.on('roster:readSync', (evt) => { evt.returnValue = senderRoster(evt.sender.id)?.read() ?? null; });
-ipcMain.on('config:homeSync', (evt) => { evt.returnValue = readConfig().harnessHome ?? null; });
-ipcMain.handle('roster:read', (evt) => senderRoster(evt.sender.id)?.read() ?? null);
+//
+// The roster lives in the floor's OWN hive (`<home>/rosters/<slug>.json`). These
+// are read at module load, before the floor's attach may have resolved, so the
+// home comes from senderHomeSync (the attach target while it is in flight).
+ipcMain.on('roster:readSync', (evt) => { evt.returnValue = senderRoster(evt.sender)?.read() ?? null; });
+ipcMain.on('config:homeSync', (evt) => { evt.returnValue = senderHomeSync(evt.sender); });
+/** The floor's hive key (8 hex), synchronously — the renderer builds its PTY ids
+ *  from it at module load (see config:homeSync for why sync is safe). */
+ipcMain.on('floor:hiveKeySync', (evt) => {
+  const home = senderHomeSync(evt.sender);
+  evt.returnValue = home ? harnessKey(home) : null;
+});
+ipcMain.handle('roster:read', (evt) => senderRoster(evt.sender)?.read() ?? null);
 ipcMain.handle('roster:write', (evt, snap: unknown) => {
-  const repo = floors.repoOf(evt.sender.id);
-  if (!repo || floorWritesBlocked.has(evt.sender.id)) return { ok: false, error: 'no floor repo' };
-  return rosterForRepo(repo).write(snap);
+  const store = senderRoster(evt.sender);
+  if (!store || floorWritesBlocked.has(evt.sender.id)) return { ok: false, error: 'no floor repo' };
+  return store.write(snap);
 });
 
 // ─── Floors: window ↔ repo ──────────────────────────────────────────────────
-/** One RosterStore per repo for the whole run: the empty-guard's "has this run
- *  written yet" state must survive renderer reloads, exactly like the legacy one. */
+/** One RosterStore per (hive home, repo) for the whole run: the empty-guard's
+ *  "has this run written yet" state must survive renderer reloads, exactly like
+ *  the legacy one. */
 const repoRosters = new Map<string, RosterStore>();
-function rosterForRepo(repoRoot: string): RosterStore {
-  let store = repoRosters.get(repoRoot);
+function rosterForRepo(home: string, repoRoot: string): RosterStore {
+  const k = `${home}\0${repoRoot}`;
+  let store = repoRosters.get(k);
   if (!store) {
-    store = new RosterStore(() => readConfig().harnessHome, repoRoot);
-    repoRosters.set(repoRoot, store);
+    store = new RosterStore(() => home, repoRoot);
+    repoRosters.set(k, store);
   }
   return store;
 }
-function senderRoster(senderId: number): RosterStore | null {
-  const repo = floors.repoOf(senderId);
-  return repo ? rosterForRepo(repo) : null;
+/** The roster of the sender's floor, in the sender's hive; null when the window
+ *  has no repo or no hive. */
+function senderRoster(wc: Electron.WebContents): RosterStore | null {
+  const repo = floors.repoOf(wc.id);
+  const home = senderHomeSync(wc);
+  return repo && home ? rosterForRepo(home, repo) : null;
 }
 /** Windows just bound by `floor:chooseRepo`, until their reload finishes: a
  *  write still in flight from the old, unbound page must not land in the newly
@@ -3082,18 +3150,19 @@ ipcMain.handle('floor:resolveWorkdir', async (evt, rel: unknown) => {
   const repo = teamRepoOf(evt.sender);
   return repo ? resolveWorkdir(repo, rel) : null;
 });
-/** Scope/teams storage: repo is always the sender's floor, scope validated in teamStore. */
-function scopeCtx(evt: Electron.IpcMainInvokeEvent): { repo: string; home: string } | null {
+/** Scope/teams storage: repo is always the sender's floor, home the sender's
+ *  hive (after its in-flight attach), scope validated in teamStore. */
+async function scopeCtx(evt: Electron.IpcMainInvokeEvent): Promise<{ repo: string; home: string } | null> {
   const repo = teamRepoOf(evt.sender);
-  const home = readConfig().harnessHome;
+  const home = (await runtimeForSenderReady(evt.sender))?.home;
   return repo && home ? { repo, home } : null;
 }
-ipcMain.handle('scope:get', (evt) => {
-  const c = scopeCtx(evt);
+ipcMain.handle('scope:get', async (evt) => {
+  const c = await scopeCtx(evt);
   return c ? readFloorScope(c.home, c.repo) : null;
 });
-ipcMain.handle('scope:set', (evt, s: unknown) => {
-  const c = scopeCtx(evt);
+ipcMain.handle('scope:set', async (evt, s: unknown) => {
+  const c = await scopeCtx(evt);
   if (!c || !s || typeof s !== 'object') return { ok: false, error: 'no floor repo' };
   try {
     const { enabled, scope, teamId } = s as { enabled?: unknown; scope?: unknown; teamId?: unknown };
@@ -3108,13 +3177,13 @@ ipcMain.handle('scope:set', (evt, s: unknown) => {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 });
-ipcMain.handle('teams:list', (evt, scope: unknown) => {
-  const c = scopeCtx(evt);
+ipcMain.handle('teams:list', async (evt, scope: unknown) => {
+  const c = await scopeCtx(evt);
   if (!c) return [];
   try { return listTeams(c.home, c.repo, scope as string[]); } catch { return []; }
 });
-ipcMain.handle('teams:save', (evt, raw: unknown) => {
-  const c = scopeCtx(evt);
+ipcMain.handle('teams:save', async (evt, raw: unknown) => {
+  const c = await scopeCtx(evt);
   if (!c) return { ok: false, error: 'no floor repo' };
   try {
     if (!raw || typeof raw !== 'object') throw new Error('invalid team');
@@ -3123,13 +3192,13 @@ ipcMain.handle('teams:save', (evt, raw: unknown) => {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 });
-ipcMain.handle('teams:touch', (evt, scope: unknown, id: unknown) => {
-  const c = scopeCtx(evt);
+ipcMain.handle('teams:touch', async (evt, scope: unknown, id: unknown) => {
+  const c = await scopeCtx(evt);
   if (!c) return;
   try { touchTeam(c.home, c.repo, scope as string[], id as string); } catch { /* invalid input: ignore */ }
 });
-ipcMain.handle('teams:forget', (evt, scope: unknown, id: unknown) => {
-  const c = scopeCtx(evt);
+ipcMain.handle('teams:forget', async (evt, scope: unknown, id: unknown) => {
+  const c = await scopeCtx(evt);
   if (!c) return false;
   try { return forgetTeam(c.home, c.repo, scope as string[], id as string); } catch { return false; }
 });
@@ -3166,7 +3235,7 @@ ipcMain.handle('team:draftAgent', async (evt, raw: unknown) => {
   const repo = teamRepoOf(evt.sender);
   const input = sanitizeAgentDraftInput(raw, repo, readConfig().defaultModel ?? undefined);
   if (!input) return { kind: 'error', error: 'invalid input' };
-  const cwd = repo ?? readConfig().harnessHome;
+  const cwd = repo ?? (await runtimeForSenderReady(evt.sender))?.home;
   if (!cwd || !existsSync(cwd)) return { kind: 'error', error: 'no folder to run in' };
   if (agentDrafts.has(ownerId)) return { kind: 'error', error: 'draft already running' };
   const ctl = new AbortController();
@@ -3200,7 +3269,7 @@ ipcMain.handle('team:prompt', async (evt, raw: unknown) => {
 });
 ipcMain.handle('team:write', async (evt, _repo: unknown, manifests: unknown) => {
   const root = teamRepoOf(evt.sender);
-  const home = readConfig().harnessHome;
+  const home = (await runtimeForSenderReady(evt.sender))?.home;
   if (!root || !home) return { written: [], errors: ['no floor repo'], manifests: [] };
   if (!Array.isArray(manifests)) return { written: [], errors: ['invalid manifests'], manifests: [] };
   if (manifests.length > TEAM_INPUT_CAPS.manifests) return { written: [], errors: ['too many manifests'], manifests: [] };
@@ -3208,7 +3277,7 @@ ipcMain.handle('team:write', async (evt, _repo: unknown, manifests: unknown) => 
 });
 ipcMain.handle('team:openFolder', async (evt) => {
   const root = teamRepoOf(evt.sender);
-  const home = readConfig().harnessHome;
+  const home = (await runtimeForSenderReady(evt.sender))?.home;
   if (!root || !home) return;
   const dir = hiresDir(home, root);
   try { mkdirSync(dir, { recursive: true }); } catch { /* openPath reports it */ }
@@ -3296,11 +3365,11 @@ ipcMain.handle('floor:chooseRepo', async (evt, path: unknown, opts: unknown) => 
   return { ok: true };
 });
 
-/** The current harness and the repos linked to it, for the header switcher. */
-ipcMain.handle('floor:harnessInfo', (evt) => {
-  const cfg = readConfig();
+/** The sender floor's harness and how many other floors are open, for the header switcher. */
+ipcMain.handle('floor:harnessInfo', async (evt) => {
+  const rt = await runtimeForSenderReady(evt.sender);
   return {
-    harness: cfg.harnessHome ? resolve(expandTilde(cfg.harnessHome)) : null,
+    harness: rt?.home ?? null,
     otherFloors: floors.openRepos().filter((r) => floors.ownerOf(r) !== evt.sender.id).length
   };
 });
@@ -3340,72 +3409,74 @@ ipcMain.handle('floor:openForRepo', async (_evt, path: unknown) => {
 });
 
 // ─── IPC: hive (multi-agent coordination) ───────────────────────────────────
-// TODO(T5): every hive:* handler below resolves the sender's hive.
-ipcMain.handle('hive:registry', () => primaryRuntime()?.hive.registry() ?? { godId: null, agents: {} });
-ipcMain.handle('hive:renameAgent', (_evt, id: unknown, name: unknown) => {
+// Every hive:* handler resolves the hive of the SENDING floor (after its
+// in-flight attach). No hive → reads answer the type's empty value, writes
+// `{ ok: false, error: 'no hive' }`.
+ipcMain.handle('hive:registry', async (evt) => (await runtimeForSenderReady(evt.sender))?.hive.registry() ?? { godId: null, agents: {} });
+ipcMain.handle('hive:renameAgent', async (evt, id: unknown, name: unknown) => {
   if (typeof id !== 'string' || typeof name !== 'string') {
     return { ok: false, error: 'Invalid rename request' };
   }
-  return primaryRuntime()?.hive.renameAgent(id, name) ?? { ok: false, error: 'hive disabled (no harnessHome)' };
+  return (await runtimeForSenderReady(evt.sender))?.hive.renameAgent(id, name) ?? { ok: false, error: 'no hive' };
 });
-ipcMain.handle('hive:setAgentHold', (_evt, id: unknown, hold: unknown) => {
+ipcMain.handle('hive:setAgentHold', async (evt, id: unknown, hold: unknown) => {
   if (typeof id !== 'string' || typeof hold !== 'boolean') {
     return { ok: false, error: 'Invalid hold request' };
   }
-  return primaryRuntime()?.hive.setAgentHold(id, hold) ?? { ok: false, error: 'hive disabled (no harnessHome)' };
+  return (await runtimeForSenderReady(evt.sender))?.hive.setAgentHold(id, hold) ?? { ok: false, error: 'no hive' };
 });
-ipcMain.handle('hive:board', () => primaryRuntime()?.hive.board() ?? '');
-ipcMain.handle('hive:tasks', () => primaryRuntime()?.hive.tasks() ?? { tasks: [] });
-ipcMain.handle('hive:log', (_evt, n: unknown) => primaryRuntime()?.hive.logTail(typeof n === 'number' ? n : 200) ?? []);
-ipcMain.handle('hive:memory', (_evt, id: unknown) => (typeof id === 'string' ? primaryRuntime()?.hive.memory(id) ?? '' : ''));
-ipcMain.handle('hive:inbox', (_evt, id: unknown) => (typeof id === 'string' ? primaryRuntime()?.hive.inbox(id) ?? [] : []));
-ipcMain.handle('hive:inboxMessages', (_evt, id: unknown, ids: unknown) => (
+ipcMain.handle('hive:board', async (evt) => (await runtimeForSenderReady(evt.sender))?.hive.board() ?? '');
+ipcMain.handle('hive:tasks', async (evt) => (await runtimeForSenderReady(evt.sender))?.hive.tasks() ?? { tasks: [] });
+ipcMain.handle('hive:log', async (evt, n: unknown) => (await runtimeForSenderReady(evt.sender))?.hive.logTail(typeof n === 'number' ? n : 200) ?? []);
+ipcMain.handle('hive:memory', async (evt, id: unknown) => (typeof id === 'string' ? (await runtimeForSenderReady(evt.sender))?.hive.memory(id) ?? '' : ''));
+ipcMain.handle('hive:inbox', async (evt, id: unknown) => (typeof id === 'string' ? (await runtimeForSenderReady(evt.sender))?.hive.inbox(id) ?? [] : []));
+ipcMain.handle('hive:inboxMessages', async (evt, id: unknown, ids: unknown) => (
   typeof id === 'string' && Array.isArray(ids)
-    ? primaryRuntime()?.hive.inboxMessagesById(id, ids.filter((x): x is string => typeof x === 'string')) ?? []
+    ? (await runtimeForSenderReady(evt.sender))?.hive.inboxMessagesById(id, ids.filter((x): x is string => typeof x === 'string')) ?? []
     : []
 ));
-ipcMain.handle('hive:send', (_evt, partial: Partial<HiveMessage>, from: unknown) => {
-  const rt = primaryRuntime();
-  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+ipcMain.handle('hive:send', async (evt, partial: Partial<HiveMessage>, from: unknown) => {
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (!rt?.hive.enabled()) return { ok: false, error: 'no hive' };
   const sender = typeof from === 'string' ? from : 'system';
   const msg = rt.hive.send(partial ?? {}, sender);
   return { ok: true, message: msg };
 });
-ipcMain.handle('hive:addTask', (_evt, task: unknown) => {
+ipcMain.handle('hive:addTask', async (evt, task: unknown) => {
   if (!task || typeof task !== 'object' || Array.isArray(task)
     || typeof (task as { id?: unknown }).id !== 'string') {
     return { ok: false, error: 'invalid task' };
   }
-  const rt = primaryRuntime();
-  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (!rt?.hive.enabled()) return { ok: false, error: 'no hive' };
   return { ok: rt.hive.addTask(task as HiveTask) };
 });
-ipcMain.handle('hive:patchTask', (_evt, id: unknown, patch: unknown) => {
+ipcMain.handle('hive:patchTask', async (evt, id: unknown, patch: unknown) => {
   if (typeof id !== 'string' || !id || !patch || typeof patch !== 'object' || Array.isArray(patch)) {
     return { ok: false, error: 'invalid task patch' };
   }
-  const rt = primaryRuntime();
-  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (!rt?.hive.enabled()) return { ok: false, error: 'no hive' };
   return { ok: rt.hive.patchTask(id, patch as Partial<Omit<HiveTask, 'id'>>) };
 });
-ipcMain.handle('hive:deleteTask', (_evt, id: unknown) => {
+ipcMain.handle('hive:deleteTask', async (evt, id: unknown) => {
   if (typeof id !== 'string' || !id) return { ok: false, error: 'invalid task id' };
-  const rt = primaryRuntime();
-  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (!rt?.hive.enabled()) return { ok: false, error: 'no hive' };
   return { ok: rt.hive.deleteTask(id) };
 });
-ipcMain.handle('hive:setArchived', (_evt, id: unknown, archived: unknown) => {
+ipcMain.handle('hive:setArchived', async (evt, id: unknown, archived: unknown) => {
   if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  const rt = primaryRuntime();
-  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (!rt?.hive.enabled()) return { ok: false, error: 'no hive' };
   rt.hive.setArchived(id, archived === true);
   return { ok: true };
 });
-ipcMain.handle('hive:patchAgentRole', (_evt, id: unknown, role: unknown) => {
+ipcMain.handle('hive:patchAgentRole', async (evt, id: unknown, role: unknown) => {
   if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
   if (typeof role !== 'string') return { ok: false, error: 'invalid role' };
-  const rt = primaryRuntime();
-  if (!rt?.hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (!rt?.hive.enabled()) return { ok: false, error: 'no hive' };
   return rt.hive.patchAgentRole(id, role);
 });
 
@@ -3476,11 +3547,12 @@ ipcMain.handle('skills:reveal', (_evt, path: unknown) => {
  * Finder-launched app) and knows whether the palace is initialised, so it is
  * authoritative and reused rather than re-probed differently here.
  */
-ipcMain.handle('tools:status', (): ToolStatus[] => {
+ipcMain.handle('tools:status', async (evt): Promise<ToolStatus[]> => {
   const win = process.platform === 'win32';
-  // TODO(T5): the sender's hive.
+  // mempalace is probed through the sender floor's hive.
+  const rt = await runtimeForSenderReady(evt.sender);
   const mem = (() => {
-    const m = primaryRuntime()?.memory;
+    const m = rt?.memory;
     if (!m) return null;
     try { m.resetBinCache(); return m.status(); } catch { return null; }
   })();
@@ -3512,7 +3584,7 @@ ipcMain.handle('tools:status', (): ToolStatus[] => {
 // that reliably notices mempalace being installed after boot, so it is what arms
 // the mine loop that boot's start() had to skip — otherwise the pill reads
 // "getting ready" until the app is restarted.
-// TODO(T5): the memory handlers resolve the sender's hive.
+// The memory handlers resolve the sender floor's hive.
 /** Memory status of a floor with no hive: nothing is active. */
 function noHiveMemoryStatus(): MemoryStatus {
   const c = readConfig();
@@ -3521,28 +3593,28 @@ function noHiveMemoryStatus(): MemoryStatus {
     palacePath: null, model: c.embeddingModel ?? 'minilm', bin: null
   };
 }
-ipcMain.handle('hive:memoryStatus', () => primaryRuntime()?.memory.refresh() ?? noHiveMemoryStatus());
-ipcMain.handle('hive:searchMemory', (_evt, query: unknown, wing: unknown) => {
+ipcMain.handle('hive:memoryStatus', async (evt) => (await runtimeForSenderReady(evt.sender))?.memory.refresh() ?? noHiveMemoryStatus());
+ipcMain.handle('hive:searchMemory', async (evt, query: unknown, wing: unknown) => {
   if (typeof query !== 'string' || !query.trim()) return { ok: false, output: '', error: 'empty query' };
-  const rt = primaryRuntime();
+  const rt = await runtimeForSenderReady(evt.sender);
   if (!rt) return { ok: false, output: '', error: 'no hive' };
   return rt.memory.search(query, { wing: typeof wing === 'string' ? wing : undefined });
 });
-ipcMain.handle('hive:memoryWakeUp', (_evt, wing: unknown) => {
-  const rt = primaryRuntime();
+ipcMain.handle('hive:memoryWakeUp', async (evt, wing: unknown) => {
+  const rt = await runtimeForSenderReady(evt.sender);
   if (!rt) return { ok: false, output: '', error: 'no hive' };
   return rt.memory.wakeUp(typeof wing === 'string' ? wing : undefined);
 });
-ipcMain.handle('hive:mineNow', () => {
-  const rt = primaryRuntime();
+ipcMain.handle('hive:mineNow', async (evt) => {
+  const rt = await runtimeForSenderReady(evt.sender);
   if (!rt) return { ok: false, error: 'no hive' };
   rt.memory.mineNow();
   return { ok: true };
 });
 // Condense memory.md on demand: an explicit id condenses that one agent (skips
 // the size trigger — a "condense now" button); no id runs a full threshold scan.
-ipcMain.handle('memory:reflectNow', (_evt, id: unknown) =>
-  primaryRuntime()?.reflector.reflectNow(typeof id === 'string' && id ? id : undefined) ?? []);
+ipcMain.handle('memory:reflectNow', async (evt, id: unknown) =>
+  (await runtimeForSenderReady(evt.sender))?.reflector.reflectNow(typeof id === 'string' && id ? id : undefined) ?? []);
 
 // ─── IPC: enterprise Knowledge Graph (multimodal context for agents) ─────────
 ipcMain.handle('kg:status', () => knowledge.status());
@@ -3774,7 +3846,7 @@ ipcMain.handle('app:resetAll', async () => {
   // Same for every per-repo roster (rosters/<slug>.json → its backups folder).
   try {
     const home = readConfig().harnessHome;
-    if (home) for (const r of listRepoRosters(home)) rosterForRepo(r.repoRoot).archive();
+    if (home) for (const r of listRepoRosters(home)) rosterForRepo(normalizeHome(home), r.repoRoot).archive();
   } catch (e) { console.error('[reset] repo rosters archive:', e); }
   // Back to first-run defaults, then relaunch clean so all in-memory services
   // re-bootstrap from scratch and the renderer lands on onboarding.
@@ -3786,16 +3858,26 @@ ipcMain.handle('app:resetAll', async () => {
 // ─── IPC: token telemetry (real usage + est. cost from CC transcripts) ───────
 // Reconciler/fallback path: per-cwd transcript sum, now priced PER MODEL (cost
 // bug #1 fixed in pricing.ts). Kept for back-compat with the existing UsageRow.
-ipcMain.handle('hive:agentUsage', (_evt, cwd: unknown) =>
-  typeof cwd === 'string' ? readAgentUsage(cwd) : null);
+// Only a cwd an agent of the sender's hive runs in (registry cwd or isolated
+// worktree): the renderer's path is never trusted on its own.
+ipcMain.handle('hive:agentUsage', async (evt, cwd: unknown) => {
+  if (typeof cwd !== 'string' || !cwd) return null;
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (!rt) return null;
+  let known = [...rt.worktreePaths.values()].includes(cwd);
+  if (!known) {
+    try { known = Object.values(rt.hive.registry().agents).some((a) => a?.cwd === cwd); } catch { /* unreadable registry */ }
+  }
+  return known ? readAgentUsage(cwd) : null;
+});
 // Current context size (tokens) of an agent's LIVE session — the transcript
 // path is learned from the agent's hook payloads (SessionStart fires right at
 // spawn), so this works even when several agents share one cwd. Null until the
 // first hook fires; a known-but-empty transcript reads as 0 so a freshly
 // (re)started session zeroes the gauge instead of leaving a stale value up.
-ipcMain.handle('hive:agentContext', (_evt, agentId: unknown) => {
+ipcMain.handle('hive:agentContext', async (evt, agentId: unknown) => {
   if (typeof agentId !== 'string') return null;
-  const tp = primaryRuntime()?.hookServer.transcriptPath(agentId); // TODO(T5): sender's hive
+  const tp = (await runtimeForSenderReady(evt.sender))?.hookServer.transcriptPath(agentId);
   if (!tp) return null;
   return readContextTokens(tp) ?? 0;
 });
@@ -3805,9 +3887,9 @@ ipcMain.handle('hive:agentContext', (_evt, agentId: unknown) => {
 // fired (e.g. right after an app restart) fall back to the last recorded session
 // id in the agent's cwd. The renderer polls with the offset it was handed, and
 // starts over whenever `path` changes (a /clear or a respawn opens a new file).
-ipcMain.handle('hive:agentConversation', (_evt, agentId: unknown, offset: unknown, knownPath: unknown) => {
+ipcMain.handle('hive:agentConversation', async (evt, agentId: unknown, offset: unknown, knownPath: unknown) => {
   if (typeof agentId !== 'string') return null;
-  const rt = primaryRuntime(); // TODO(T5): sender's hive
+  const rt = await runtimeForSenderReady(evt.sender);
   if (!rt) return null;
   let tp = rt.hookServer.transcriptPath(agentId);
   if (!tp) {
@@ -3824,34 +3906,54 @@ ipcMain.handle('hive:agentConversation', (_evt, agentId: unknown, offset: unknow
 // ─── IPC: live telemetry (the OTel collector — the locked usage-provider seam) ─
 // The fleet grid + span waterfall (#7B) read these; Lane A's breaker (#6)
 // consumes getAgentUsage in-process via the provider, not over IPC.
-ipcMain.handle('telemetry:usage', (_evt, agentId: unknown) =>
-  typeof agentId === 'string' ? telemetry.getAgentUsage(agentId) : null);
-ipcMain.handle('telemetry:spans', (_evt, agentId: unknown) =>
-  typeof agentId === 'string' ? telemetry.getSpans(agentId) : []);
-ipcMain.handle('telemetry:snapshot', () => telemetry.snapshot());
+// The collector is app-global; a floor only sees the agents its own hive knows.
+// (Agent ids are not hive-qualified yet — TODO(T8) — so two hives' `god` share
+// one entry until then.)
+ipcMain.handle('telemetry:usage', async (evt, agentId: unknown) => {
+  if (typeof agentId !== 'string') return null;
+  const rt = await runtimeForSenderReady(evt.sender);
+  return rt && hiveAgentIds(rt).has(agentId) ? telemetry.getAgentUsage(agentId) : null;
+});
+ipcMain.handle('telemetry:spans', async (evt, agentId: unknown) => {
+  if (typeof agentId !== 'string') return [];
+  const rt = await runtimeForSenderReady(evt.sender);
+  return rt && hiveAgentIds(rt).has(agentId) ? telemetry.getSpans(agentId) : [];
+});
+ipcMain.handle('telemetry:snapshot', async (evt) => {
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (!rt) return { usage: [], spans: {} };
+  const ids = hiveAgentIds(rt);
+  const snap = telemetry.snapshot();
+  return {
+    usage: snap.usage.filter((u) => ids.has(u.agentId)),
+    spans: Object.fromEntries(Object.entries(snap.spans).filter(([id]) => ids.has(id)))
+  };
+});
 
 // ─── IPC: circuit-breaker state (Lane A #6 policy → this lane's avatars/meter) ─
 // Lane A's breaker calls this with a BreakerState; we fan it out to the renderer
 // on `control:breakerState`, where the avatar adapter gives it precedence over
 // hook-derived status (#5C looping/zombie). Defined here so the channel exists
 // before Jim's policy lands; he produces, this lane consumes.
-ipcMain.handle('control:setBreakerState', (_evt, state: unknown) => {
-  // TODO(T5): echo to the sender's hive (rt.emit), not the focused window.
-  try { liveWebContents()?.send('control:breakerState', state); } catch { /* window tore down */ }
+ipcMain.handle('control:setBreakerState', async (evt, state: unknown) => {
+  // Echoed to every floor of the sender's hive, never to another hive.
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (!rt) return { ok: false, error: 'no hive' };
+  rt.emit('control:breakerState', state);
   return { ok: true };
 });
 
 // ─── IPC: operator control over agents (#7C.1–7C.3) ─────────────────────────
 // All return the agent's fresh control snapshot so the UI can reflect state.
-// TODO(T5): every control:* handler resolves the sender's hive.
-ipcMain.handle('control:pause', (_evt, agentId: unknown, on: unknown) => {
-  const ctl = primaryRuntime()?.control;
+// Every control:* handler resolves the sender floor's hive.
+ipcMain.handle('control:pause', async (evt, agentId: unknown, on: unknown) => {
+  const ctl = (await runtimeForSenderReady(evt.sender))?.control;
   if (typeof agentId !== 'string' || !ctl) return null;
   ctl.pause(agentId, on === true);
   return ctl.snapshot(agentId);
 });
-ipcMain.handle('control:autoDelivery', (_evt, agentId: unknown, paused: unknown) => {
-  const ctl = primaryRuntime()?.control;
+ipcMain.handle('control:autoDelivery', async (evt, agentId: unknown, paused: unknown) => {
+  const ctl = (await runtimeForSenderReady(evt.sender))?.control;
   if (typeof agentId !== 'string' || !ctl) return null;
   const on = paused === true;
   ctl.pauseAutoDelivery(agentId, on);
@@ -3860,32 +3962,32 @@ ipcMain.handle('control:autoDelivery', (_evt, agentId: unknown, paused: unknown)
   writeConfig({ autoDeliveryPausedAgents: Array.from(current).sort() });
   return ctl.snapshot(agentId);
 });
-ipcMain.handle('control:resume', (_evt, agentId: unknown) => {
-  const ctl = primaryRuntime()?.control;
+ipcMain.handle('control:resume', async (evt, agentId: unknown) => {
+  const ctl = (await runtimeForSenderReady(evt.sender))?.control;
   if (typeof agentId !== 'string' || !ctl) return null;
   ctl.resume(agentId);
   return ctl.snapshot(agentId);
 });
-ipcMain.handle('control:gateTool', (_evt, agentId: unknown, tool: unknown, on: unknown) => {
-  const ctl = primaryRuntime()?.control;
+ipcMain.handle('control:gateTool', async (evt, agentId: unknown, tool: unknown, on: unknown) => {
+  const ctl = (await runtimeForSenderReady(evt.sender))?.control;
   if (typeof agentId !== 'string' || typeof tool !== 'string' || !ctl) return null;
   ctl.gateTool(agentId, tool, on === true);
   return ctl.snapshot(agentId);
 });
-ipcMain.handle('control:steer', (_evt, agentId: unknown, text: unknown) => {
-  const ctl = primaryRuntime()?.control;
+ipcMain.handle('control:steer', async (evt, agentId: unknown, text: unknown) => {
+  const ctl = (await runtimeForSenderReady(evt.sender))?.control;
   if (typeof agentId !== 'string' || typeof text !== 'string' || !ctl) return null;
   ctl.steer(agentId, text);
   return ctl.snapshot(agentId);
 });
-ipcMain.handle('control:halt', (_evt, agentId: unknown) => {
-  const ctl = primaryRuntime()?.control;
+ipcMain.handle('control:halt', async (evt, agentId: unknown) => {
+  const ctl = (await runtimeForSenderReady(evt.sender))?.control;
   if (typeof agentId !== 'string' || !ctl) return null;
   ctl.halt(agentId);
   return ctl.snapshot(agentId);
 });
-ipcMain.handle('control:snapshot', (_evt, agentId: unknown) =>
-  typeof agentId === 'string' ? primaryRuntime()?.control.snapshot(agentId) ?? null : null);
+ipcMain.handle('control:snapshot', async (evt, agentId: unknown) =>
+  typeof agentId === 'string' ? (await runtimeForSenderReady(evt.sender))?.control.snapshot(agentId) ?? null : null);
 
 // ─── IPC: scheduled missions (recurring auto-dispatch) ──────────────────────
 ipcMain.handle('missions:list', () => readConfig().missions ?? []);
@@ -3909,9 +4011,9 @@ ipcMain.handle('missions:save', (_evt, missions) => {
 });
 
 // ─── IPC: full-text search across hive files (board, tasks, memory) ──────────
-ipcMain.handle('hive:textSearch', (_evt, query: unknown) => {
+ipcMain.handle('hive:textSearch', async (evt, query: unknown) => {
   if (typeof query !== 'string' || !query.trim()) return { ok: false, results: [] };
-  const root = primaryRuntime()?.hive.root(); // TODO(T5): sender's hive
+  const root = (await runtimeForSenderReady(evt.sender))?.hive.root();
   if (!root) return { ok: false, results: [] };
   const q = query.toLowerCase();
   const results: Array<{ source: string; excerpt: string }> = [];
@@ -4500,10 +4602,10 @@ interface PreservedSnapshot {
 }
 
 /** List live ephemeral workers (+ preserved worktrees awaiting GC) for the tab. */
-ipcMain.handle('workers:list', (): { live: WorkerSnapshot[]; preserved: PreservedSnapshot[]; maxWorkers: number } => {
+ipcMain.handle('workers:list', async (evt): Promise<{ live: WorkerSnapshot[]; preserved: PreservedSnapshot[]; maxWorkers: number }> => {
   const cfg = readConfig();
+  const rt = await runtimeForSenderReady(evt.sender);
   const now = Date.now();
-  const rt = primaryRuntime(); // TODO(T5): sender's hive
   const live: WorkerSnapshot[] = rt ? [...rt.liveWorkers.values()].map((rec) => {
     const idle = ptyManager.idleFor(rec.workerId);
     return {
@@ -4533,9 +4635,9 @@ ipcMain.handle('workers:list', (): { live: WorkerSnapshot[]; preserved: Preserve
  *  exit arrives the exit-handler's stale-id guard already misreads it as a
  *  reclaimed id and skips teardown — the worker would stay "live" in registry.json
  *  and fleet.json forever after this call. */
-ipcMain.handle('workers:stop', (_evt, workerId: string): { ok: boolean; error?: string } => {
+ipcMain.handle('workers:stop', async (evt, workerId: string): Promise<{ ok: boolean; error?: string }> => {
   if (typeof workerId !== 'string' || !workerId) return { ok: false, error: 'invalid worker id' };
-  const rt = primaryRuntime(); // TODO(T5): sender's hive
+  const rt = await runtimeForSenderReady(evt.sender);
   if (!rt) return { ok: false, error: 'no hive' };
   const rec = rt.liveWorkers.get(workerId);
   if (!rec) return { ok: false, error: 'no such live worker' };

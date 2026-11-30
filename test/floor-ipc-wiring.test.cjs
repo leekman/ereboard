@@ -224,3 +224,9 @@ test('floor:resolveWorkdir resolves against the sender floor repo, never a sent 
   assert.match(body, /resolveWorkdir\(repo, rel\)/);
   assert.match(preload(), /floorResolveWorkdir: \(rel: string\)/);
 });
+
+test('preload exposes the floor hive key synchronously', () => {
+  assert.match(preload(), /hiveKeySync: \(\): string \| null =>/);
+  assert.match(preload(), /sendSync\('floor:hiveKeySync'\)/);
+  assert.match(main(), /ipcMain\.on\('floor:hiveKeySync'/);
+});

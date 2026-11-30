@@ -1123,6 +1123,11 @@ const api = {
   floorRepoSync: (): string | null => {
     try { return ipcRenderer.sendSync('floor:repoSync') ?? null; } catch { return null; }
   },
+  /** The key (8 hex) of this floor's hive, synchronously — PTY ids are built
+   *  from it at module load. `null` = no hive yet (onboarding). */
+  hiveKeySync: (): string | null => {
+    try { return ipcRenderer.sendSync('floor:hiveKeySync') ?? null; } catch { return null; }
+  },
   /** Bind THIS window to a repo, then main reloads it. `focused` = that repo is
    *  already open in another window, which was brought to the front instead. */
   chooseFloorRepo: (
