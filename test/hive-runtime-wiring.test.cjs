@@ -153,7 +153,7 @@ function fnBody(src, name) {
 }
 
 /** Helpers a handler may resolve its hive through; each one goes through runtimeForSender. */
-const SENDER_HELPERS = ['senderHomeSync', 'scopeCtx', 'senderRoster', 'senderPtyRuntime', 'configForSender'];
+const SENDER_HELPERS = ['senderHomeSync', 'scopeCtx', 'senderRoster', 'senderPtyRuntime', 'configForSender', 'floorConfigView'];
 const SENDER_RESOLUTION = new RegExp(`\\b(runtimeForSender|runtimeForSenderReady|${SENDER_HELPERS.join('|')})\\(`);
 
 const SENDER_SCOPED = [
@@ -216,7 +216,10 @@ test('sync floor reads (home, hive key) answer before the attach resolves', () =
 
 test('config:get shows the floor\'s own home as harnessHome', () => {
   const src = fs.readFileSync('src/main/index.ts', 'utf8');
-  assert.match(fnBody(src, 'configForSender'), /harnessHome: rt\?\.home \?\? null/);
+  const view = fnBody(src, 'floorConfigView');
+  assert.match(view, /harnessHome: senderHomeSync\(wc\)/);
+  assert.match(view, /normalizeHome\(h\)/, 'recentHives compare with the normalized current home');
+  assert.match(fnBody(src, 'configForSender'), /await runtimeForSenderReady\(wc\)[\s\S]*floorConfigView\(readConfig\(\), wc\)/);
   assert.match(ipcBody(src, 'config:get'), /configForSender\(evt\.sender\)/);
   // config:update still reads the GLOBAL harnessHome for the onboarding
   // transition (null → set), but answers with the floor-scoped view.
@@ -228,4 +231,20 @@ test('control:setBreakerState echoes to the sender\'s hive only', () => {
   const body = ipcBody(src, 'control:setBreakerState');
   assert.match(body, /rt\.emit\('control:breakerState'/);
   assert.doesNotMatch(body, /liveWebContents\(/);
+});
+
+test('config:changed pushes each floor its own view, never the raw global home', () => {
+  const src = fs.readFileSync('src/main/index.ts', 'utf8');
+  const at = src.indexOf('onConfigWritten((config) =>');
+  assert.ok(at > 0);
+  const body = src.slice(at, src.indexOf('\n});', at));
+  assert.match(body, /send\('config:changed', floorConfigView\(config, w\.webContents\)\)/);
+  assert.doesNotMatch(body, /send\('config:changed', config\)/);
+});
+
+test('a quiet stop of every runtime forgets in-flight attach targets too', () => {
+  const src = fs.readFileSync('src/main/index.ts', 'utf8');
+  const body = fnBody(src, 'stopAllRuntimesQuietly');
+  assert.match(body, /pendingAttach\.clear\(\)/);
+  assert.match(body, /attachTarget\.clear\(\)/);
 });

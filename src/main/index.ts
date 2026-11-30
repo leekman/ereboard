@@ -378,6 +378,7 @@ const quietStops = new WeakSet<HarnessRuntime>();
 async function stopAllRuntimesQuietly(): Promise<void> {
   for (const rt of harnesses.all()) quietStops.add(rt);
   pendingAttach.clear();
+  attachTarget.clear();
   try { await harnesses.stopAll(); } catch (e) { console.error('[hive] stopAll:', e); }
 }
 
@@ -2689,12 +2690,20 @@ ipcMain.handle('integrations:test', async (_evt, payload: unknown) => {
 });
 
 // ─── IPC: config ────────────────────────────────────────────────────────────
-/** The config as a floor sees it: global settings, but `harnessHome` is the home
- *  of the floor's OWN hive (null: none yet). Waits for the floor's in-flight
+/** `config` as the floor `wc` sees it: global settings, but `harnessHome` is the
+ *  home of the floor's OWN hive (null: none yet), and `recentHives` is
+ *  normalized the same way so the current hive compares equal to its entry. */
+function floorConfigView(config: HarnessConfig, wc: Electron.WebContents): HarnessConfig {
+  const recents = config.recentHives
+    ? [...new Set(config.recentHives.filter((h) => typeof h === 'string' && h).map((h) => normalizeHome(h)))]
+    : config.recentHives;
+  return { ...config, harnessHome: senderHomeSync(wc), recentHives: recents };
+}
+/** The per-floor config view (floorConfigView), after the floor's in-flight
  *  attach, so a just-opened floor never reads "no home" and shows onboarding. */
 async function configForSender(wc: Electron.WebContents): Promise<HarnessConfig> {
-  const rt = await runtimeForSenderReady(wc);
-  return { ...readConfig(), harnessHome: rt?.home ?? null };
+  await runtimeForSenderReady(wc);
+  return floorConfigView(readConfig(), wc);
 }
 ipcMain.handle('config:get', (evt): Promise<HarnessConfig> => configForSender(evt.sender));
 ipcMain.handle('config:update', (evt, patch: Partial<HarnessConfig>) => {
@@ -4971,7 +4980,8 @@ app.on('before-quit', (e) => {
 onConfigWritten((config) => {
   for (const w of allWindows) {
     if (w.isDestroyed() || w.webContents.isDestroyed()) continue;
-    w.webContents.send('config:changed', config);
+    // Per-floor view: the raw global harnessHome must never replace a floor's own.
+    w.webContents.send('config:changed', floorConfigView(config, w.webContents));
   }
 });
 
