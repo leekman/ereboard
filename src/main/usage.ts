@@ -26,6 +26,7 @@
  * (and inherits the known Sonnet-hardcoded pricing limitation, which Oscar fixes
  * in exactly one place — his provider); it is NOT recomputed downstream.
  */
+import { qualify } from './agentKeys';
 import { readAgentUsage } from './transcript';
 
 /** One cumulative usage snapshot for an agent. The identical row that Oscar
@@ -55,7 +56,7 @@ export interface AgentUsageSample {
 /** The seam both backends implement. */
 export interface UsageProvider {
   /** PRIMARY pull. Returns a cumulative snapshot, or null when unknown. */
-  getAgentUsage(agentId: string): AgentUsageSample | null;
+  getAgentUsage(agentId: string, hiveKey?: string): AgentUsageSample | null;
   /** ADDITIVE push (OTel backend only). Optional; the stub omits it. */
   onAgentUsage?(cb: (sample: AgentUsageSample) => void): () => void;
 }
@@ -123,18 +124,23 @@ export class CumulativeSampleGate {
   private readonly last = new Map<string, string>();
 
   /** True when this sample differs from the last one admitted for the agent. */
-  admits(sample: AgentUsageSample): boolean {
+  admits(sample: AgentUsageSample, hiveKey?: string): boolean {
     const signature = [
       sample.sessionId, sample.input, sample.output,
       sample.cacheRead, sample.cacheCreation, sample.model, sample.usd
     ].join('|');
-    if (this.last.get(sample.agentId) === signature) return false;
-    this.last.set(sample.agentId, signature);
+    if (this.last.get(this.keyOf(sample.agentId, hiveKey)) === signature) return false;
+    this.last.set(this.keyOf(sample.agentId, hiveKey), signature);
     return true;
   }
 
   /** Drop an agent's memory (archived/despawned) so the map cannot grow forever. */
-  forget(agentId: string): void {
-    this.last.delete(agentId);
+  forget(agentId: string, hiveKey?: string): void {
+    this.last.delete(this.keyOf(agentId, hiveKey));
+  }
+
+  /** Agent ids repeat across hives: the gate memory is per (hive, agent). */
+  private keyOf(agentId: string, hiveKey?: string): string {
+    return hiveKey ? qualify(hiveKey, agentId) : agentId;
   }
 }

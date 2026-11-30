@@ -23,6 +23,8 @@ import { join } from 'node:path';
 export interface CommandHistoryRow {
   id: number;
   agentId: string;
+  /** Key of the hive the prompt was typed in; null for a row nobody could attribute. */
+  harness: string | null;
   cwd: string | null;
   text: string;
   ts: number;
@@ -64,8 +66,20 @@ const MIGRATIONS: Array<(db: Database.Database) => void> = [
       );
       CREATE INDEX IF NOT EXISTS idx_ch_agent_ts ON command_history(agent_id, ts DESC);
     `);
+  },
+  // → user_version 2: agent ids repeat across hives, so each prompt is also
+  // keyed by the hive it was typed in. Legacy rows stay NULL until the boot-time
+  // PersistStore.migrateCommandHistoryHarness(legacyKey) attributes them.
+  (db) => {
+    addHarnessColumn(db);
   }
 ];
+
+function addHarnessColumn(db: Database.Database): void {
+  const cols = db.prepare("PRAGMA table_info('command_history')").all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === 'harness')) db.exec('ALTER TABLE command_history ADD COLUMN harness TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_ch_harness_agent_ts ON command_history(harness, agent_id, ts DESC)');
+}
 
 export class PersistStore {
   private db: Database.Database | null = null;
@@ -136,31 +150,42 @@ export class PersistStore {
 
   // ─── command history (net-new) ─────────────────────────────────────────────
 
-  /** Record one submitted prompt. Empty text or missing agent id are ignored. */
-  addHistory(entry: { agentId: string; cwd?: string | null; text: string }): void {
+  /** Attribute every history row recorded before hives were keyed to the hive
+   *  that was the only one then (`legacyKey`). Adds the `harness` column if a
+   *  DB somehow lacks it; only touches NULL rows, so it is idempotent. */
+  migrateCommandHistoryHarness(legacyKey: string): void {
     if (!this.db) return;
-    const text = (entry.text ?? '').trim();
-    if (!text || !entry.agentId) return;
-    this.db.prepare('INSERT INTO command_history (agent_id, cwd, text, ts) VALUES (?, ?, ?, ?)')
-      .run(entry.agentId, entry.cwd ?? null, text, Date.now());
+    addHarnessColumn(this.db);
+    this.db.prepare('UPDATE command_history SET harness = ? WHERE harness IS NULL').run(legacyKey);
   }
 
-  /** Most-recent-first history, optionally scoped to one agent. */
-  listHistory(agentId?: string, limit = 100): CommandHistoryRow[] {
+  /** Record one submitted prompt of hive `harness`. Empty text, missing agent id
+   *  or missing hive key are ignored. */
+  addHistory(entry: { harness: string; agentId: string; cwd?: string | null; text: string }): void {
+    if (!this.db) return;
+    const text = (entry.text ?? '').trim();
+    if (!text || !entry.agentId || !entry.harness) return;
+    this.db.prepare('INSERT INTO command_history (harness, agent_id, cwd, text, ts) VALUES (?, ?, ?, ?, ?)')
+      .run(entry.harness, entry.agentId, entry.cwd ?? null, text, Date.now());
+  }
+
+  /** Most-recent-first history of one hive, optionally scoped to one of its agents. */
+  listHistory(harness: string, agentId?: string, limit = 100): CommandHistoryRow[] {
     if (!this.db) return [];
     const lim = clampLimit(limit, 100);
     const rows = agentId
       ? this.db.prepare(
-          'SELECT id, agent_id AS agentId, cwd, text, ts FROM command_history WHERE agent_id = ? ORDER BY ts DESC, id DESC LIMIT ?'
-        ).all(agentId, lim)
+          'SELECT id, harness, agent_id AS agentId, cwd, text, ts FROM command_history WHERE harness = ? AND agent_id = ? ORDER BY ts DESC, id DESC LIMIT ?'
+        ).all(harness, agentId, lim)
       : this.db.prepare(
-          'SELECT id, agent_id AS agentId, cwd, text, ts FROM command_history ORDER BY ts DESC, id DESC LIMIT ?'
-        ).all(lim);
+          'SELECT id, harness, agent_id AS agentId, cwd, text, ts FROM command_history WHERE harness = ? ORDER BY ts DESC, id DESC LIMIT ?'
+        ).all(harness, lim);
     return rows as CommandHistoryRow[];
   }
 
-  /** Substring search over prompt text, most-recent-first. */
-  searchHistory(query: string, limit = 50): CommandHistoryRow[] {
+  /** Substring search over the prompts of one hive, most-recent-first. Scoped to
+   *  the hive (like listHistory): another hive's `god` prompts are not results. */
+  searchHistory(harness: string, query: string, limit = 50): CommandHistoryRow[] {
     if (!this.db) return [];
     const q = (query ?? '').trim();
     if (!q) return [];
@@ -168,8 +193,8 @@ export class PersistStore {
     // Escape LIKE wildcards so a literal % or _ in the query isn't a metachar.
     const needle = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
     return this.db.prepare(
-      "SELECT id, agent_id AS agentId, cwd, text, ts FROM command_history WHERE text LIKE ? ESCAPE '\\' ORDER BY ts DESC, id DESC LIMIT ?"
-    ).all(needle, lim) as CommandHistoryRow[];
+      "SELECT id, harness, agent_id AS agentId, cwd, text, ts FROM command_history WHERE harness = ? AND text LIKE ? ESCAPE '\\' ORDER BY ts DESC, id DESC LIMIT ?"
+    ).all(harness, needle, lim) as CommandHistoryRow[];
   }
 }
 

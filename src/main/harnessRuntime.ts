@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pausedAgentsOfHive } from './agentKeys';
 import { expandTilde } from './fs';
 import { harnessKey, normalizeHome } from './harnessKey';
 import type { RuntimeLike } from './harnessRegistry';
@@ -209,7 +210,7 @@ export class HarnessRuntime implements RuntimeLike {
         platform: process.platform
       });
     }
-    this.control.replaceAutoDeliveryPauses(c.autoDeliveryPausedAgents ?? []);
+    this.control.replaceAutoDeliveryPauses(pausedAgentsOfHive(this.key, c.autoDeliveryPausedAgents ?? []));
     this.hive.startRouter();
     this.hookServer.start();
     this.memory.start();

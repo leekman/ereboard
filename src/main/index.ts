@@ -33,6 +33,7 @@ import type { AgentMeta, HiveMessage, HiveTask } from './hive';
 import { HarnessRuntime, type WorkerRec } from './harnessRuntime';
 import { HarnessRegistry } from './harnessRegistry';
 import { harnessKey, normalizeHome } from './harnessKey';
+import { migratePausedAgents, withAutoDeliveryPaused } from './agentKeys';
 import { missionTargets, planLastRunMigration } from './missionTargets';
 import type { BreakerInput } from './breaker';
 import { CumulativeSampleGate, type UsageProvider } from './usage';
@@ -308,12 +309,15 @@ function hiveAgentIds(rt: HarnessRuntime): Set<string> {
   return ids;
 }
 
-/** The runtime an app-global agent-keyed signal (telemetry) belongs to: the hive
- *  whose live PTY runs that agent, else the hive whose registry knows it, else
- *  the only running hive. TODO(T8): telemetry carries `hive.key` and this
- *  guesswork goes. */
-function runtimeOwningAgent(agentId: string): HarnessRuntime | null {
+/** The runtime an app-global agent-keyed signal (telemetry) belongs to. With the
+ *  `hive.key` the agent's OTel resource carries it is exact (null when that
+ *  hive is not running: never guessed into another hive). Without one (an agent
+ *  spawned before the attribute existed) it is the legacy guess: the hive whose
+ *  live PTY runs that agent, else the hive whose registry knows it, else the
+ *  only running hive. */
+function runtimeOwningAgent(agentId: string, hiveKey?: string): HarnessRuntime | null {
   const all = harnesses.all();
+  if (hiveKey) return all.find((rt) => rt.key === hiveKey) ?? null;
   for (const rt of all) if (ptyForAgent(rt, agentId)) return rt;
   for (const rt of all) {
     try { if (rt.hive.registry().agents[agentId]) return rt; } catch { /* unreadable registry */ }
@@ -453,15 +457,16 @@ function releaseRuntimePtys(rt: HarnessRuntime): void {
 // from the registry of the hive that runs it.
 const telemetry = new TelemetryCollector({
   emit: (channel, payload) => {
-    const p = (payload ?? {}) as { agentId?: unknown; span?: { agentId?: unknown }; sample?: { agentId?: unknown } };
+    const p = (payload ?? {}) as { agentId?: unknown; hiveKey?: unknown; span?: { agentId?: unknown }; sample?: { agentId?: unknown } };
     const agentId = p.agentId ?? p.span?.agentId ?? p.sample?.agentId;
-    const rt = typeof agentId === 'string' ? runtimeOwningAgent(agentId) : (harnesses.all().length === 1 ? harnesses.all()[0] : null);
+    const hiveKey = typeof p.hiveKey === 'string' && p.hiveKey ? p.hiveKey : undefined;
+    const rt = typeof agentId === 'string' ? runtimeOwningAgent(agentId, hiveKey) : (harnesses.all().length === 1 ? harnesses.all()[0] : null);
     rt?.emit(channel, payload);
   },
-  resolveCwd: (agentId) => runtimeOwningAgent(agentId)?.hive.registry().agents[agentId]?.cwd ?? null,
+  resolveCwd: (agentId, hiveKey) => runtimeOwningAgent(agentId, hiveKey)?.hive.registry().agents[agentId]?.cwd ?? null,
   // D11: scopes the transcript fallback to this agent's own session instead of
   // summing every transcript in a (routinely shared) cwd.
-  resolveSessionId: (agentId) => runtimeOwningAgent(agentId)?.hive.lastSession(agentId)
+  resolveSessionId: (agentId, hiveKey) => runtimeOwningAgent(agentId, hiveKey)?.hive.lastSession(agentId)
 });
 // Usage provider (Seam 1) — the INTEGRATION swap: Oscar's telemetry collector (#7)
 // IS the provider, replacing Lane A's interim StubUsageProvider. Same
@@ -478,7 +483,7 @@ const grokLedgerGate = new CumulativeSampleGate();
 // Feed the breaker's api_error-storm trip from Oscar's OTel api_error spans —
 // Jim's one breaker input with no on-branch source (telemetry.onApiError seam),
 // routed to the breaker of the hive that runs the agent.
-telemetry.onApiError((agentId) => runtimeOwningAgent(agentId)?.breaker.recordError(agentId));
+telemetry.onApiError((agentId, hiveKey) => runtimeOwningAgent(agentId, hiveKey)?.breaker.recordError(agentId));
 // Legacy shared roster.json: no window reads or writes it any more (each floor
 // has its own per-repo roster, see `rosterForRepo`); kept for the reset archive.
 // Standing goals (re-read by HookServer on every UserPromptSubmit) search every
@@ -590,10 +595,10 @@ function teardownPty(rt: HarnessRuntime, id: string, opts: { keepWorktree?: bool
     // Drop breaker state so a dead agent can't leak/zombie a tripped level.
     try { rt.breaker.forget(agentId); } catch { /* best-effort */ }
     // A replacement using this id needs a new usage counter, not the dead PTY's.
-    try { telemetry.forgetAgent(agentId); } catch { /* best-effort */ }
+    try { telemetry.forgetAgent(agentId, rt.key); } catch { /* best-effort */ }
     // Same reason, for the Grok ledger gate: a respawned agent's first sample
     // must be admitted rather than matched against the dead one's last row.
-    try { grokLedgerGate.forget(agentId); } catch { /* best-effort */ }
+    try { grokLedgerGate.forget(agentId, rt.key); } catch { /* best-effort */ }
     // W1 — kill this agent's proxy-bridge sidecar (qwen), if any, so a dead
     // PTY never leaves an orphan loopback listener. No-op for non-proxy agents.
     try { rt.hive.stopProxyBridge(agentId); } catch (e) { console.error('[hive] stopProxyBridge failed:', e); }
@@ -1403,7 +1408,7 @@ function runBreakerBeat(rt: HarnessRuntime, progressWindowMs: number): void {
     // (ptyToAgent is set at spawn), so their breaker behavior is unchanged.
     if (a.isAssistant) continue;
     if (id !== reg.godId && !ptyForAgent(rt, id)) continue;
-    const sample = usageProvider.getAgentUsage(id);
+    const sample = usageProvider.getAgentUsage(id, rt.key);
     // #56: only append a ledger row for a LIVE session sample. A dead/orphaned
     // agent with a frozen transcript still yields a sample via the transcript
     // fallback, but with an EMPTY sessionId (aggregateLive returns null → no live
@@ -1416,7 +1421,7 @@ function runBreakerBeat(rt: HarnessRuntime, progressWindowMs: number): void {
       // duplicate-row risk moves from "is there a live session" to "did anything
       // change". Short-circuits before the gate for everyone else, leaving the
       // live-OTel path exactly as it was.
-      const moved = a.provider !== 'grok' || grokLedgerGate.admits(sample);
+      const moved = a.provider !== 'grok' || grokLedgerGate.admits(sample, rt.key);
       if (moved) rt.hive.appendCostLedger(sample); // ledger covers everyone incl. god
     }
     // Second source for the resume key. recordSession() is otherwise reachable
@@ -1435,7 +1440,7 @@ function runBreakerBeat(rt: HarnessRuntime, progressWindowMs: number): void {
     // collector under this agent's id — an idle parent supervising a hard-
     // working background fleet is progressing, not wedged. Observed live: the
     // one residual no-progress false positive after the #109 fixes.
-    const spans = telemetry.getSpans(id);
+    const spans = telemetry.getSpans(id, rt.key);
     const lastSpanAt = spans.length ? spans[spans.length - 1].ts : 0;
     inputs.push({
       agentId: id,
@@ -1473,7 +1478,7 @@ function writeFleetSnapshot(rt: HarnessRuntime): void {
   if (!rt.hive.enabled()) return;
   try {
     const reg = rt.hive.registry();
-    const snap = telemetry.snapshot();
+    const snap = telemetry.snapshot(rt.key);
     const usageById = new Map(snap.usage.map((u) => [u.agentId, u]));
     const now = Date.now();
     // Async + incremental; returns immediately and never throws into the timer.
@@ -3770,21 +3775,29 @@ ipcMain.handle('clipboard:saveImage', async () => {
 });
 
 // ─── IPC: command history (SQLite — every prompt submitted to an agent) ──────
-ipcMain.handle('history:add', (_evt, payload: unknown) => {
+// The hive is the sender's (never a renderer-supplied value).
+ipcMain.handle('history:add', (evt, payload: unknown) => {
   const p = (payload ?? {}) as { agentId?: unknown; cwd?: unknown; text?: unknown };
   if (typeof p.agentId !== 'string' || typeof p.text !== 'string') return { ok: false, error: 'invalid args' };
+  const rt = runtimeForSender(evt.sender);
+  if (!rt) return { ok: false, error: 'no hive' };
   try {
-    persist.addHistory({ agentId: p.agentId, cwd: typeof p.cwd === 'string' ? p.cwd : null, text: p.text });
+    persist.addHistory({ harness: rt.key, agentId: p.agentId, cwd: typeof p.cwd === 'string' ? p.cwd : null, text: p.text });
     return { ok: true };
   } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
 });
-ipcMain.handle('history:list', (_evt, agentId: unknown, limit: unknown) =>
-  persist.listHistory(
+ipcMain.handle('history:list', (evt, agentId: unknown, limit: unknown) => {
+  const rt = runtimeForSender(evt.sender);
+  return !rt ? [] : persist.listHistory(
+    rt.key,
     typeof agentId === 'string' && agentId ? agentId : undefined,
     typeof limit === 'number' ? limit : undefined
-  ));
-ipcMain.handle('history:search', (_evt, query: unknown, limit: unknown) =>
-  persist.searchHistory(typeof query === 'string' ? query : '', typeof limit === 'number' ? limit : undefined));
+  );
+});
+ipcMain.handle('history:search', (evt, query: unknown, limit: unknown) => {
+  const rt = runtimeForSender(evt.sender);
+  return !rt ? [] : persist.searchHistory(rt.key, typeof query === 'string' ? query : '', typeof limit === 'number' ? limit : undefined);
+});
 
 // ─── IPC: quit confirmation ─────────────────────────────────────────────────
 /** Tear the harness down and quit. Shared by the hard "kill all & quit" path
@@ -3975,24 +3988,23 @@ ipcMain.handle('hive:agentConversation', async (evt, agentId: unknown, offset: u
 // ─── IPC: live telemetry (the OTel collector — the locked usage-provider seam) ─
 // The fleet grid + span waterfall (#7B) read these; Lane A's breaker (#6)
 // consumes getAgentUsage in-process via the provider, not over IPC.
-// The collector is app-global; a floor only sees the agents its own hive knows.
-// (Agent ids are not hive-qualified yet — TODO(T8) — so two hives' `god` share
-// one entry until then.)
+// The collector is app-global and keys agents `key:agentId`; a floor reads its
+// own hive's entries (the sender's runtime key) and only agents that hive knows.
 ipcMain.handle('telemetry:usage', async (evt, agentId: unknown) => {
   if (typeof agentId !== 'string') return null;
   const rt = await runtimeForSenderReady(evt.sender);
-  return rt && hiveAgentIds(rt).has(agentId) ? telemetry.getAgentUsage(agentId) : null;
+  return rt && hiveAgentIds(rt).has(agentId) ? telemetry.getAgentUsage(agentId, rt.key) : null;
 });
 ipcMain.handle('telemetry:spans', async (evt, agentId: unknown) => {
   if (typeof agentId !== 'string') return [];
   const rt = await runtimeForSenderReady(evt.sender);
-  return rt && hiveAgentIds(rt).has(agentId) ? telemetry.getSpans(agentId) : [];
+  return rt && hiveAgentIds(rt).has(agentId) ? telemetry.getSpans(agentId, rt.key) : [];
 });
 ipcMain.handle('telemetry:snapshot', async (evt) => {
   const rt = await runtimeForSenderReady(evt.sender);
   if (!rt) return { usage: [], spans: {} };
   const ids = hiveAgentIds(rt);
-  const snap = telemetry.snapshot();
+  const snap = telemetry.snapshot(rt.key);
   return {
     usage: snap.usage.filter((u) => ids.has(u.agentId)),
     spans: Object.fromEntries(Object.entries(snap.spans).filter(([id]) => ids.has(id)))
@@ -4022,14 +4034,13 @@ ipcMain.handle('control:pause', async (evt, agentId: unknown, on: unknown) => {
   return ctl.snapshot(agentId);
 });
 ipcMain.handle('control:autoDelivery', async (evt, agentId: unknown, paused: unknown) => {
-  const ctl = (await runtimeForSenderReady(evt.sender))?.control;
-  if (typeof agentId !== 'string' || !ctl) return null;
+  const rt = await runtimeForSenderReady(evt.sender);
+  if (typeof agentId !== 'string' || !rt) return null;
   const on = paused === true;
-  ctl.pauseAutoDelivery(agentId, on);
-  const current = new Set(readConfig().autoDeliveryPausedAgents ?? []);
-  if (on) current.add(agentId); else current.delete(agentId);
-  writeConfig({ autoDeliveryPausedAgents: Array.from(current).sort() });
-  return ctl.snapshot(agentId);
+  rt.control.pauseAutoDelivery(agentId, on);
+  // Persisted qualified (`key:agentId`): `god` of another hive is untouched.
+  writeConfig({ autoDeliveryPausedAgents: withAutoDeliveryPaused(rt.key, agentId, on, readConfig().autoDeliveryPausedAgents ?? []) });
+  return rt.control.snapshot(agentId);
 });
 ipcMain.handle('control:resume', async (evt, agentId: unknown) => {
   const ctl = (await runtimeForSenderReady(evt.sender))?.control;
@@ -4475,10 +4486,9 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
  *  provider — 0 when unknown. Mirrors the breaker's `tokensOf`. Used only by the
  *  (default-off) per-worker token cap. */
 function workerTokensUsed(rt: HarnessRuntime, workerId: string): number {
-  // Only a worker of this hive. TODO(T8): telemetry keyed by hive — today the
-  // collector's key is the agent id alone.
+  // Only a worker of this hive, read under this hive's telemetry key.
   if (!rt.liveWorkers.has(workerId)) return 0;
-  const s = usageProvider.getAgentUsage(workerId);
+  const s = usageProvider.getAgentUsage(workerId, rt.key);
   return s ? s.input + s.output + s.cacheRead + s.cacheCreation : 0;
 }
 
@@ -4811,7 +4821,7 @@ function runWorkerWakeBeat(rt: HarnessRuntime): void {
     }
     // One telemetry read per worker per beat: with no live OTel the collector
     // falls back to the transcript (registry + transcript directory reads).
-    const usage = telemetry.getAgentUsage(agentId);
+    const usage = telemetry.getAgentUsage(agentId, rt.key);
     facts.push({
       agentId,
       isGod: agentId === reg.godId,
@@ -4826,7 +4836,7 @@ function runWorkerWakeBeat(rt: HarnessRuntime): void {
       // but it does prove the CLI exports telemetry (Claude Code only), which
       // is what lets the stall rule read "no turn" as evidence. Other engines
       // show their turns through hook events, which the watchdog hears itself.
-      lastActivityAt: activityEvidenceAt({ usage, spans: telemetry.getSpans(agentId) }),
+      lastActivityAt: activityEvidenceAt({ usage, spans: telemetry.getSpans(agentId, rt.key) }),
       hasTelemetry: usage !== null,
       oldestMailAt
     });
@@ -4978,6 +4988,24 @@ function onSystemResume(reason: string): void {
   }, 15_000);
 }
 
+/** Boot-time, once, before any runtime starts: the per-agent stores that were
+ *  keyed by bare agent id (paused auto-delivery, command history) are attributed
+ *  to the one hive they could have belonged to, `config.harnessHome`. No
+ *  configured home → nothing to attribute to, data untouched. Idempotent. */
+function migrateAgentKeyedStores(): void {
+  const home = readConfig().harnessHome;
+  if (!home) return;
+  const legacyKey = harnessKey(home);
+  try {
+    const paused = readConfig().autoDeliveryPausedAgents;
+    if (paused?.length) {
+      const migrated = migratePausedAgents(paused, legacyKey);
+      if (migrated.length !== paused.length || migrated.some((e, i) => e !== paused[i])) writeConfig({ autoDeliveryPausedAgents: migrated });
+    }
+  } catch (e) { console.error('[migrate] autoDeliveryPausedAgents:', e); }
+  try { persist.migrateCommandHistoryHarness(legacyKey); } catch (e) { console.error('[migrate] command_history:', e); }
+}
+
 app.whenReady().then(async () => {
   // A cold-start deep link (Windows/Linux) rides in on OUR argv.
   const startupHireLink = process.argv.find((a) => a.startsWith('ereboard://'));
@@ -4987,6 +5015,7 @@ app.whenReady().then(async () => {
   // Guarded: a DB failure (e.g. a bad native build) must degrade to defaults,
   // never block app startup.
   try { persist.open(); } catch (e) { console.error('[db] open failed:', e); }
+  migrateAgentKeyedStores();
   // The hive (if harnessHome is configured) starts with the first window
   // attached to it — see createWindow / attachFloor.
   // Survive sleep/lock. macOS freezes libuv timers during true system sleep, so a

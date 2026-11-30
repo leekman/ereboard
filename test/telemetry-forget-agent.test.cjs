@@ -104,5 +104,5 @@ test('teardown resets telemetry when it forgets breaker state', () => {
   assert.ok(start !== -1 && end > start, 'teardown block not found in index.ts');
   const afterBreakerReset = activeSource.slice(start, end);
 
-  assert.match(afterBreakerReset, /telemetry\.forgetAgent\(agentId\)/);
+  assert.match(afterBreakerReset, /telemetry\.forgetAgent\(agentId, rt\.key\)/);
 });

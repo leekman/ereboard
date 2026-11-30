@@ -235,7 +235,8 @@ export interface HarnessConfig {
    *  required, so it's never silently lost — only user-disabled). */
   compactMaintenanceSeeded?: boolean;
   /** Agent ids whose automatic inbox/queue delivery is paused. Pending messages
-   *  stay durable until the operator explicitly resumes delivery. */
+   *  stay durable until the operator explicitly resumes delivery. Entries are
+   *  hive-qualified (`<hive key>:<agent id>`, see agentKeys.ts). */
   autoDeliveryPausedAgents?: string[];
   /** Passed to every spawned agent as `--max-turns <n>` when set; unset = no cap
    *  (Claude Code's default). A coarse runaway guard independent of the breaker. */

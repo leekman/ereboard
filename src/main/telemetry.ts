@@ -30,6 +30,7 @@ import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { qualify, unqualify } from './agentKeys';
 import { readAgentUsage } from './transcript';
 import { normalizeModel } from './pricing';
 
@@ -82,9 +83,9 @@ export interface ToolSpan {
 
 /** The normalized event pushed to the renderer over `telemetry:event`. */
 export type TelemetryEvent =
-  | { kind: 'usage'; sample: AgentUsageSample }
-  | { kind: 'tool_result'; span: ToolSpan }
-  | { kind: 'api_error'; agentId: string; sessionId: string; ts: number; error: string };
+  | { kind: 'usage'; sample: AgentUsageSample; hiveKey?: string }
+  | { kind: 'tool_result'; span: ToolSpan; hiveKey?: string }
+  | { kind: 'api_error'; agentId: string; sessionId: string; ts: number; error: string; hiveKey?: string };
 
 /** Cold-start backfill returned by `snapshot()`. */
 export interface TelemetrySnapshot {
@@ -118,14 +119,14 @@ export interface TelemetryCollectorOptions {
   /** Sink for renderer-facing events (set to `webContents.send`). No-op in tests. */
   emit?: (channel: string, payload: unknown) => void;
   /** Resolve an agent's cwd (from the hive registry) for the transcript fallback. */
-  resolveCwd?: (agentId: string) => string | null;
+  resolveCwd?: (agentId: string, hiveKey?: string) => string | null;
   /** Resolve an agent's CURRENT Claude Code session id (from the hive registry)
    *  for the transcript fallback (D11). Without this, the fallback can only
    *  fall back further to summing every `.jsonl` ever written in the agent's
    *  cwd — correct for a lone agent in its own directory, but a shared/reused
    *  cwd (the common case for hive workers) pulls in every other agent's and
    *  every past session's history too. */
-  resolveSessionId?: (agentId: string) => string | undefined;
+  resolveSessionId?: (agentId: string, hiveKey?: string) => string | undefined;
 }
 
 export class TelemetryCollector {
@@ -134,20 +135,23 @@ export class TelemetryCollector {
   private readonly host: string;
   private readonly port: number;
   private readonly emit?: (channel: string, payload: unknown) => void;
-  private readonly resolveCwd?: (agentId: string) => string | null;
-  private readonly resolveSessionId?: (agentId: string) => string | undefined;
+  private readonly resolveCwd?: (agentId: string, hiveKey?: string) => string | null;
+  private readonly resolveSessionId?: (agentId: string, hiveKey?: string) => string | undefined;
 
   /** sessionId → running accumulation. */
   private readonly sessions = new Map<string, SessionAccum>();
-  /** agentId → its sessionIds (lets getAgentUsage aggregate across --resume). */
+  /** Agent key → its sessionIds (lets getAgentUsage aggregate across --resume).
+   *  The agent key is `qualify(hive.key, agentId)` when the agent's OTel resource
+   *  carries `hive.key`, the bare agent id for an agent spawned before that
+   *  attribute existed (legacy bucket). */
   private readonly agentSessions = new Map<string, Set<string>>();
-  /** agentId → ring buffer of recent tool spans. */
+  /** Agent key (as above) → ring buffer of recent tool spans. */
   private readonly spans = new Map<string, ToolSpan[]>();
   /** Push subscribers (Lane A breaker + dashboard). */
   private readonly usageSubs = new Set<(s: AgentUsageSample) => void>();
   /** api_error subscribers — feeds Lane A's breaker error-storm trip (#6), which
    *  has no input source of its own (hook payloads don't expose api errors). */
-  private readonly apiErrorSubs = new Set<(agentId: string) => void>();
+  private readonly apiErrorSubs = new Set<(agentId: string, hiveKey?: string) => void>();
 
   constructor(opts: TelemetryCollectorOptions = {}) {
     this.host = opts.host ?? '127.0.0.1';
@@ -188,14 +192,14 @@ export class TelemetryCollector {
   /** Pull (contract primary). OTel-live aggregate preferred; transcript fallback
    *  when an agent has no live telemetry yet (e.g. spawned before the feature, or
    *  telemetry off). Returns null only when neither source has anything. */
-  getAgentUsage(agentId: string): AgentUsageSample | null {
-    const live = this.aggregateLive(agentId);
+  getAgentUsage(agentId: string, hiveKey?: string): AgentUsageSample | null {
+    const live = this.aggregateLive(agentId, hiveKey);
     if (live) return live;
     // Grok before the transcript read: a hook-bridge agent has no Claude
     // transcript to fall back TO, and its own file carries a real cost rather
     // than an estimate. Returns null for everyone else, so the Claude path is
     // reached unchanged.
-    return this.grokFallback(agentId) ?? this.transcriptFallback(agentId);
+    return this.grokFallback(agentId, hiveKey) ?? this.transcriptFallback(agentId, hiveKey);
   }
 
   /** Push (additive, OTel-only). Fires the agent's fresh aggregate whenever new
@@ -208,7 +212,7 @@ export class TelemetryCollector {
   /** In-process api_error feed for Lane A's breaker (#6). At integration:
    *  `telemetry.onApiError((agentId) => breaker.recordError(agentId))`. Returns
    *  an unsubscribe fn. */
-  onApiError(cb: (agentId: string) => void): () => void {
+  onApiError(cb: (agentId: string, hiveKey?: string) => void): () => void {
     this.apiErrorSubs.add(cb);
     return () => this.apiErrorSubs.delete(cb);
   }
@@ -223,30 +227,56 @@ export class TelemetryCollector {
    *  flight when the PTY dies can land after this call and recreate the dead
    *  session's entries. The window is milliseconds and the next teardown
    *  clears it, so it is left unguarded rather than carrying a tombstone. */
-  forgetAgent(agentId: string): void {
-    const sessionIds = this.agentSessions.get(agentId);
+  forgetAgent(agentId: string, hiveKey?: string): void {
+    const k = this.agentKey(agentId, hiveKey);
+    const sessionIds = this.agentSessions.get(k);
     if (sessionIds) {
       for (const sessionId of sessionIds) this.sessions.delete(sessionId);
     }
-    this.agentSessions.delete(agentId);
-    this.spans.delete(agentId);
+    this.agentSessions.delete(k);
+    this.spans.delete(k);
   }
 
   /** Recent tool spans for the per-agent waterfall (#7B.2), oldest→newest. */
-  getSpans(agentId: string): ToolSpan[] {
-    return this.spans.get(agentId)?.slice() ?? [];
+  getSpans(agentId: string, hiveKey?: string): ToolSpan[] {
+    return this.spans.get(this.agentKey(agentId, hiveKey))?.slice() ?? [];
   }
 
-  /** Everything the renderer needs on cold start (it missed the live pushes). */
-  snapshot(): TelemetrySnapshot {
+  /** Everything the renderer needs on cold start (it missed the live pushes).
+   *  With `hiveKey`: that hive's agents, plus legacy (hive-less) agents that no
+   *  qualified entry of the hive shadows. Samples and span keys carry the BARE
+   *  agent id, as the renderer knows it. Without it: every entry. */
+  snapshot(hiveKey?: string): TelemetrySnapshot {
+    const mine = (k: string): boolean => {
+      if (hiveKey === undefined) return true;
+      const { key, agentId } = unqualify(k);
+      return key === hiveKey || (key === undefined && !this.agentSessions.has(qualify(hiveKey, agentId)) && !this.spans.has(qualify(hiveKey, agentId)));
+    };
     const usage: AgentUsageSample[] = [];
-    for (const agentId of this.agentSessions.keys()) {
-      const s = this.aggregateLive(agentId);
+    for (const k of this.agentSessions.keys()) {
+      if (!mine(k)) continue;
+      const s = this.aggregateKey(k);
       if (s) usage.push(s);
     }
     const spans: Record<string, ToolSpan[]> = {};
-    for (const [agentId, ring] of this.spans) spans[agentId] = ring.slice();
+    for (const [k, ring] of this.spans) {
+      if (mine(k)) spans[unqualify(k).agentId] = ring.slice();
+    }
     return { usage, spans };
+  }
+
+  /** Map key of an agent: its hive-qualified entry when telemetry has seen one,
+   *  else the bare-id legacy bucket (agents spawned before `hive.key` existed,
+   *  or when no hive is given). */
+  private agentKey(agentId: string, hiveKey?: string): string {
+    if (hiveKey) {
+      const q = qualify(hiveKey, agentId);
+      if (this.agentSessions.has(q) || this.spans.has(q)) return q;
+      // Nothing yet for this hive's agent: a legacy entry is only a fallback
+      // when it exists, otherwise stay on the qualified key (new data lands there).
+      if (!this.agentSessions.has(agentId) && !this.spans.has(agentId)) return q;
+    }
+    return agentId;
   }
 
   // ─── HTTP plumbing ──────────────────────────────────────
@@ -305,7 +335,7 @@ export class TelemetryCollector {
   private ingestMetrics(body: unknown): void {
     const root = body as { resourceMetrics?: ResourceMetrics[] };
     if (!Array.isArray(root?.resourceMetrics)) return;
-    const touched = new Set<string>(); // agentIds with new data this batch
+    const touched = new Map<string, { agentId: string; hiveKey?: string }>(); // agent keys with new data this batch
     for (const rm of root.resourceMetrics) {
       const resAttrs = flattenAttrs(rm.resource?.attributes);
       for (const sm of rm.scopeMetrics ?? []) {
@@ -316,7 +346,9 @@ export class TelemetryCollector {
             const agentId = str(attrs['agent.id']) || str(resAttrs['agent.id']);
             const sessionId = str(attrs['session.id']);
             if (!agentId || !sessionId) continue;
-            const accum = this.session(agentId, sessionId);
+            const hiveKey = str(attrs['hive.key']) || str(resAttrs['hive.key']) || undefined;
+            const k = hiveKey ? qualify(hiveKey, agentId) : agentId;
+            const accum = this.session(k, agentId, sessionId);
             const model = normalizeModel(str(attrs['model']));
             if (model) accum.model = model;
             accum.ts = Date.now();
@@ -328,16 +360,16 @@ export class TelemetryCollector {
                 case 'cacheRead': accum.cacheRead += value; break;
                 case 'cacheCreation': accum.cacheCreation += value; break;
               }
-              touched.add(agentId);
+              touched.set(k, { agentId, hiveKey });
             } else if (metric.name === 'claude_code.cost.usage') {
               accum.usd += value;
-              touched.add(agentId);
+              touched.set(k, { agentId, hiveKey });
             }
           }
         }
       }
     }
-    for (const agentId of touched) this.publishUsage(agentId);
+    for (const [k, who] of touched) this.publishUsage(k, who.hiveKey);
   }
 
   private ingestLogs(body: unknown): void {
@@ -352,6 +384,8 @@ export class TelemetryCollector {
           const agentId = str(attrs['agent.id']) || str(resAttrs['agent.id']);
           const sessionId = str(attrs['session.id']);
           if (!agentId) continue;
+          const hiveKey = str(attrs['hive.key']) || str(resAttrs['hive.key']) || undefined;
+          const k = hiveKey ? qualify(hiveKey, agentId) : agentId;
           if (name === 'tool_result') {
             const span: ToolSpan = {
               agentId,
@@ -362,17 +396,17 @@ export class TelemetryCollector {
               durationMs: numAttr(attrs['duration_ms']),
               decision: undefined
             };
-            this.pushSpan(span);
-            this.emit?.('telemetry:event', { kind: 'tool_result', span } satisfies TelemetryEvent);
+            this.pushSpan(k, span);
+            this.emit?.('telemetry:event', { kind: 'tool_result', span, hiveKey } satisfies TelemetryEvent);
           } else if (name === 'tool_decision') {
             // Attach the accept/reject decision to the most recent span, and emit.
             const decision = str(attrs['decision']) === 'reject' ? 'reject' : 'accept';
-            const ring = this.spans.get(agentId);
+            const ring = this.spans.get(k);
             if (ring?.length) ring[ring.length - 1].decision = decision;
           } else if (name === 'api_error' || (name && name.includes('error'))) {
             const error = str(attrs['error']) || str(attrs['message']) || name;
-            for (const cb of this.apiErrorSubs) { try { cb(agentId); } catch { /* subscriber threw */ } }
-            this.emit?.('telemetry:event', { kind: 'api_error', agentId, sessionId, ts: Date.now(), error } satisfies TelemetryEvent);
+            for (const cb of this.apiErrorSubs) { try { cb(agentId, hiveKey); } catch { /* subscriber threw */ } }
+            this.emit?.('telemetry:event', { kind: 'api_error', agentId, sessionId, ts: Date.now(), error, hiveKey } satisfies TelemetryEvent);
           }
         }
       }
@@ -381,30 +415,36 @@ export class TelemetryCollector {
 
   // ─── Accumulation helpers ──────────────────────────────────────────────────
 
-  private session(agentId: string, sessionId: string): SessionAccum {
+  private session(k: string, agentId: string, sessionId: string): SessionAccum {
     let accum = this.sessions.get(sessionId);
     if (!accum) {
       accum = { agentId, model: '', ts: Date.now(), input: 0, output: 0, cacheRead: 0, cacheCreation: 0, usd: 0 };
       this.sessions.set(sessionId, accum);
     }
-    let set = this.agentSessions.get(agentId);
-    if (!set) { set = new Set(); this.agentSessions.set(agentId, set); }
+    let set = this.agentSessions.get(k);
+    if (!set) { set = new Set(); this.agentSessions.set(k, set); }
     set.add(sessionId);
     return accum;
   }
 
-  private pushSpan(span: ToolSpan): void {
-    let ring = this.spans.get(span.agentId);
-    if (!ring) { ring = []; this.spans.set(span.agentId, ring); }
+  private pushSpan(k: string, span: ToolSpan): void {
+    let ring = this.spans.get(k);
+    if (!ring) { ring = []; this.spans.set(k, ring); }
     ring.push(span);
     if (ring.length > SPAN_RING_CAP) ring.splice(0, ring.length - SPAN_RING_CAP);
   }
 
   /** Sum an agent's live sessions into one cumulative sample (sessionId/model =
    *  the most recently active session). Null if the agent has no live data. */
-  private aggregateLive(agentId: string): AgentUsageSample | null {
-    const set = this.agentSessions.get(agentId);
+  private aggregateLive(agentId: string, hiveKey?: string): AgentUsageSample | null {
+    return this.aggregateKey(this.agentKey(agentId, hiveKey));
+  }
+
+  /** aggregateLive for an already-resolved map key; the sample carries the bare agent id. */
+  private aggregateKey(k: string): AgentUsageSample | null {
+    const set = this.agentSessions.get(k);
     if (!set || set.size === 0) return null;
+    const agentId = unqualify(k).agentId;
     const out: AgentUsageSample = {
       agentId, sessionId: '', ts: 0, input: 0, output: 0, cacheRead: 0, cacheCreation: 0, model: '', usd: 0
     };
@@ -436,10 +476,10 @@ export class TelemetryCollector {
    *  reading as "no live session" to the #56 cost-ledger dedup gate in
    *  index.ts (`if (sample?.sessionId) appendCostLedger(...)`); the resolved id
    *  is used only to filter the read, never surfaced as if it were live OTel. */
-  private transcriptFallback(agentId: string): AgentUsageSample | null {
-    const cwd = this.resolveCwd?.(agentId);
+  private transcriptFallback(agentId: string, hiveKey?: string): AgentUsageSample | null {
+    const cwd = this.resolveCwd?.(agentId, hiveKey);
     if (!cwd) return null;
-    const sessionId = this.resolveSessionId?.(agentId);
+    const sessionId = this.resolveSessionId?.(agentId, hiveKey);
     if (!sessionId) return null;
     const u = readAgentUsage(cwd, { sessionId });
     if (!u.inputTokens && !u.outputTokens && !u.cacheReadTokens && !u.cacheWriteTokens) return null;
@@ -482,9 +522,9 @@ export class TelemetryCollector {
    * that '' was guarding against is handled where the row is written, by the
    * delta gate in index.ts.
    */
-  private grokFallback(agentId: string): AgentUsageSample | null {
-    const cwd = this.resolveCwd?.(agentId);
-    const sessionId = this.resolveSessionId?.(agentId);
+  private grokFallback(agentId: string, hiveKey?: string): AgentUsageSample | null {
+    const cwd = this.resolveCwd?.(agentId, hiveKey);
+    const sessionId = this.resolveSessionId?.(agentId, hiveKey);
     if (!cwd || !sessionId) return null;
     const file = join(homedir(), '.grok', 'sessions', encodeURIComponent(cwd), sessionId, 'usage.json');
     try {
@@ -516,11 +556,11 @@ export class TelemetryCollector {
     }
   }
 
-  private publishUsage(agentId: string): void {
-    const sample = this.aggregateLive(agentId);
+  private publishUsage(k: string, hiveKey?: string): void {
+    const sample = this.aggregateKey(k);
     if (!sample) return;
     for (const cb of this.usageSubs) { try { cb(sample); } catch { /* subscriber threw */ } }
-    this.emit?.('telemetry:event', { kind: 'usage', sample } satisfies TelemetryEvent);
+    this.emit?.('telemetry:event', { kind: 'usage', sample, hiveKey } satisfies TelemetryEvent);
   }
 }
 
@@ -543,7 +583,7 @@ interface ResourceLogs { resource?: { attributes?: OtelKV[] }; scopeLogs?: { log
  *  user.email, user.account_id/uuid, organization.id, user.id) is ignored, so
  *  nothing this module emits can carry identity. */
 const ATTR_ALLOWLIST = new Set([
-  'agent.id', 'agent.name', 'session.id', 'model', 'type',
+  'agent.id', 'agent.name', 'hive.key', 'session.id', 'model', 'type',
   'tool_name', 'success', 'duration_ms', 'decision', 'event.name', 'error', 'message'
 ]);
 
