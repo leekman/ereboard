@@ -250,7 +250,7 @@ function TaskCard({ task, accent, assigneeName, onOpen, onDismiss }: {
         <span style={{ width: 4, flexShrink: 0, background: accent, boxShadow: 'inset -1px 0 0 var(--cth-ink-700)' }} />
         <span style={{ flex: 1, minWidth: 0, padding: '6px 18px 6px 7px', display: 'flex', flexDirection: 'column', gap: 2 }}>
           {/* The id the god writes into tasks.json (bmt-12, or a synthetic
-              t-xxxx). Cards get referred to by id in dispatches and in Slack,
+              t-xxxx). Cards get referred to by id in dispatches,
               so it has to be readable without opening the detail view. Mono
               because it's an identifier you retype. Sits inside the text
               column, so the 18px right padding keeps it clear of the ✕ and

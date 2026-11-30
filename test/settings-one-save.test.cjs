@@ -84,9 +84,9 @@ test('the divider between Connections sections is defined once too', () => {
 });
 
 test('no integration was removed from Connections', () => {
-  // The founder was explicit: nothing is deleted from this tab.
-  for (const key of ['settings.connections.slack', 'settings.connections.webhooks']) {
+  // The founder was explicit: nothing but Slack is deleted from this tab.
+  for (const key of ['settings.connections.webhooks']) {
     assert.ok(MODAL.includes(key), `${key} vanished from the Connections tab`);
   }
-  assert.match(MODAL, /slackStart|slackStop/, 'the Slack lifecycle controls are gone');
+  assert.doesNotMatch(MODAL, /slack/i, 'the Slack controls are gone');
 });

@@ -4,7 +4,7 @@
  * The agent-facing text the hive injects has to be runnable BY THE AGENT, on the
  * platform the agent is running on. Two habits were silently Windows-only breakage:
  *
- *  - POSIX `$VAR` references (`"$HIVE_NODE" "$KG_CLI" search …`, the Slack reply
+ *  - POSIX `$VAR` references (`"$HIVE_NODE" "$KG_CLI" search …`, the KG
  *    command). Under cmd.exe `$FOO` expands to nothing and under PowerShell to an
  *    undefined variable, so those instructions were dead on every Windows floor.
  *  - String-concatenated separators (`${dir}/inbox/`), which told a Windows agent

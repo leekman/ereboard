@@ -106,7 +106,6 @@ test('renderer task actions never send a whole stale ledger back to main', () =>
   assert.match(sources[0], /hivePatchTask\s*\(/);
   assert.match(sources[1], /hivePatchTask\s*\(/);
   assert.match(sources[2], /hiveDeleteTask\s*\(/);
-  assert.match(sources[3], /hiveAddTask\s*\(/);
 });
 
 test('webhook dispatch appends via atomic addTask, not a stale whole-ledger rewrite', () => {

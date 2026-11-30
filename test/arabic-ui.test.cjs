@@ -203,7 +203,6 @@ test('no Arabic string is left as its English source', () => {
   // path the user types, or a pure format string — translating any of them
   // would make the UI wrong, not more Arabic.
   const SAME_ON_PURPOSE = new Set([
-    'settings.connections.slack',            // product name
     'onboarding.providerBlurb.claude',       // "Claude Code — Anthropic": two product names
     'onboarding.providerBlurb.codex',
     'onboarding.providerBlurb.antigravity',

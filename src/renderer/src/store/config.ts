@@ -91,14 +91,6 @@ export interface HarnessConfig {
    *  while away (battery cost; best on AC). Default off = survive + catch up on
    *  resume. Mirrors the main-process field (src/main/config.ts). */
   strongKeepalive?: boolean;
-  slackEnabled?: boolean;
-  slackSigningSecret?: string;
-  slackBotToken?: string;
-  slackChannelId?: string;
-  slackPort?: number;
-  /** Opt-in app/voice-initiated proactive Slack posting (default OFF). Mirrors
-   *  src/main/config.ts; the Slack-origin done-reply round-trip is never gated. */
-  slackProactivePosting?: boolean;
   /** Legacy voice fields (Free Flow + Realtime voice removed in this fork); kept
    *  optional so configs written by older builds still load. */
   freeflowEnabled?: boolean;

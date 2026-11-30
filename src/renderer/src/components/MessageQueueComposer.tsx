@@ -124,7 +124,7 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
   const queueIt = () => {
     if (!canSend) return;
     // Prepend an "Attached files:" block using the same path-based convention as
-    // the Slack inbound path (useHive.ts) so agents Read the files directly.
+    // the same path-based convention so agents Read the files directly.
     const body = attachments.length
       ? (text.trim()
           ? `${text}\n\nAttached files:\n`

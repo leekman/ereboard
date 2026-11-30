@@ -162,7 +162,7 @@ export interface CircuitBreakerConfig {
 
 /** Enterprise Knowledge Graph (multimodal context store + agent access tool).
  *  The user ingests their own documents/images/PDFs; agents query them on demand
- *  via the `kg` CLI. Opt-in like the heartbeat/Slack features — `enabled` gates
+ *  via the `kg` CLI. Opt-in like the heartbeat feature — `enabled` gates
  *  everything (no env injected, no prompt line, no store touched when off). See
  *  docs/design/knowledge-graph.md. */
 export interface KnowledgeGraphConfig {
@@ -258,7 +258,7 @@ export interface HarnessConfig {
   /** Passed to every spawned agent as `--max-turns <n>` when set; unset = no cap
    *  (Claude Code's default). A coarse runaway guard independent of the breaker. */
   maxTurns?: number;
-  /** Max concurrent god-triggered ephemeral Slack workers; extra spawn-requests
+  /** Max concurrent god-triggered ephemeral workers; extra spawn-requests
    *  wait in the queue (natural backpressure, a resource backstop). Default 4. */
   maxConcurrentWorkers?: number;
   /** Minutes an ephemeral worker may produce NO output before the reaper kills it
@@ -319,22 +319,6 @@ export interface HarnessConfig {
   providerBaseUrls?: Partial<Record<AgentProvider, string>>;
   /** Per-CLI-provider default model slug, used to pre-fill the model picker. */
   providerDefaultModels?: Partial<Record<AgentProvider, string>>;
-  /** Master toggle for the Slack → Michael's-queue integration. */
-  slackEnabled?: boolean;
-  /** Slack app signing secret (Basic Information → Signing Secret). Never logged. */
-  slackSigningSecret?: string;
-  /** Bot token (xoxb-…) — only needed if the bot ever replies; optional for now. */
-  slackBotToken?: string;
-  /** Restrict ingestion to one channel id; empty/undefined = any channel. */
-  slackChannelId?: string;
-  /** Local HTTP port the webhook server binds to (default 3847). */
-  slackPort?: number;
-  /** Opt-in: allow APP/VOICE-INITIATED proactive posting into Slack (e.g. the
-   *  renderer's "queued" acknowledgement). DEFAULT OFF per the human directive
-   *  "stop posting into Slack by default". This does NOT gate the Slack-ORIGIN
-   *  done-reply round-trip (a user @-mention → task → result posted back to that
-   *  thread) or an agent's own direct in-thread reply — those always stay on. */
-  slackProactivePosting?: boolean;
 
   // ─── Legacy voice fields ───────────────────────────────────────────────────
   /** Free Flow dictation + Realtime voice were removed in this fork. These stay
@@ -427,12 +411,6 @@ const DEFAULTS: HarnessConfig = {
   multiWindow: true,
   tvShowOffices: false,
   officeTheme: 'office',
-  slackEnabled: false,
-  slackSigningSecret: undefined,
-  slackBotToken: undefined,
-  slackChannelId: undefined,
-  slackPort: undefined,
-  slackProactivePosting: false,
   webhookEnabled: false,
   webhookSecret: undefined,
   webhookPort: undefined,
@@ -566,6 +544,9 @@ export function readConfig(): HarnessConfig {
   try {
     const raw = readFileSync(p, 'utf8');
     const parsed = JSON.parse(raw);
+    // Keys of removed features (Slack) are dropped on read, so the next write
+    // no longer carries them.
+    for (const k of Object.keys(parsed)) if (k.startsWith('slack')) delete parsed[k];
     return normalizeStoredHomes(migrateTriggersV1(withTriggerDefaults({ ...DEFAULTS, ...parsed })));
   } catch {
     return withTriggerDefaults({ ...DEFAULTS });
@@ -597,7 +578,7 @@ function normalizeStoredHomes(cfg: HarnessConfig): HarnessConfig {
 
 /** Announces every saved setting, so a screen showing one can update.
  *
- *  Settings, Slack, voice and notifications each save by their own route, and
+ *  Settings, voice and notifications each save by their own route, and
  *  all of them end up writing the file below — so one subscription here covers
  *  every setting rather than the ones anybody remembered to wire up. */
 type ConfigWriteListener = (next: HarnessConfig) => void;
@@ -615,7 +596,7 @@ function persistConfig(next: HarnessConfig): HarnessConfig {
   // leaves either the old config.json or the new one, never half of either. A
   // bare writeFileSync truncates the live file first, and readConfig maps any
   // unparseable config.json to factory defaults — one torn write would wipe
-  // harnessHome, the Slack/webhook secrets and every saved setting. Same
+  // harnessHome, the webhook secrets and every saved setting. Same
   // discipline as roster.ts and hive.ts atomicWriteJson.
   const tmp = `${p}.tmp-${Math.random().toString(36).slice(2, 10)}`;
   try {

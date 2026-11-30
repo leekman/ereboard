@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Knowledge Graph core + agent-CLI tests. Self-contained, no test framework —
- * run with `node test/kg-core.test.cjs` (mirrors test/slack.test.cjs).
+ * run with `node test/kg-core.test.cjs`.
  * Exercises: tokenize/chunk/score, the ingest→store→search round-trip for the
  * two v1 modalities (text + image), list/get/remove, and the real `kg.cjs` CLI
  * an agent invokes (proving the out-of-process retrieval path end to end).

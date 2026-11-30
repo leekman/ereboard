@@ -41,7 +41,6 @@ import { PersistStore } from './db';
 import { readAgentUsage, readContextTokens, seedSessionTranscript, resolveSessionCwd, projectDir } from './transcript';
 import { readConversation } from './conversation';
 import { listIssues, listCIRuns } from './github';
-import { SlackWebhookServer, SlackReplyServer, postSlackReply, type SlackEventFile } from './slack';
 import {
   WebhookServer,
   type WebhookDispatch, type WebhookEndpointRef, type WebhookInbound, type WebhookTaskStatus
@@ -358,7 +357,7 @@ const reflector = new MemoryReflector(
 // net-new command history. Opened in whenReady, closed in the teardown blocks.
 const persist = new PersistStore();
 /** The PRIMARY window — the one running the hive/god orchestration and the sink
- *  for process-global timer events (missions, breaker, Slack ingestion). It is
+ *  for process-global timer events (missions, breaker, webhook ingestion). It is
  *  the most-recently-focused live window, so global events follow the user.
  *  Additional "floor" windows are tracked in `allWindows` below. */
 let mainWindow: BrowserWindow | null = null;
@@ -393,7 +392,6 @@ interface WorkerRec {
   workerId: string;       // == the PTY id == hive agent id (`worker-<reqId>`)
   reqId: string;          // the spawn-request id
   name?: string;          // display name (for the worker tab)
-  slack?: { channel: string; thread_ts: string };
   baseBranch: string;     // the branch its worktree was cut from (for ahead-of-base)
   spawnedAt: number;      // epoch ms
   releasing?: boolean;    // kill issued; awaiting teardownPty (skip re-processing)
@@ -438,7 +436,6 @@ interface PreservedWorktree {
   subdir?: string;        // sub-project node_modules link to unlink before the gc check
   baseBranch: string;     // re-checked against this for "integrated yet?"
   scratchDir: string | null; // HIVE_ROOT/agents/<workerId> — removed alongside the worktree
-  slack?: { channel: string; thread_ts: string };
   preservedAt: number;    // epoch ms
 }
 /** Preserved worker worktrees awaiting integration, keyed by worktree path. The GC
@@ -538,19 +535,10 @@ function teardownPty(id: string, opts: { keepWorktree?: boolean } = {}): void {
 }
 
 /** Send an inform to the god agent (the human's proxy). The ephemeral-worker
- *  controller uses this to surface every terminal failure AND to carry the Slack
- *  {channel,thread_ts} so god can post a 'couldn't complete' reply — closing the
- *  Slack loop (the success path is the worker replying in-thread itself). */
-function informGod(subject: string, body: string, slack?: { channel: string; thread_ts: string }): void {
+ *  controller uses this to surface every terminal failure. */
+function informGod(subject: string, body: string): void {
   try {
-    const slackLine = slack
-      // The bundled-node launcher, spelled as an ABSOLUTE PATH — NOT bare `node`
-      // (absent from the PATH of any machine whose node comes from nvm) and NOT
-      // `$HIVE_NODE` (POSIX-only: cmd.exe/PowerShell expand it to nothing, so the
-      // whole reply command was dead on Windows).
-      ? `\n\n[SLACK] Close the loop — post a reply to channel ${slack.channel} thread ${slack.thread_ts} via:\n  "${hive.nodeCommand()}" "${slackReplyScriptPath()}" --channel ${slack.channel} --thread ${slack.thread_ts} --text "<your message>"`
-      : '';
-    hive.send({ to: 'god', act: 'inform', subject, body: body + slackLine }, 'ephemeral-worker');
+    hive.send({ to: 'god', act: 'inform', subject, body }, 'ephemeral-worker');
   } catch (e) {
     console.error('[worker] informGod failed:', e);
   }
@@ -571,14 +559,13 @@ async function finalizeWorkerWorktree(wtPath: string, origCwd: string, worker: W
       // the worker is gone from liveWorkers by now, so its identity lives here.
       preservedWorktrees.set(wtPath, {
         workerId: worker.workerId, wtPath, origCwd, subdir, baseBranch: worker.baseBranch,
-        scratchDir: workerScratchDir(worker.workerId), slack: worker.slack, preservedAt: Date.now()
+        scratchDir: workerScratchDir(worker.workerId), preservedAt: Date.now()
       });
       informGod(
         `[worker worktree preserved] ${worker.workerId}`,
         `Ephemeral worker ${worker.workerId} ended but its worktree holds unintegrated work, so it was NOT auto-removed (you are the sole integrator).\n`
         + `Worktree: ${wtPath}\nBranch: ${work.branch}\nState: ${work.detail}\n`
-        + `Review/merge it — it will be auto-reclaimed once its work lands in ${worker.baseBranch}, or remove it now with: git -C "${origCwd}" worktree remove "${wtPath}"`,
-        worker.slack
+        + `Review/merge it — it will be auto-reclaimed once its work lands in ${worker.baseBranch}, or remove it now with: git -C "${origCwd}" worktree remove "${wtPath}"`
       );
       return;
     }
@@ -593,7 +580,7 @@ async function finalizeWorkerWorktree(wtPath: string, origCwd: string, worker: W
     // the scratch after a window — same throttled path the preserved case uses.
     preservedWorktrees.set(wtPath, {
       workerId: worker.workerId, wtPath, origCwd, subdir, baseBranch: worker.baseBranch,
-      scratchDir: workerScratchDir(worker.workerId), slack: worker.slack, preservedAt: Date.now()
+      scratchDir: workerScratchDir(worker.workerId), preservedAt: Date.now()
     });
   } catch (e) {
     console.error('[worker] finalizeWorkerWorktree threw (worktree left in place):', e);
@@ -1410,395 +1397,13 @@ function liveWebContents(): Electron.WebContents | null {
   return null;
 }
 
-// ─── Slack webhook server (Slack message → Michael's queue) ──────────────────
-/** The running Slack ingestion server, or null when disabled/stopped. */
-let slackServer: SlackWebhookServer | null = null;
-/** The loopback-only reply endpoint (lets the bundled helper post back to Slack
- *  without ever seeing the bot token). Lifecycle is tied to `slackServer`. */
-let slackReplyServer: SlackReplyServer | null = null;
-/** Last public tunnel URL handed out — persisted so Settings can re-show the
- *  Request URL after a reopen (Slack reuses it until the server is stopped). */
-let lastSlackUrl: string | undefined;
-
-/** AUTONOMOUS REQUEST PROTOCOL — built PER MESSAGE (not a static const) so it can
- *  embed the request's concrete `channel`, `thread_ts`, and the resolved helper
- *  path. Prepended (server-side, authoritatively) to the working instruction god
- *  reads for any Slack-origin request: there is no interactive human at the
- *  keyboard, so god must route fast, delegate WITH the exact reply command (so the
- *  worker posts its real result back into THIS thread itself), stay autonomous,
- *  and only block on enumerated high-severity actions. Prepended to god's PROMPT
- *  only — the human-facing kanban card TITLE stays the user's raw text (the
- *  renderer keeps them split). Trailing space is intentional so the user's message
- *  reads naturally after it. */
-function buildAutonomousRequestProtocol(channel: string, threadTs: string, helperPath: string): string {
-  return `[AUTONOMOUS REQUEST PROTOCOL — this request arrived via Slack; no interactive human is watching] Handle it under this protocol:
-1. ROUTE FAST — triage and hand this to the single most-relevant agent right away. CHECK THE LIVE ROSTER FIRST (active agents in registry.json + their state in fleet.json) and prefer an EXISTING agent that fits — especially when the request names one ("ask Pam…", "have Jim…"): route to that agent and only spawn a new one if none is a sensible fit. Decompose only if it genuinely needs several. Don't sit on it.
-2. DELEGATE WITH THE REPLY HANDLE — tell that agent to do the work autonomously AND to post its result back to THIS Slack thread itself when done, using exactly: "${hive.nodeCommand()}" "${helperPath}" --channel ${channel} --thread ${threadTs} --text "<substantive result>" (that first path is the harness's bundled Node, already resolved for this machine — pass it verbatim; bare "node" is not on the hook/agent PATH on many machines.)
-3. AUTONOMOUS EXECUTION — no interactive questions. PAUSE/ask ONLY for high-severity actions: pushing to main or any remote; buying or spawning infrastructure or paid services; deleting an existing repo, file, or folder it did not create. Stay READ-ONLY at critical infrastructure and git-push-type changes unless explicitly approved.
-4. DIRECT, SUBSTANTIVE REPLY — the agent posts a real Slack-mrkdwn answer (short *bold* headline + the actual outcome/specifics/links), NEVER a bare "done"/":white_check_mark:".
-5. REPORT TO GOD — the agent then tells you (Michael) what it did.
-6. ASYNC QUESTIONS — if a decision is genuinely needed, don't block: post the question + numbered OPTIONS to the thread via that reply command, and record {q, options, askedAt (ISO + day & time), thread_ts ${threadTs}} so the threaded human reply correlates back and resumes.
-The user's message starts now: `;
-}
-
-// ─── Slack done-notifier (Slack-origin task → done → one summary reply) ───────
-/** Polls the shared kanban (hive/tasks.json) for Slack-origin tasks that reach
- *  'done' and posts ONE summary reply into the originating thread. Lifecycle is
- *  tied to `slackServer`. OUTBOUND-only: it never touches inbound queue/lanes. */
-let slackDoneTimer: ReturnType<typeof setInterval> | null = null;
-/** Re-entrancy guard so a slow post can't overlap the next tick. */
-let slackDonePolling = false;
-/** Task ids already notified — exactly-once across re-reads AND restarts. Lazily
- *  loaded from / persisted to `slackDoneNotifiedPath()`. */
-let slackDoneNotified: Set<string> | null = null;
-/** Ids already 'done' when the observer started — baselined (never notified) so a
- *  summary only ever fires on a live …→done transition, not on pre-existing dones. */
-let slackDoneBaseline: Set<string> | null = null;
-/** thread_ts values an agent has ALREADY answered directly via the loopback
- *  `/reply` endpoint. The done-summary poller skips these — the agent's own
- *  substantive reply already landed in-thread, so the poller is a fallback, not a
- *  duplicator (this is what stops the bare/duplicate `:white_check_mark:` posts). */
-const directlyRepliedThreads = new Set<string>();
-
-/** Absolute path to the bundled `md-slack-reply.cjs` helper. Packaged: under
- *  `process.resourcesPath` (electron-builder extraResources). Dev: the repo's
- *  `resources/` dir, resolved from the app path. */
-function slackReplyScriptPath(): string {
-  return app.isPackaged
-    ? join(process.resourcesPath, 'md-slack-reply.cjs')
-    : join(app.getAppPath(), 'resources', 'md-slack-reply.cjs');
-}
-
 /** W3 — the bundled read-only `skills/` source dir copied into each agent's
- *  `.claude/skills/` at spawn. Same packaged/dev resolution as the helpers above.
- *  Tolerated-missing until lp-manifest (Kevin) populates it (the hive copy is a
- *  no-op on an absent dir). */
+ *  `.claude/skills/` at spawn. Tolerated-missing until lp-manifest (Kevin)
+ *  populates it (the hive copy is a no-op on an absent dir). */
 function skillsResourceDir(): string {
   return app.isPackaged
     ? join(process.resourcesPath, 'skills')
     : join(app.getAppPath(), 'resources', 'skills');
-}
-
-/** Where the helper discovers `{ port, token }` for the loopback endpoint. Kept
- *  under userData (NOT the git repo, NOT mined into MemPalace). */
-function slackReplyConfigPath(): string {
-  return join(app.getPath('userData'), 'slack-reply.json');
-}
-
-/** Ledger of task ids whose done-summary has already been posted. Ids ONLY — no
- *  secret ever lands here. Under userData (out of the repo, out of MemPalace). */
-function slackDoneNotifiedPath(): string {
-  return join(app.getPath('userData'), 'slack-done-notified.json');
-}
-
-/** Directory where downloaded Slack attachments are saved (out of repo, out of MemPalace). */
-function slackFilesDir(): string {
-  return join(app.getPath('userData'), 'slack-files');
-}
-
-/** Per-file download size cap — reject files larger than 10 MB before writing. */
-const SLACK_FILE_MAX_BYTES = 10 * 1024 * 1024;
-/** Socket inactivity timeout for Slack file downloads (matches fetchText.ts's 12s). */
-const SLACK_DOWNLOAD_TIMEOUT_MS = 12_000;
-
-/** Sanitize a Slack filename: keep only the basename, replace non-safe chars,
- *  prefix with a random hex tag to prevent collisions and path-traversal attacks. */
-function sanitizeSlackFilename(name: string | undefined, tag: string): string {
-  const safe = (typeof name === 'string' && name)
-    ? basename(name).replace(/[^\w.\-]/g, '_').replace(/^\.+/, '_').slice(0, 200) || 'file'
-    : 'file';
-  return `${tag}-${safe}`;
-}
-
-/**
- * Download a single Slack private file into slackFilesDir() using the bot token.
- * Returns the local path on success, null on any failure (size limit, network, etc.).
- * The bot token is used only in the Authorization header and is NEVER logged.
- */
-function downloadSlackFile(
-  file: SlackEventFile,
-  botToken: string,
-  destDir: string
-): Promise<{ path: string; name: string; mimetype: string } | null> {
-  return new Promise((resolve) => {
-    const tag = randomBytes(4).toString('hex');
-    const filename = sanitizeSlackFilename(file.name, tag);
-    const destPath = join(destDir, filename);
-    const name = file.name ?? filename;
-    const mimetype = file.mimetype ?? 'application/octet-stream';
-
-    try {
-      mkdirSync(destDir, { recursive: true });
-    } catch {
-      resolve(null);
-      return;
-    }
-
-    let urlObj: URL;
-    try {
-      urlObj = new URL(file.url_private);
-    } catch {
-      resolve(null);
-      return;
-    }
-    if (urlObj.protocol !== 'https:') { resolve(null); return; }
-
-    const req = httpsRequest(
-      { hostname: urlObj.hostname, path: urlObj.pathname + urlObj.search, method: 'GET',
-        headers: { authorization: `Bearer ${botToken}` } },
-      (res) => {
-        if (res.statusCode && res.statusCode >= 400) {
-          res.resume(); // drain response body
-          resolve(null);
-          return;
-        }
-        let written = 0;
-        let aborted = false;
-        const stream = createWriteStream(destPath);
-        res.on('data', (chunk: Buffer) => {
-          if (aborted) return;
-          written += chunk.length;
-          if (written > SLACK_FILE_MAX_BYTES) {
-            aborted = true;
-            stream.destroy();
-            try { unlinkSync(destPath); } catch { /* best-effort cleanup */ }
-            res.destroy();
-            resolve(null);
-            return;
-          }
-          stream.write(chunk);
-        });
-        res.on('end', () => {
-          if (aborted) return;
-          stream.end(() => resolve({ path: destPath, name, mimetype }));
-        });
-        res.on('error', () => { stream.destroy(); resolve(null); });
-        stream.on('error', () => { res.destroy(); resolve(null); });
-      }
-    );
-    req.on('error', () => resolve(null));
-    // Node has no default socket timeout: a peer that accepts the connection but
-    // never responds would leave this promise pending forever, and onMessage
-    // awaits the download — after the webhook already 200-acked Slack — so the
-    // inbound message would be silently dropped. Destroy with an error so the
-    // 'error' handler resolves null (a dropped attachment, not a dropped message).
-    req.setTimeout(SLACK_DOWNLOAD_TIMEOUT_MS, () => req.destroy(new Error('timed out')));
-    req.end();
-  });
-}
-
-/**
- * Download all raw Slack files (up to cap) and return the local-path file list.
- * Failures are silently dropped — a partial list is still useful to the agent.
- */
-async function downloadSlackFiles(
-  rawFiles: SlackEventFile[],
-  botToken: string | undefined
-): Promise<{ path: string; name: string; mimetype: string }[]> {
-  if (!rawFiles.length || !botToken) return [];
-  const destDir = slackFilesDir();
-  const results = await Promise.all(
-    rawFiles.map((f) => downloadSlackFile(f, botToken, destDir))
-  );
-  return results.filter((r): r is { path: string; name: string; mimetype: string } => r !== null);
-}
-
-function loadSlackDoneNotified(): Set<string> {
-  try {
-    const arr = JSON.parse(readFileSync(slackDoneNotifiedPath(), 'utf8'));
-    if (Array.isArray(arr)) return new Set(arr.filter((x): x is string => typeof x === 'string'));
-  } catch { /* missing/corrupt → start empty */ }
-  return new Set();
-}
-
-function persistSlackDoneNotified(set: Set<string>): void {
-  try { writeFileSync(slackDoneNotifiedPath(), JSON.stringify([...set])); }
-  catch (e) { console.error('[slack] could not persist done-notify ledger:', e); }
-}
-
-/** Slack `chat.postMessage` errors that are permanent for this config — retrying
- *  can never make them succeed, so a failed post with one of these is recorded
- *  (not retried) to avoid flooding the log every 5s. Anything else is treated as
- *  transient and left to retry. */
-const TERMINAL_SLACK_ERRORS = new Set<string>([
-  'missing_scope', 'invalid_auth', 'not_authed', 'account_inactive',
-  'token_revoked', 'token_expired', 'no_permission', 'channel_not_found',
-  'not_in_channel', 'is_archived', 'restricted_action', 'org_login_required',
-]);
-
-/** The single in-thread summary for a finished task. Sourced from the task's
- *  result/description (falling back to the title), trimmed Slack-friendly. */
-function slackDoneSummary(task: HiveTask): string {
-  const body = (task.result ?? task.description ?? '').trim();
-  const head = `:white_check_mark: *${task.title}*`;
-  const text = body ? `${head}\n\n${body}` : head;
-  return text.length > 2800 ? `${text.slice(0, 2799)}…` : text;
-}
-
-/** One observation pass over the kanban. Posts a summary for any Slack-origin
- *  task that has newly reached 'done'. Best-effort and self-guarding — it must
- *  never throw into the timer, and the bot token never leaves this function. */
-async function pollSlackDoneTasks(): Promise<void> {
-  if (slackDonePolling) return;
-  const botToken = readConfig().slackBotToken;
-  if (!botToken) return; // can't post without the token — nothing to do
-  let tasks: HiveTask[];
-  try {
-    const ledger = hive.tasks() as { tasks?: HiveTask[] };
-    tasks = Array.isArray(ledger?.tasks) ? ledger.tasks : [];
-  } catch { return; } // unreadable/missing tasks.json → skip this tick
-
-  const notified = slackDoneNotified ?? (slackDoneNotified = loadSlackDoneNotified());
-
-  // First tick seeds the baseline (ids already done) and posts nothing — so we
-  // only ever fire on a transition observed live this session.
-  if (slackDoneBaseline === null) {
-    slackDoneBaseline = new Set(tasks.filter((t) => t.status === 'done').map((t) => t.id));
-    return;
-  }
-  const baseline = slackDoneBaseline;
-
-  slackDonePolling = true;
-  try {
-    for (const t of tasks) {
-      if (t.status !== 'done') continue;
-      if (baseline.has(t.id) || notified.has(t.id)) continue; // already handled
-      const slack = t.slack;
-      if (!slack || !slack.channel || !slack.thread_ts) continue; // non-Slack-origin → leave alone
-      // FALLBACK-ONLY: if the agent already posted a DIRECT reply into this thread
-      // (loopback /reply), the human has its substantive answer — don't double-post.
-      if (directlyRepliedThreads.has(slack.thread_ts)) { notified.add(t.id); persistSlackDoneNotified(notified); continue; }
-      // Never post a bare `:white_check_mark: *title*` with no substance: if the card
-      // carries neither a result nor a description, there is nothing meaningful to
-      // deliver — skip it (still under the FALLBACK contract).
-      if (!(t.result ?? t.description ?? '').trim()) { notified.add(t.id); persistSlackDoneNotified(notified); continue; }
-      const res = await postSlackReply({
-        botToken, channel: slack.channel, thread_ts: slack.thread_ts, text: slackDoneSummary(t)
-      });
-      if (res.ok) {
-        notified.add(t.id);
-        persistSlackDoneNotified(notified); // mark-on-success → exactly one delivered reply
-      } else if (res.error && TERMINAL_SLACK_ERRORS.has(res.error)) {
-        // A permanent config/auth error (e.g. the bot token lacks `chat:write`)
-        // will NEVER succeed — record the id so we stop hammering every tick, and
-        // log the reason once. Never log the token or message body.
-        notified.add(t.id);
-        persistSlackDoneNotified(notified);
-        console.error('[slack] done-summary post for task', t.id,
-          '— giving up (terminal error:', res.error + '). Fix the Slack bot scope/permissions; later tasks post once resolved.');
-      } else {
-        // Transient (network / rate-limit / unknown) → leave unmarked so a later
-        // tick retries. Log the id + error only; never the token or message body.
-        console.error('[slack] done-summary post failed for task', t.id, '-', res.error, '(will retry)');
-      }
-    }
-  } finally {
-    slackDonePolling = false;
-  }
-}
-
-/** Begin watching the kanban for Slack-origin done-transitions (idempotent). */
-function startSlackDoneObserver(): void {
-  if (slackDoneTimer) return;
-  slackDoneNotified = loadSlackDoneNotified();
-  slackDoneBaseline = null; // re-seed on the first tick of this session
-  slackDoneTimer = setInterval(() => { void pollSlackDoneTasks(); }, 5000);
-}
-
-/** Stop watching the kanban. Safe to call when not running. */
-function stopSlackDoneObserver(): void {
-  if (slackDoneTimer) { clearInterval(slackDoneTimer); slackDoneTimer = null; }
-  slackDoneBaseline = null;
-}
-
-/** Build a SlackWebhookServer from the current config and start it, replacing
- *  any running instance, and return the start result (incl. the public tunnel
- *  URL the user pastes into Slack). No-op + error result when the integration is
- *  disabled or the signing secret is unset. */
-async function startSlackServer(): Promise<{ ok: boolean; url?: string; error?: string }> {
-  const cfg = readConfig();
-  if (!cfg.slackEnabled || !cfg.slackSigningSecret) {
-    return { ok: false, error: 'slack disabled or missing signing secret' };
-  }
-  slackServer?.stop();
-  slackServer = new SlackWebhookServer({
-    port: cfg.slackPort && cfg.slackPort > 0 ? cfg.slackPort : 3847,
-    signingSecret: cfg.slackSigningSecret,
-    channelId: cfg.slackChannelId,
-    // Fires from the HTTP server's event loop (not the IPC thread); route through
-    // liveWebContents() so a message arriving during window teardown can't throw.
-    // Downloads any file attachments (bot token stays in main; local paths go to IPC).
-    onMessage: async (m) => {
-      const localFiles = await downloadSlackFiles(
-        m._rawFiles ?? [],
-        readConfig().slackBotToken
-      );
-      // `text` stays the user's RAW Slack text → drives the readable kanban card
-      // title. `autonomyPreamble` is the authoritative policy block the renderer
-      // prepends ONLY to god's working instruction (his PTY prompt), keeping the
-      // card title human-facing-clean. Built PER MESSAGE so the AUTONOMOUS REQUEST
-      // PROTOCOL carries THIS request's concrete channel, thread_ts, and the
-      // resolved helper path — god hands the worker an exact reply command.
-      // Server-side so it applies to every session.
-      const ipcMsg: { text: string; channel: string; ts: string; thread_ts: string; autonomyPreamble: string; files?: typeof localFiles } = {
-        text: m.text, channel: m.channel, ts: m.ts, thread_ts: m.thread_ts,
-        autonomyPreamble: buildAutonomousRequestProtocol(m.channel, m.thread_ts, slackReplyScriptPath())
-      };
-      if (localFiles.length > 0) ipcMsg.files = localFiles;
-      try { liveWebContents()?.send('slack:incomingMessage', ipcMsg); }
-      catch { /* window torn down */ }
-    }
-  });
-  const res = await slackServer.start();
-  // ok:false means we never bound the port → drop the instance. ok:true with no
-  // url just means the tunnel is unavailable; the local handler is still live.
-  if (!res.ok) { slackServer = null; return res; }
-  if (res.url) lastSlackUrl = res.url;
-  // Bring up the loopback reply endpoint (token-gated, never tunneled) and drop
-  // the discovery file for the bundled helper. Best-effort: reply path being
-  // unavailable must not sink ingestion.
-  await startSlackReplyServer();
-  // Begin watching the kanban for Slack-origin tasks that reach 'done', to post
-  // their one summary reply in-thread. OUTBOUND-only; never touches ingestion.
-  startSlackDoneObserver();
-  return res;
-}
-
-/** Start the loopback reply endpoint and write its `{ port, token }` to userData
- *  so `md-slack-reply.cjs` can reach it. The bot token is read lazily from config
- *  at reply time and never written to this file. */
-async function startSlackReplyServer(): Promise<void> {
-  slackReplyServer?.stop();
-  const token = randomBytes(24).toString('hex');
-  slackReplyServer = new SlackReplyServer({
-    token,
-    getBotToken: () => readConfig().slackBotToken,
-    // An agent posted a DIRECT substantive reply into this thread → record it so the
-    // done-summary poller skips it (the poller is a fallback, not a duplicator).
-    onReplied: (thread_ts) => { directlyRepliedThreads.add(thread_ts); }
-  });
-  const r = await slackReplyServer.start();
-  if (!r.ok || r.port === undefined) {
-    console.error('[slack] reply endpoint failed to start:', r.error);
-    slackReplyServer = null;
-    return;
-  }
-  try {
-    writeFileSync(slackReplyConfigPath(), JSON.stringify({ port: r.port, token }), { mode: 0o600 });
-  } catch (e) {
-    console.error('[slack] could not write reply config:', e);
-  }
-}
-
-/** Stop and forget the Slack server (+ reply endpoint). Best-effort; safe to call
- *  when not running. The last tunnel URL is retained so Settings keeps showing it. */
-function stopSlackServer(): void {
-  try { slackServer?.stop(); } catch (e) { console.error('[slack] stop failed:', e); }
-  slackServer = null;
-  try { slackReplyServer?.stop(); } catch (e) { console.error('[slack] reply stop failed:', e); }
-  slackReplyServer = null;
-  stopSlackDoneObserver();
-  try { if (existsSync(slackReplyConfigPath())) unlinkSync(slackReplyConfigPath()); } catch { /* noop */ }
 }
 
 // ─── Generic inbound webhook + status API (multi-endpoint) ───────────────────
@@ -1914,7 +1519,7 @@ function dispatchWebhookWork(arg: {
       ...(arg.tokenHash ? { webhook: { tokenHash: arg.tokenHash } } : {})
     };
     // addTask appends against the latest on-disk ledger and is idempotent by task
-    // id, so a concurrent card writer (Slack, god, voice, another webhook) can't
+    // id, so a concurrent card writer (god, voice, another webhook) can't
     // have its card lost to our stale whole-ledger overwrite. (writeTasks(...existing)
     // recreated exactly that race.) A fresh taskId never collides, so this always adds.
     hive.addTask(card);
@@ -2040,11 +1645,10 @@ function lookupWebhookStatus(token: string): WebhookTaskStatus | null {
 }
 
 // ─── Webhook done-observer (the OUTBOUND half of the trigger ledger) ─────────
-// Mirrors `pollSlackDoneTasks`: watch the kanban for webhook-origin cards that
-// reach 'done' and write the reply side of the conversation, tagged with the
+// Watch the kanban for webhook-origin cards that reach 'done' and write the reply side of the conversation, tagged with the
 // inbound row's correlationId so the UI can pair request ↔ response.
 //
-// Unlike the Slack poller there is no "baseline" of already-done ids: the LEDGER
+// There is no "baseline" of already-done ids: the LEDGER
 // is the record of what we've already paired, so a card that finished while the
 // app was closed still gets its outbound row on the next boot, and re-seeding
 // from the ledger makes a duplicate impossible.
@@ -3326,7 +2930,6 @@ async function changeHarnessHome(
   try { integrationBroker.stop(); } catch (e) { console.error('[changeHome] broker.stop:', e); }
   try { hive.stopRouter(); } catch (e) { console.error('[changeHome] stopRouter:', e); }
   try { hookServer.stop(); } catch (e) { console.error('[changeHome] hookServer.stop:', e); }
-  try { stopSlackServer(); } catch (e) { console.error('[changeHome] slack.stop:', e); }
   try { stopWebhookServer(); } catch (e) { console.error('[changeHome] webhook.stop:', e); }
   try { memory.stop(); } catch (e) { console.error('[changeHome] memory.stop:', e); }
   try { reflector.stop(); } catch (e) { console.error('[changeHome] reflector.stop:', e); }
@@ -3350,7 +2953,6 @@ async function changeHarnessHome(
       // repointed) so the user loses nothing, and surface the error — no relaunch.
       bootstrapHiveServices();
       const cfg = readConfig();
-      if (cfg.slackEnabled && cfg.slackSigningSecret) void startSlackServer();
       reconcileWebhookServer();
       return { ok: false, error: `Could not copy data: ${e instanceof Error ? e.message : String(e)}` };
     }
@@ -3373,7 +2975,6 @@ async function changeHarnessHome(
     await migrateLegacyRosterOfHome();
     bootstrapHiveServices();
     const cfg = readConfig();
-    if (cfg.slackEnabled && cfg.slackSigningSecret) void startSlackServer();
     reconcileWebhookServer();
     for (const w of BrowserWindow.getAllWindows()) {
       if (w.isDestroyed()) continue;
@@ -4168,7 +3769,7 @@ ipcMain.handle('kg:addFiles', async (evt) => {
 
 // ─── IPC: composer attachments (images + arbitrary files, attached by PATH) ──
 // The message queue pipes raw text into a Claude CLI PTY, so attachments travel
-// as a file PATH the agent reads with its Read tool (same convention as Slack).
+// as a file PATH the agent reads with its Read tool.
 // Picker offers an Images group + All Files.
 ipcMain.handle('dialog:attachFiles', async (evt) => {
   const win = BrowserWindow.fromWebContents(evt.sender);
@@ -4237,7 +3838,6 @@ function teardownAndQuit(): void {
   try { hive.stopRouter(); } catch (e) { console.error('[quit] stopRouter:', e); }
   try { hookServer.stop(); } catch (e) { console.error('[quit] hookServer.stop:', e); }
   try { telemetry.stop(); } catch (e) { console.error('[quit] telemetry.stop:', e); }
-  try { stopSlackServer(); } catch (e) { console.error('[quit] slack.stop:', e); }
   try { stopWebhookServer(); } catch (e) { console.error('[quit] webhook.stop:', e); }
   try { memory.stop(); } catch (e) { console.error('[quit] memory.stop:', e); }
   try { reflector.stop(); } catch (e) { console.error('[quit] reflector.stop:', e); }
@@ -4294,7 +3894,6 @@ ipcMain.handle('app:resetAll', () => {
   try { hive.stopRouter(); } catch (e) { console.error('[reset] stopRouter:', e); }
   try { hookServer.stop(); } catch (e) { console.error('[reset] hookServer.stop:', e); }
   try { telemetry.stop(); } catch (e) { console.error('[reset] telemetry.stop:', e); }
-  try { stopSlackServer(); } catch (e) { console.error('[reset] slack.stop:', e); }
   try { memory.stop(); } catch (e) { console.error('[reset] memory.stop:', e); }
   try { reflector.stop(); } catch (e) { console.error('[reset] reflector.stop:', e); }
   try { persist.close(); } catch (e) { console.error('[reset] persist.close:', e); }
@@ -4506,78 +4105,6 @@ ipcMain.handle('app:openExternal', async (_evt, url: unknown) => {
 ipcMain.handle('app:setLoginItem', (_evt, enabled: unknown) => {
   app.setLoginItemSettings({ openAtLogin: enabled === true });
   return app.getLoginItemSettings().openAtLogin;
-});
-
-// ─── IPC: Slack integration ─────────────────────────────────────────────────
-ipcMain.handle('slack:start', () => startSlackServer());
-/** Stop must survive a restart. Boot re-arms from `slackEnabled`, so stopping
- *  without clearing it silently brought the server back on the next launch —
- *  the user pressed Stop and Slack was live again.
- *
- *  Persist BEFORE tearing down. If the write throws (read-only volume, ENOSPC)
- *  the server is still up and the UI stays truthful; the other order leaves a
- *  dead server that still reads as Connected with the flag set, which is this
- *  same bug again with no error to show for it.
- *
- *  Only this handler clears the flag. changeHome / quit / reset call
- *  `stopSlackServer()` directly and must not: they are lifecycle, not a user
- *  turning the integration off. (Start persists the flag from the renderer, in
- *  `SettingsModal.startSlack`, not here.) */
-ipcMain.handle('slack:stop', () => {
-  writeConfig({ slackEnabled: false });
-  stopSlackServer();
-  return { ok: true };
-});
-/** Current connection state + last Request URL — lets Settings hydrate the
- *  "Connected" badge and re-show the persisted tunnel URL on reopen. */
-ipcMain.handle('slack:status', () => ({ running: slackServer != null, url: lastSlackUrl }));
-/** Absolute path to the bundled reply helper, for the prompt the office worker
- *  runs to post its summary back in-thread. No secret crosses this boundary. */
-ipcMain.handle('slack:replyScriptPath', () => slackReplyScriptPath());
-/** Renderer's immediate "queued" ack into the triggering Slack thread. The bot
- *  token stays in main — only channel/thread/text cross IPC. */
-ipcMain.handle('slack:reply', (_evt, arg: unknown) => {
-  const p = (arg ?? {}) as { channel?: unknown; thread_ts?: unknown; text?: unknown };
-  const cfg = readConfig();
-  // CLAUSE-3 (human: "stop posting into Slack by default"): this is the ONLY
-  // app/voice-INITIATED proactive Slack post (the renderer's "queued" ack). It is
-  // OFF unless the user opts in via Settings → Slack. The Slack-ORIGIN done-reply
-  // round-trip (done-poller) and an agent's own direct /reply are NOT routed
-  // through here, so they are unaffected and always stay on.
-  if (!cfg.slackProactivePosting) return { ok: false, error: 'app-initiated Slack posting disabled (enable in Settings → Slack)' };
-  const botToken = cfg.slackBotToken;
-  if (!botToken) return { ok: false, error: 'no bot token' };
-  if (typeof p.channel !== 'string' || typeof p.thread_ts !== 'string' || typeof p.text !== 'string') {
-    return { ok: false, error: 'channel, thread_ts, text required' };
-  }
-  // CLAUSE-1 (fix-slack-integration): an app-initiated send must target an
-  // EXPLICIT thread — reject a blank/whitespace channel or thread rather than
-  // letting it fall through to an implicit destination (the channel root).
-  if (!p.channel.trim() || !p.thread_ts.trim()) {
-    return { ok: false, error: 'explicit channel + thread_ts required' };
-  }
-  return postSlackReply({ botToken, channel: p.channel, thread_ts: p.thread_ts, text: p.text });
-});
-ipcMain.handle('slack:setConfig', (_evt, patch: unknown) => {
-  const p = (patch ?? {}) as {
-    signingSecret?: unknown; botToken?: unknown; channelId?: unknown; port?: unknown; enabled?: unknown;
-    proactivePosting?: unknown;
-  };
-  const next: Partial<HarnessConfig> = {};
-  // Trim string fields; an emptied field clears back to undefined.
-  if (typeof p.signingSecret === 'string') next.slackSigningSecret = p.signingSecret.trim() || undefined;
-  if (typeof p.botToken === 'string') next.slackBotToken = p.botToken.trim() || undefined;
-  if (typeof p.channelId === 'string') next.slackChannelId = p.channelId.trim() || undefined;
-  if (typeof p.port === 'number' && Number.isFinite(p.port)) next.slackPort = p.port;
-  if (typeof p.enabled === 'boolean') next.slackEnabled = p.enabled;
-  if (typeof p.proactivePosting === 'boolean') next.slackProactivePosting = p.proactivePosting;
-  writeConfig(next);
-  // Reconcile the running server: disabling (or clearing the secret) stops it. We
-  // deliberately do NOT auto-(re)start here — the user presses Start in Settings
-  // to fetch the fresh (ephemeral) tunnel URL.
-  const cfg = readConfig();
-  if (!cfg.slackEnabled || !cfg.slackSigningSecret) stopSlackServer();
-  return { ok: true };
 });
 
 // ─── IPC: Triggers — context (auto-compact / auto-clear) ────────────────────
@@ -4820,7 +4347,7 @@ ipcMain.handle('app:info', () => {
   return { version: app.getVersion(), changelog: top };
 });
 
-// ─── god-triggered ephemeral Slack workers ──────────────────────────────────
+// ─── god-triggered ephemeral workers ──────────────────────────────────
 // god drops a spawn-request JSON into HIVE_ROOT/spawn-requests/; MAIN polls that
 // queue (same cadence + atomic-rename archival as the hive router — reliability
 // over latency, no fs.watch/dedup needed), spins up a FRESH ISOLATED worker via
@@ -4828,8 +4355,7 @@ ipcMain.handle('app:info', () => {
 // path, then watches each worker for a terminal `act:"done"` (success → release)
 // or excessive idleness (reap). All teardown flows through teardownPty's
 // safety-gate, so a worker's worktree is never auto-removed while it holds
-// unintegrated work. Every terminal failure informs god WITH the Slack coords so
-// god closes the Slack loop; the success path is the worker replying in-thread.
+// unintegrated work. Every terminal failure informs god.
 
 /** A spawn-request god drops into HIVE_ROOT/spawn-requests/<id>.json. god authors
  *  these directly; `objective` and `cwd` are the only required fields. */
@@ -4841,7 +4367,6 @@ interface SpawnRequest {
   model?: string;                                     // optional --model override (Claude)
   cwd?: string;                                        // repo the worker (and its worktree) runs in
   name?: string;                                       // display name
-  slack?: { channel: string; thread_ts: string };     // reply target + where failures surface
   isolate?: boolean;                                   // default true (fresh worktree)
   tokenCap?: number;                                   // optional per-worker token cap (advisory P1)
   // Appearance on the office floor. Both optional and both validated renderer-side
@@ -4893,7 +4418,7 @@ function archiveRequest(filePath: string, sub: '.done' | '.failed'): void {
  *  Stale-done guard: agent dirs persist after teardown, so REUSING a reqId would
  *  leave a PRIOR worker's `done` sitting in this same dir. Without a guard that
  *  stale signal would release the new worker on its very first tick — before it
- *  does anything or replies — causing a silent Slack hang. So we only count a
+ *  does anything or replies — causing a silent hang. So we only count a
  *  `done` authored AFTER this worker spawned: by its `created_at` (the message's
  *  own timestamp), falling back to the file's mtime when `created_at` is missing
  *  or unparseable. When neither yields a usable timestamp we DON'T count it
@@ -4925,8 +4450,7 @@ function workerDoneAt(workerId: string, spawnedAt: number): number | null {
 }
 
 /** Spin up one ephemeral worker from a spawn-request. Terminal failures (bad
- *  request, missing CLI, spawn error) archive to .failed and inform god WITH the
- *  Slack coords so god can post a 'couldn't start' reply. On success the worker is
+ *  request, missing CLI, spawn error) archive to .failed and inform god. On success the worker is
  *  registered (for done-scan / reaping / safe teardown) and dispatched its
  *  objective via the standard inbox path. */
 async function processSpawnRequest(filePath: string): Promise<void> {
@@ -4939,10 +4463,8 @@ async function processSpawnRequest(filePath: string): Promise<void> {
     archiveRequest(filePath, '.failed');
     return;
   }
-  const slack = raw.slack && typeof raw.slack.channel === 'string' && typeof raw.slack.thread_ts === 'string'
-    ? { channel: raw.slack.channel, thread_ts: raw.slack.thread_ts } : undefined;
   const fail = (reason: string): void => {
-    informGod(`[worker spawn rejected] ${reason}`, `Spawn-request ${basename(filePath)} rejected: ${reason}.`, slack);
+    informGod(`[worker spawn rejected] ${reason}`, `Spawn-request ${basename(filePath)} rejected: ${reason}.`);
     archiveRequest(filePath, '.failed');
   };
 
@@ -5050,23 +4572,20 @@ async function processSpawnRequest(filePath: string): Promise<void> {
   // tokenCap is optional plumbing (default unlimited) — only a positive finite cap is kept.
   const tokenCap = typeof raw.tokenCap === 'number' && Number.isFinite(raw.tokenCap) && raw.tokenCap > 0
     ? raw.tokenCap : undefined;
-  liveWorkers.set(workerId, { workerId, reqId, name: meta.name, slack, baseBranch, spawnedAt: Date.now(), tokenCap });
+  liveWorkers.set(workerId, { workerId, reqId, name: meta.name, baseBranch, spawnedAt: Date.now(), tokenCap });
 
   // Dispatch the objective via the standard inbox path (zero new transport),
-  // reusing the autonomous-request preamble so the worker gets the exact Slack
-  // reply command + autonomy policy. `from: god` so the worker treats it as a god
+  // with an autonomy preamble. `from: god` so the worker treats it as a god
   // dispatch per its protocol.
   try {
-    const prefix = slack
-      ? buildAutonomousRequestProtocol(slack.channel, slack.thread_ts, slackReplyScriptPath())
-      : '[AUTONOMOUS WORKER TASK — no interactive human is watching. Work autonomously; do not ask interactive questions.] The task starts now: ';
+    const prefix = '[AUTONOMOUS WORKER TASK — no interactive human is watching. Work autonomously; do not ask interactive questions.] The task starts now: ';
     const suffix = `\n\n[CAPABILITIES] Before you start, consult your capability catalog — run the \`/capabilities\` skill (or read \`$AGENT_DIR/.claude/skills/capabilities/SKILL.md\`). It lists your temporal date-range skills (\`/today\`, \`/last30Days\`, \`/lastQuarter\`, …) and the integrations available to you (reached via the loopback broker) and how to call each. For any time-scoped work, resolve the dates with those skills instead of computing them by hand.\n\n[WORKER COMPLETION] When finished, signal done by sending ONE outbox message to god with "act":"done" and a short result summary — that releases this ephemeral worker (terminal closed; your branch is handed to god). Do NOT push to any remote; god is the sole integrator.`;
     hive.send({ to: workerId, conversation: `worker-${reqId}`, act: 'request', subject: meta.name, body: `${prefix}${objective}${suffix}` }, 'god');
   } catch (e) {
     console.error('[worker] dispatch send failed:', e);
   }
 
-  console.log(`[worker] spawned ${workerId} (cwd=${cwd}, base=${baseBranch}${slack ? ', slack' : ''})`);
+  console.log(`[worker] spawned ${workerId} (cwd=${cwd}, base=${baseBranch})`);
   archiveRequest(filePath, '.done');
 }
 
@@ -5119,8 +4638,7 @@ async function gcPreservedWorktrees(): Promise<void> {
       console.log(`[worker gc] reclaimed ${e.workerId} (${safe.detail})`);
       informGod(
         `[worker worktree reclaimed] ${e.workerId}`,
-        `The preserved worktree for ${e.workerId} is now integrated (${safe.detail}), so it and its scratch dir were garbage-collected.\nWorktree: ${e.wtPath}`,
-        e.slack
+        `The preserved worktree for ${e.workerId} is now integrated (${safe.detail}), so it and its scratch dir were garbage-collected.\nWorktree: ${e.wtPath}`
       );
     }
   } finally {
@@ -5185,8 +4703,7 @@ async function ephemeralWorkerTick(): Promise<void> {
             `[worker released — mail filed unread] ${workerId}`,
             `Worker ${workerId} signaled done and was released. These messages were still unread in its inbox and were filed under inbox/.done without an answer:\n`
             + lines.join('\n')
-            + `\nIf one of them is not the order it just completed, nobody is working on it — resend it to another agent or re-hire the worker.`,
-            rec.slack
+            + `\nIf one of them is not the order it just completed, nobody is working on it — resend it to another agent or re-hire the worker.`
           );
         }
         ptyManager.kill(workerId);
@@ -5203,8 +4720,7 @@ async function ephemeralWorkerTick(): Promise<void> {
           console.warn(`[worker] reaping ${workerId} — token cap (${used.toLocaleString()} > ${tokenCap.toLocaleString()})`);
           informGod(
             `[worker reaped — token cap] ${workerId}`,
-            `Worker ${workerId} used ${used.toLocaleString()} tokens (> its cap of ${tokenCap.toLocaleString()}) and was reaped. Any committed work on its branch is preserved for you.`,
-            rec.slack
+            `Worker ${workerId} used ${used.toLocaleString()} tokens (> its cap of ${tokenCap.toLocaleString()}) and was reaped. Any committed work on its branch is preserved for you.`
           );
           ptyManager.kill(workerId);
           teardownPty(workerId);
@@ -5218,8 +4734,7 @@ async function ephemeralWorkerTick(): Promise<void> {
         console.warn(`[worker] reaping idle ${workerId} (${Math.round(idleMs / 60000)}min idle)`);
         informGod(
           `[worker reaped — idle] ${workerId}`,
-          `Worker ${workerId} produced no output for ${Math.round(idleMs / 60000)} min (> the ${Math.round(idleTimeoutMs / 60000)} min cap) and never signaled done, so it was reaped. Any committed work on its branch is preserved for you.`,
-          rec.slack
+          `Worker ${workerId} produced no output for ${Math.round(idleMs / 60000)} min (> the ${Math.round(idleTimeoutMs / 60000)} min cap) and never signaled done, so it was reaped. Any committed work on its branch is preserved for you.`
         );
         ptyManager.kill(workerId);
         teardownPty(workerId);
@@ -5233,7 +4748,7 @@ async function ephemeralWorkerTick(): Promise<void> {
     //     orchestrator spin up agents unprompted is a SPEND decision, so the
     //     operator opts in. The gate sits HERE, on intake, and not on the watcher
     //     itself, because step (1) above owns the lifecycle of workers that are
-    //     already running — reaping, teardown, the Slack failure notice — and
+    //     already running — reaping, teardown, the failure notice — and
     //     turning the toggle off mid-flight must not strand them.
     //
     //     Declining also means declining to CONSUME. A request dropped in while
@@ -5285,7 +4800,6 @@ interface WorkerSnapshot {
   idleMs: number | null;        // null = PTY already gone
   tokensUsed: number;
   tokenCap: number | null;      // effective cap (per-request or config default); null = unlimited
-  hasSlack: boolean;
   releasing: boolean;
   status: 'releasing' | 'working';
 }
@@ -5316,7 +4830,6 @@ ipcMain.handle('workers:list', (): { live: WorkerSnapshot[]; preserved: Preserve
       idleMs: idle === undefined ? null : idle,
       tokensUsed: workerTokensUsed(rec.workerId),
       tokenCap: effCap > 0 ? effCap : null,
-      hasSlack: !!rec.slack,
       releasing: !!rec.releasing,
       status: rec.releasing ? 'releasing' : 'working'
     };
@@ -5622,11 +5135,6 @@ app.whenReady().then(async () => {
   const startupHireLink = process.argv.find((a) => a.startsWith('ereboard://'));
   if (startupHireLink) void handleHireLink(startupHireLink);
 
-  // Hand every spawned agent the path to the Slack reply discovery file via the
-  // inherited env (pty merges process.env). The path is stable whether or not the
-  // server is running; the FILE only exists while it is, so the helper degrades
-  // to "endpoint not running" cleanly. NO secret is in the env — only the path.
-  process.env.MD_SLACK_REPLY_CONFIG = slackReplyConfigPath();
   // Open the durable store first — createWindow() reads the saved window bounds.
   // Guarded: a DB failure (e.g. a bad native build) must degrade to defaults,
   // never block app startup.
@@ -5664,19 +5172,9 @@ app.whenReady().then(async () => {
   if (restored.length === 0) createWindow();
   else restored.forEach((repoRoot, i) => { createWindow(i === 0 ? { repoRoot } : { floor: true, repoRoot }); });
   persistOpenFloors();
-  // Auto-start the Slack webhook server when configured. Best-effort: a tunnel
-  // failure (offline) is logged, not fatal. The tunnel URL is ephemeral and
-  // changes per restart, so the user re-pastes it via Settings → Start.
-  const slackCfg = readConfig();
-  if (slackCfg.slackEnabled && slackCfg.slackSigningSecret) {
-    void startSlackServer().then((r) => {
-      if (!r.ok) console.error('[slack] auto-start failed:', r.error);
-      else console.log('[slack] webhook listening', r.url ? `(tunnel: ${r.url})` : '(no tunnel)');
-    });
-  }
   // Auto-start the generic webhook only for endpoints the user has explicitly
   // enabled (each with its own secret) — never a default-on public surface.
-  // Opt-in, like Slack; an install with no enabled endpoint opens no tunnel.
+  // Opt-in; an install with no enabled endpoint opens no tunnel.
   if (enabledWebhookEndpoints().length > 0) {
     void startWebhookServer().then((r) => {
       if (!r.ok) console.error('[webhook] auto-start failed:', r.error);

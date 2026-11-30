@@ -61,7 +61,7 @@ function newWebhookId(): string {
 }
 
 /** Pixel-aesthetic text input, mirroring AddAgentModal's inputStyle. */
-const slackInputStyle: CSSProperties = {
+const inputStyle: CSSProperties = {
   width: '100%',
   padding: '6px 8px 4px',
   background: 'var(--cth-paper-100)',
@@ -74,42 +74,12 @@ const slackInputStyle: CSSProperties = {
   borderRadius: 'var(--cth-radius-sm)'
 };
 
-const slackLabelStyle: CSSProperties = {
+const labelStyle: CSSProperties = {
   fontFamily: 'var(--cth-font-display)',
   fontSize: 11,
   lineHeight: '16px',
   color: 'var(--cth-ink-700)'
 };
-
-/** The exact connect walkthrough shown behind the i icon. Steps 6 & 7 spell out
- *  the both-lists requirement: subscribe to message.channels / message.groups in
- *  BOTH "Subscribe to bot events" AND "Subscribe to events on behalf of users". */
-const SLACK_CONNECT_STEPS = `Connect Ereboard to Slack
-
-1. api.slack.com/apps -> Create New App -> From scratch. Name it
-   "Ereboard" and pick your workspace.
-2. Basic Information -> Signing Secret -> copy it into the
-   "Signing secret" field here.
-3. OAuth & Permissions -> Bot Token Scopes: add
-     chat:write          (office replies in-thread)
-     channels:history    (read public-channel messages)
-     groups:history      (read private-channel messages)
-   Install to workspace, then copy the Bot User OAuth Token
-   (xoxb-...) into the "Bot token" field here.
-4. Press Start (below) to launch the webhook and get your
-   Request URL.
-5. Event Subscriptions -> Enable Events -> Request URL: paste the
-   Request URL from here and wait for Slack's green check (Verified).
-6. Event Subscriptions -> "Subscribe to bot events": add
-     message.channels
-     message.groups
-7. Event Subscriptions -> "Subscribe to events on behalf of users"
-   (add the matching User Token Scope channels:history / groups:history
-   first if Slack asks): add
-     message.channels
-     message.groups
-8. Save Changes, reinstall if Slack prompts, then invite the bot
-   to your channel:  /invite @MunderDifflin`;
 
 /** The request/response contract shown behind the webhook i icon. Every webhook
  *  shares one server and one tunnel and is told apart by its id in the path, so
@@ -157,7 +127,7 @@ function clearLocalState(): void {
 }
 
 // v0.3.4 redesign: six tabs, one topic each. 'AI Engines' folded into
-// Agents & Models; MCP + Slack + webhook + REST live together in Connections;
+// Agents & Models; MCP + webhook + REST live together in Connections;
 // Danger Zone became a red row at the bottom of General.
 /* The small-caps section heading, defined once. It was written out inline
    seventeen times, in three slightly different forms, which is how a tab ends
@@ -234,7 +204,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
    *     one back to diff it, so there is no staged value to hold.
    *   - Free Flow, which arms a global hotkey in main. Staging that would leave
    *     the hotkey and the checkbox disagreeing until you pressed Save.
-   * Slack and webhooks keep their own controls too: those connect and
+   * Webhooks keep their own controls too: they connect and
    * disconnect live rather than storing a preference.
    */
   const [pending, setPending] = useState<Partial<HarnessConfig>>({});
@@ -382,23 +352,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     return String(n);
   };
 
-  // --- Slack integration ---
-  const [slackEnabled, setSlackEnabled] = useState(config.slackEnabled ?? false);
-  const [slackSecret, setSlackSecret] = useState(config.slackSigningSecret ?? '');
-  const [slackBotToken, setSlackBotToken] = useState(config.slackBotToken ?? '');
-  const [slackChannel, setSlackChannel] = useState(config.slackChannelId ?? '');
-  const [slackPort, setSlackPort] = useState(String(config.slackPort ?? 3847));
-  // App/voice-initiated proactive posting (the "queued" ack). Default OFF —
-  // the Slack-origin done-reply round-trip is unaffected by this toggle.
-  const [slackProactivePosting, setSlackProactivePosting] = useState(config.slackProactivePosting ?? false);
-  const [tunnelUrl, setTunnelUrl] = useState('');
-  const [slackBusy, setSlackBusy] = useState(false);
-  const [slackNote, setSlackNote] = useState('');
-  // Whether the webhook server is currently live. Hydrated from main on open so
-  // reopening Settings shows the true connection state + the persisted Request URL.
-  const [running, setRunning] = useState(false);
-  // Whether the connect-steps help panel is expanded.
-  const [showSlackHelp, setShowSlackHelp] = useState(false);
 
   // --- Webhook triggers (a LIST; src/shared/triggers.ts owns the type) ---------
   // The list itself lives in the store, not in local state: the Triggers tab
@@ -473,7 +426,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
 
   // Re-seed every editable field from the on-disk config when the modal opens.
   // App's `config` prop is loaded once and never refreshed after a save, so
-  // without this the saved budget / velocity / slack values show blank on reopen.
+  // without this the saved budget / velocity values show blank on reopen.
   useEffect(() => {
     let alive = true;
     window.cth.getConfig().then((c) => {
@@ -482,24 +435,11 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
       setNotifications(cc.notifications === true);
       setAgentBudget(cc.costCapTokens != null ? String(cc.costCapTokens) : '');
       setVelocityCeiling(cc.circuitBreaker?.tokenVelocityPerMin != null ? String(cc.circuitBreaker.tokenVelocityPerMin) : '');
-      setSlackEnabled(cc.slackEnabled ?? false);
-      setSlackSecret(cc.slackSigningSecret ?? '');
-      setSlackBotToken(cc.slackBotToken ?? '');
-      setSlackChannel(cc.slackChannelId ?? '');
-      setSlackPort(String(cc.slackPort ?? 3847));
-      setSlackProactivePosting(cc.slackProactivePosting ?? false);
       const kgOn = (cc as { knowledgeGraph?: { enabled?: boolean } }).knowledgeGraph?.enabled === true;
       setKgEnabled(kgOn);
     }).catch(() => { /* keep prop-seeded values */ });
     window.cth.kgStatus().then((s) => { if (alive) setKgDocCount(s.docCount); })
       .catch(() => { /* status unavailable */ });
-    // Hydrate live connection state + the persisted Request URL: the
-    // tunnel URL lives in main, so reopening Settings while connected re-shows it.
-    window.cth.slackStatus().then((s) => {
-      if (!alive) return;
-      setRunning(s.running);
-      if (s.url) setTunnelUrl(s.url);
-    }).catch(() => { /* status unavailable - assume not running */ });
     // Triggers: re-read main and push the result into the shared mirror. App
     // already seeded it at launch; this catches anything the Triggers tab (or
     // another window) changed since, and is the ONLY place Settings reads them —
@@ -522,56 +462,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     })();
     return () => { alive = false; };
   }, []);
-
-  /** Persist the current Slack inputs. Returns the resolved config patch. */
-  const slackPatch = (enabled: boolean) => ({
-    signingSecret: slackSecret,
-    botToken: slackBotToken,
-    channelId: slackChannel,
-    port: Number(slackPort) || 3847,
-    enabled,
-    proactivePosting: slackProactivePosting
-  });
-
-  const saveSlack = async () => {
-    setSlackBusy(true); setSlackNote('');
-    try {
-      await window.cth.slackSetConfig(slackPatch(slackEnabled));
-      setSlackNote('saved');
-    } catch (e) {
-      setSlackNote(e instanceof Error ? e.message : String(e));
-    } finally { setSlackBusy(false); }
-  };
-
-  const startSlack = async () => {
-    setSlackBusy(true); setSlackNote('');
-    try {
-      // Persist first so the server starts with the latest secret/port/channel.
-      await window.cth.slackSetConfig(slackPatch(true));
-      setSlackEnabled(true);
-      const res = await window.cth.slackStart();
-      if (res.ok) {
-        setRunning(true);
-        // Keep the last URL if this start returned none (tunnel hiccup) - don't blank it.
-        if (res.url) setTunnelUrl(res.url);
-        setSlackNote(res.url ? 'listening' : (res.error ?? 'started, but tunnel unavailable'));
-      } else {
-        setSlackNote(res.error ?? 'failed to start');
-      }
-    } catch (e) {
-      setSlackNote(e instanceof Error ? e.message : String(e));
-    } finally { setSlackBusy(false); }
-  };
-
-  const stopSlack = async () => {
-    setSlackBusy(true); setSlackNote('');
-    // Keep the last Request URL visible (greyed) after Stop.
-    // Mirror startSlack: main persists slackEnabled:false, this keeps the pill
-    // honest without waiting for a Settings reopen.
-    try { await window.cth.slackStop(); setRunning(false); setSlackEnabled(false); setSlackNote('stopped'); }
-    catch (e) { setSlackNote(e instanceof Error ? e.message : String(e)); }
-    finally { setSlackBusy(false); }
-  };
 
   // --- Webhook trigger handlers ---
   /** The one write path. Updates the shared mirror FIRST so the Triggers tab
@@ -653,7 +543,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
 
   /** Endpoint URL for one webhook: every entry shares the tunnel, the id picks it. */
   const webhookEndpoint = (id: string) => (webhookUrl ? `${webhookUrl.replace(/\/$/, '')}/${id}` : '');
-  const copyTunnel = () => { void window.cth.copyToClipboard(tunnelUrl); };
 
   // --- Organisation trigger handlers ---
   /** Same contract as webhooks: mirror first (so the Triggers tab is live), then
@@ -970,7 +859,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                           <select
                             value={i18n.language}
                             onChange={(e) => setLanguage(e.target.value)}
-                            style={slackInputStyle}
+                            style={inputStyle}
                             aria-label={t('settings.general.language')}
                           >
                             {LANGUAGES.map((l) => (
@@ -1085,7 +974,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                             type="number" min="1" step="10" value={maxTurnsVal}
                             onChange={(e) => setMaxTurnsVal(e.target.value)}
                             placeholder={t('settings.agentsModels.unlimited')}
-                            style={{ ...slackInputStyle, width: 120 }}
+                            style={{ ...inputStyle, width: 120 }}
                           />
                           <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>{t('settings.agentsModels.blankUnlimited')}</span>
                         </div>
@@ -1153,43 +1042,43 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                             </PixelButton>
                           </div>
                           <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...slackLabelStyle }}>
+                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...labelStyle }}>
                               {t('settings.autonomy.floorBudget')}
                               <input
                                 type="number" min="0" step="100000" value={agentBudget}
                                 onChange={(e) => setAgentBudget(e.target.value)}
                                 placeholder={t('settings.autonomy.budgetPlaceholder')}
-                                style={{ ...slackInputStyle, width: 180 }}
+                                style={{ ...inputStyle, width: 180 }}
                               />
                               <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>
                                 {fmtBudgetTokens(agentBudget) ? t('settings.autonomy.budgetEquals', { value: fmtBudgetTokens(agentBudget) }) : t('settings.autonomy.budgetTotal')}
                               </span>
                             </label>
-                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...slackLabelStyle }}>
+                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...labelStyle }}>
                               {t('settings.autonomy.velocity')}
                               <input
                                 type="number" min="0" step="1000" value={velocityCeiling}
                                 onChange={(e) => setVelocityCeiling(e.target.value)}
                                 placeholder={t('settings.autonomy.velocityPlaceholder')}
-                                style={{ ...slackInputStyle, width: 180 }}
+                                style={{ ...inputStyle, width: 180 }}
                               />
                             </label>
-                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...slackLabelStyle }}>
+                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...labelStyle }}>
                               {t('settings.autonomy.repeatedLimit')}
                               <input
                                 type="number" min="0" step="5" value={brkRepeated}
                                 onChange={(e) => setBrkRepeated(e.target.value)}
                                 placeholder={t('settings.autonomy.defaultPlaceholder')}
-                                style={{ ...slackInputStyle, width: 140 }}
+                                style={{ ...inputStyle, width: 140 }}
                               />
                             </label>
-                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...slackLabelStyle }}>
+                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...labelStyle }}>
                               {t('settings.autonomy.errorStormLimit')}
                               <input
                                 type="number" min="0" step="5" value={brkErrStorm}
                                 onChange={(e) => setBrkErrStorm(e.target.value)}
                                 placeholder={t('settings.autonomy.defaultPlaceholder')}
-                                style={{ ...slackInputStyle, width: 140 }}
+                                style={{ ...inputStyle, width: 140 }}
                               />
                             </label>
                           </div>
@@ -1271,7 +1160,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                     </>
                   )}
 
-                  {/* CONNECTIONS — everything external (MCP + Slack + webhook + REST) */}
+                  {/* CONNECTIONS — everything external (MCP + webhook + REST) */}
                   {activeSection === 'Connections' && (
                     <>
                       <McpDefaultsSettings config={config} />
@@ -1282,181 +1171,9 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                   {activeSection === 'Connections' && (
                     <>
                       {/* Connected-services registry (generic, registry-driven).
-                          Leads the section; the hardcoded Slack/Webhook/Free Flow
+                          Leads the section; the hardcoded Webhook/Free Flow
                           blocks below stay as-is. */}
                       <IntegrationsRegistry />
-
-                      <div style={sectionRule} />
-
-                      {/* Slack integration */}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div style={sectionHeadTight}>
-                          {t('settings.connections.slack')}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
-                              {t('settings.connections.slackIntegration')}
-                              {/* i - toggles the step-by-step connect guide. */}
-                              <button
-                                type="button"
-                                aria-label={t('settings.connections.showSlackHelp')}
-                                aria-expanded={showSlackHelp}
-                                onClick={() => setShowSlackHelp((v) => !v)}
-                                style={{
-                                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                  width: 16, height: 16, padding: 0, cursor: 'pointer',
-                                  border: 'none', borderRadius: '50%',
-                                  background: showSlackHelp ? 'var(--cth-ink-700)' : 'var(--cth-ink-300)',
-                                  color: showSlackHelp ? 'var(--cth-paper-100)' : 'var(--cth-ink-900)',
-                                  fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '16px'
-                                }}
-                              >i</button>
-                            </span>
-                            <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                              {t('settings.connections.slackDesc', { godName })}
-                            </span>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            {/* Connection status: clear, always-visible. */}
-                            <span style={{
-                              fontSize: 12, lineHeight: '16px',
-                              color: running ? 'var(--cth-mint-700, #1f7a4d)' : 'var(--cth-ink-500)'
-                            }}>
-                              {running ? t('settings.connections.connected') : t('settings.connections.notConnected')}
-                            </span>
-                            <PixelButton
-                              variant={slackEnabled ? 'primary' : 'secondary'}
-                              size="sm"
-                              onClick={() => setSlackEnabled((v) => !v)}
-                            >
-                              {slackEnabled ? t('common.on') : t('common.off')}
-                            </PixelButton>
-                          </div>
-                        </div>
-
-                        {/* Step-by-step connect guide. Includes the both-lists
-                            bot-event subscription requirement (steps 6 & 7). */}
-                        {showSlackHelp && (
-                          <pre style={{
-                            margin: 0, padding: 10, whiteSpace: 'pre-wrap',
-                            background: 'var(--cth-paper-100)',
-                            boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
-                            fontFamily: 'var(--cth-font-mono)', fontSize: 11, lineHeight: '16px',
-                            color: 'var(--cth-ink-700)'
-                          }}>{SLACK_CONNECT_STEPS}</pre>
-                        )}
-
-                        {slackEnabled && (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                            {/* Signing secret + bot token side-by-side in the wider layout */}
-                            <div style={{ display: 'flex', gap: 16 }}>
-                              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
-                                <span style={slackLabelStyle}>{t('settings.connections.signingSecret')}</span>
-                                <input
-                                  type="password"
-                                  value={slackSecret}
-                                  onChange={(e) => setSlackSecret(e.target.value)}
-                                  placeholder={t('settings.connections.signingSecretPlaceholder')}
-                                  style={{ ...slackInputStyle, fontFamily: 'var(--cth-font-mono)' }}
-                                />
-                              </label>
-                              {/* Bot token: stays in main; never leaves the main process. */}
-                              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
-                                <span style={slackLabelStyle}>{t('settings.connections.botToken')}</span>
-                                <input
-                                  type="password"
-                                  value={slackBotToken}
-                                  onChange={(e) => setSlackBotToken(e.target.value)}
-                                  placeholder="xoxb-..."
-                                  style={{ ...slackInputStyle, fontFamily: 'var(--cth-font-mono)' }}
-                                />
-                              </label>
-                            </div>
-
-                            <div style={{ display: 'flex', gap: 16 }}>
-                              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
-                                <span style={slackLabelStyle}>{t('settings.connections.channelId')}</span>
-                                <input
-                                  value={slackChannel}
-                                  onChange={(e) => setSlackChannel(e.target.value)}
-                                  placeholder={t('settings.connections.channelPlaceholder')}
-                                  style={{ ...slackInputStyle, fontFamily: 'var(--cth-font-mono)' }}
-                                />
-                              </label>
-                              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, width: 100 }}>
-                                <span style={slackLabelStyle}>{t('settings.connections.port')}</span>
-                                <input
-                                  type="number"
-                                  value={slackPort}
-                                  onChange={(e) => setSlackPort(e.target.value)}
-                                  placeholder="3847"
-                                  style={{ ...slackInputStyle, fontFamily: 'var(--cth-font-mono)' }}
-                                />
-                              </label>
-                            </div>
-
-                            {/* App/voice-INITIATED proactive posting — OFF by
-                                default ("stop posting into Slack by default").
-                                Gates ONLY the renderer's "queued" ack; the
-                                Slack-ORIGIN done-reply round-trip is never gated. */}
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
-                              <span style={slackLabelStyle}>
-                                {t('settings.connections.proactivePosting')}
-                              </span>
-                              <PixelButton
-                                variant={slackProactivePosting ? 'primary' : 'secondary'}
-                                size="sm"
-                                onClick={() => setSlackProactivePosting((v) => !v)}
-                              >
-                                {slackProactivePosting ? t('common.on') : t('common.off')}
-                              </PixelButton>
-                            </div>
-
-                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                              {/* Start disabled once connected; Stop only when running. */}
-                              <PixelButton variant="primary" size="sm" onClick={startSlack} disabled={slackBusy || !slackSecret.trim() || running}>
-                                {slackBusy ? '...' : running ? t('settings.connections.connectedBtn') : t('settings.connections.start')}
-                              </PixelButton>
-                              <PixelButton variant="secondary" size="sm" onClick={stopSlack} disabled={slackBusy || !running}>
-                                {t('settings.connections.stop')}
-                              </PixelButton>
-                              <PixelButton variant="ghost" size="sm" onClick={saveSlack} disabled={slackBusy}>
-                                {t('common.save')}
-                              </PixelButton>
-                              {slackNote && (
-                                <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>{slackNote}</span>
-                              )}
-                            </div>
-
-                            {/* Keep the Request URL visible while connected even after a
-                                modal reopen; when stopped, show the last URL greyed
-                                since Slack reuses it until the next Start. */}
-                            {(running || tunnelUrl) && (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, opacity: running ? 1 : 0.55 }}>
-                                <span style={slackLabelStyle}>
-                                  {running
-                                    ? t('settings.connections.requestUrl')
-                                    : t('settings.connections.lastRequestUrl')}
-                                </span>
-                                <div style={{ display: 'flex', gap: 6 }}>
-                                  <input
-                                    readOnly
-                                    value={tunnelUrl}
-                                    onFocus={(e) => e.currentTarget.select()}
-                                    style={{ ...slackInputStyle, fontFamily: 'var(--cth-font-mono)', fontSize: 12 }}
-                                  />
-                                  <PixelButton variant="secondary" size="sm" onClick={copyTunnel} disabled={!tunnelUrl}>{t('common.copy')}</PixelButton>
-                                </div>
-                              </div>
-                            )}
-
-                            <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                              {t('settings.connections.slackHint')}
-                            </span>
-                          </div>
-                        )}
-                      </div>
 
                       <div style={sectionRule} />
 
@@ -1547,7 +1264,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                                       onChange={(e) => { void patchWebhook(w.id, { name: e.target.value }, false); }}
                                       onBlur={() => { void applyWebhooks(webhookTriggers); }}
                                       placeholder={t('settings.connections.namePlaceholder')}
-                                      style={{ ...slackInputStyle, flex: 1 }}
+                                      style={{ ...inputStyle, flex: 1 }}
                                     />
                                     <PixelButton
                                       variant={w.enabled ? 'primary' : 'secondary'}
@@ -1572,13 +1289,13 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                                   </div>
 
                                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                    <span style={{ ...slackLabelStyle, width: 56, flexShrink: 0 }}>{t('settings.connections.url')}</span>
+                                    <span style={{ ...labelStyle, width: 56, flexShrink: 0 }}>{t('settings.connections.url')}</span>
                                     <input
                                       readOnly
                                       value={endpoint || t('settings.connections.endpointPlaceholder')}
                                       onFocus={(e) => e.currentTarget.select()}
                                       style={{
-                                        ...slackInputStyle, fontFamily: 'var(--cth-font-mono)', fontSize: 12,
+                                        ...inputStyle, fontFamily: 'var(--cth-font-mono)', fontSize: 12,
                                         color: endpoint ? 'var(--cth-ink-900)' : 'var(--cth-ink-500)'
                                       }}
                                     />
@@ -1594,13 +1311,13 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
 
                                   {/* Masked by default; never in a title attribute. */}
                                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                    <span style={{ ...slackLabelStyle, width: 56, flexShrink: 0 }}>{t('settings.connections.secret')}</span>
+                                    <span style={{ ...labelStyle, width: 56, flexShrink: 0 }}>{t('settings.connections.secret')}</span>
                                     <input
                                       type={shown ? 'text' : 'password'}
                                       readOnly
                                       value={w.secret}
                                       onFocus={(e) => e.currentTarget.select()}
-                                      style={{ ...slackInputStyle, fontFamily: 'var(--cth-font-mono)' }}
+                                      style={{ ...inputStyle, fontFamily: 'var(--cth-font-mono)' }}
                                     />
                                     <PixelButton
                                       variant="secondary"
@@ -1627,11 +1344,11 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                                   </div>
 
                                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                    <span style={{ ...slackLabelStyle, width: 56, flexShrink: 0 }}>{t('settings.connections.mode')}</span>
+                                    <span style={{ ...labelStyle, width: 56, flexShrink: 0 }}>{t('settings.connections.mode')}</span>
                                     <select
                                       value={w.mode}
                                       onChange={(e) => { void patchWebhook(w.id, { mode: e.target.value as TriggerMode }); }}
-                                      style={{ ...slackInputStyle, width: 160, flexShrink: 0 }}
+                                      style={{ ...inputStyle, width: 160, flexShrink: 0 }}
                                     >
                                       {TRIGGER_MODES.map((m) => (
                                         <option key={m.value} value={m.value}>{m.label}</option>
@@ -1684,7 +1401,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                         </div>
 
                         <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <span style={slackLabelStyle}>{t('settings.connections.apiKey')}</span>
+                          <span style={labelStyle}>{t('settings.connections.apiKey')}</span>
                           <div style={{ display: 'flex', gap: 6 }}>
                             <input
                               type={showOrgKey ? 'text' : 'password'}
@@ -1692,7 +1409,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                               onChange={(e) => { void applyOrg({ ...orgTrigger, apiKey: e.target.value }, false); }}
                               onBlur={() => { void applyOrg(orgTrigger); }}
                               placeholder={t('settings.connections.orgKeyPlaceholder')}
-                              style={{ ...slackInputStyle, fontFamily: 'var(--cth-font-mono)' }}
+                              style={{ ...inputStyle, fontFamily: 'var(--cth-font-mono)' }}
                             />
                             <PixelButton
                               variant="secondary"
@@ -1710,11 +1427,11 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                         </span>
 
                         <label style={{ display: 'flex', flexDirection: 'column', gap: 4, width: 200 }}>
-                          <span style={slackLabelStyle}>{t('settings.connections.mode')}</span>
+                          <span style={labelStyle}>{t('settings.connections.mode')}</span>
                           <select
                             value={orgTrigger.mode}
                             onChange={(e) => { void applyOrg({ ...orgTrigger, mode: e.target.value as TriggerMode }); }}
-                            style={slackInputStyle}
+                            style={inputStyle}
                           >
                             {TRIGGER_MODES.map((m) => (
                               <option key={m.value} value={m.value}>{m.label}</option>

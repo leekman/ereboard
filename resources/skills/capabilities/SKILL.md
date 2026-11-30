@@ -82,12 +82,6 @@ current surface, not a fixed contract.
 Concrete capabilities you may have right now (check availability before relying
 on one):
 
-- **Reply to the originating Slack thread.** If your objective arrived from
-  Slack, your dispatch includes the exact loopback reply command —
-  `node "<helper>" --channel <C> --thread <T> --text "<mrkdwn>"`. Use *that*
-  command verbatim to post your result back to the thread. Send a substantive
-  reply (a short `*bold*` headline + the actual outcome/links), never a bare
-  "done".
 - **Hive messaging.** Coordinate or hand off by writing an outbox message JSON
   to god or another agent (`$AGENT_DIR/outbox/`). This is your always-available
   channel.
