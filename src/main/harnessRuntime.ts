@@ -15,7 +15,8 @@ import { CostLedgerTotals } from './costLifetime';
 
 /** A live god-triggered ephemeral worker, tracked from spawn to teardown. */
 export interface WorkerRec {
-  workerId: string;       // == the PTY id == hive agent id (`worker-<reqId>`)
+  workerId: string;       // hive agent id (`worker-<reqId>`)
+  ptyId: string;          // hive-qualified PTY id (`pty-<key>-worker-<reqId>`)
   reqId: string;          // the spawn-request id
   name?: string;          // display name (for the worker tab)
   baseBranch: string;     // the branch its worktree was cut from (for ahead-of-base)

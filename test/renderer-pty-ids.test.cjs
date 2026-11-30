@@ -30,3 +30,33 @@ test('respawn recomputes the PTY id and ignores a persisted one', () => {
   assert.doesNotMatch(src, /a\.ptyId \?\?/);
   assert.match(src, /floorPtyId\(a\.id\)/);
 });
+
+test('floorPtyId: null without a hive (not cached), qualified once bound', () => {
+  const loadTs = require('./load-ts.cjs');
+  const { floorHiveKey, floorPtyId } = loadTs('src/renderer/src/store/floorPty.ts');
+  let key = null;
+  let calls = 0;
+  global.window = { cth: { hiveKeySync: () => { calls++; return key; } } };
+  try {
+    assert.equal(floorHiveKey(), null);
+    assert.equal(floorPtyId('alice'), null);
+    key = 'abcd1234';
+    assert.equal(floorPtyId('alice'), 'pty-abcd1234-alice');
+    assert.equal(floorPtyId('god'), 'pty-abcd1234-god');
+    const before = calls;
+    floorPtyId('bob');
+    assert.equal(calls, before, 'a bound key is read once');
+  } finally { delete global.window; }
+});
+
+test('main spawns ephemeral workers on a hive-qualified PTY id', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'index.ts'), 'utf8');
+  assert.match(src, /const workerPtyId = ptyIdFor\(rt\.key, workerId\)/);
+  assert.match(src, /id: workerPtyId, cwd, command: bin/);
+  assert.match(src, /ptyId: workerPtyId,\n/);
+  assert.match(src, /ptyManager\.kill\(rec\.ptyId\)/);
+  assert.doesNotMatch(src, /ptyManager\.(kill|idleFor)\(workerId\)/);
+  assert.doesNotMatch(src, /teardownPty\(rt, workerId\)/);
+  const hive = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'src', 'hooks', 'useHive.ts'), 'utf8');
+  assert.match(hive, /ptyId: rec\.ptyId \?\? rec\.id/);
+});

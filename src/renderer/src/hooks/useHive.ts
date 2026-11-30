@@ -24,9 +24,9 @@ import { resolveRestoreCwd } from '@/store/respawn';
 import { acquireTerminal, resetTerminal, isTerminalAutomationSafe } from '@/components/terminalPool';
 import { canDeliverToAgent, deliverWithAcknowledgement, checkPrecondition } from './queueDelivery';
 import { OFFICE_CAST, DEFAULT_CHARACTER } from '@/agents/cast';
-
 import { GOD_ID, godPtyIdFor, isGodPtyId } from '@shared/ptyIds';
 import { floorHiveKey } from '@/store/floorPty';
+
 /** Accent palette for MAIN-spawned (voice-hired) agents — picked deterministically
  *  from the agent id so the same agent always gets the same colour. Mirrors the
  *  AddAgentModal palette. */
@@ -1010,7 +1010,7 @@ export function useHive(config: HarnessConfig | null): void {
         action: 'starting up',
         progress: 0,
         currentStation: 'desk',
-        ptyId: rec.id,
+        ptyId: rec.ptyId ?? rec.id,
         command: rec.command,
         provider: rec.provider as Agent['provider'],
         isGod: false,

@@ -59,6 +59,7 @@ import { buildTeamPrompt, type TeamPromptInput } from '../shared/teamPrompt';
 import { buildWorkerLaunch } from './workerLaunch';
 import { WORKER_WAKE_REPORT_MS, activityEvidenceAt, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
+import { ptyIdFor } from '../shared/ptyIds';
 import { resolveTerminalTheme } from '../shared/terminalTheme';
 import { fetchHireManifest, readHireManifestFiles } from './hire';
 import { parseHireDeepLink, type HireManifest } from '../shared/hire';
@@ -438,7 +439,7 @@ function releaseRuntimePtys(rt: HarnessRuntime): void {
       // Agents are archived but their isolated worktrees are KEPT (uncommitted
       // work, restore re-enters them) — like the quit path. Ephemeral workers
       // keep their own safety-gated teardown.
-      teardownPty(rt, id, { keepWorktree: !rt.liveWorkers.has(id) });
+      teardownPty(rt, id, { keepWorktree: !workerOfPty(rt, id) });
     }
   }
   for (const id of ids) if (ptyHive.get(id) === rt.home) ptyHive.delete(id);
@@ -562,16 +563,23 @@ const providerKeyRef = (backend: string): string => `apikey:${backend}`;
  * step is wrapped so a teardown error can never crash the caller (an IPC
  * handler or node-pty's onExit).
  */
+/** The live ephemeral worker running on this PTY id, if any. */
+function workerOfPty(rt: HarnessRuntime, ptyId: string): WorkerRec | undefined {
+  for (const rec of rt.liveWorkers.values()) if (rec.ptyId === ptyId) return rec;
+  return undefined;
+}
+
 function teardownPty(rt: HarnessRuntime, id: string, opts: { keepWorktree?: boolean } = {}): void {
   // Ephemeral-worker flag, read BEFORE the cleanup below deletes the entry. All
   // worker deaths (done-release, idle/token reap, manual stop, crash) funnel
   // through here, so this is the one place their floor card gets archived
   // (workers card via the hive:agentSpawned broadcast in processSpawnRequest).
-  // pty id == worker id == agent id for workers.
-  const wasWorker = rt.liveWorkers.has(id);
+  // `id` is the PTY id (hive-qualified); liveWorkers is keyed by worker id.
+  const workerRec = workerOfPty(rt, id);
+  const wasWorker = !!workerRec;
   // 0) Revoke this id's broker capability (if any). Idempotent + harmless for a
   //    non-worker PTY; ensures a dead worker's token can never reach an integration.
-  try { integrationBroker.revoke(id); } catch { /* best-effort */ }
+  try { integrationBroker.revoke(id); if (workerRec) integrationBroker.revoke(workerRec.workerId); } catch { /* best-effort */ }
   // 1) Archive the agent — retained + flagged; only live-PTY agents are active.
   const agentId = rt.ptyToAgent.get(id);
   if (agentId) {
@@ -612,9 +620,9 @@ function teardownPty(rt: HarnessRuntime, id: string, opts: { keepWorktree?: bool
     // that holds unintegrated work. This sits INSIDE teardownPty so it covers ALL
     // teardown routes — a worker that finished (controller kill), crashed, or was
     // idle-reaped all land here. Normal agents keep the immediate force-remove.
-    const worker = rt.liveWorkers.get(id);
+    const worker = workerRec;
     if (plan.worktree === 'gated' && worker) {
-      rt.liveWorkers.delete(id);
+      rt.liveWorkers.delete(worker.workerId);
       void finalizeWorkerWorktree(rt, wtPath, origCwd, worker, subdir);
     } else {
       void removeWorktree(origCwd, wtPath)
@@ -624,7 +632,7 @@ function teardownPty(rt: HarnessRuntime, id: string, opts: { keepWorktree?: bool
   }
   // A worker whose isolation failed (non-repo cwd) has no worktree to gate above —
   // still clear its tracking entry so the controller stops watching a dead PTY.
-  if (rt.liveWorkers.has(id)) rt.liveWorkers.delete(id);
+  if (workerRec) rt.liveWorkers.delete(workerRec.workerId);
   // Archive the dead worker's floor card (mirrors killAgent's voice-kill path;
   // the renderer's archiveAgent is a no-op if the card is already gone). NOT
   // done for regular agents: their kill flows already manage their own card.
@@ -4290,6 +4298,8 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
   const reqId = (typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : basename(filePath).replace(/\.json$/i, ''))
     .replace(/[^A-Za-z0-9._-]/g, '-');
   const workerId = `worker-${reqId}`;
+  // PTY id qualified by hive: two hives may each run a `worker-<reqId>`.
+  const workerPtyId = ptyIdFor(rt.key, workerId);
   if (rt.liveWorkers.has(workerId)) { fail(`worker "${workerId}" already running`); return; }
 
   // Worker request files are hand/LLM-authored, so `~/…` shows up here too — expand
@@ -4347,7 +4357,7 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
     brokerEnv.MD_BROKER_TOKEN = token;
   }
   const spawnOpts: AgentSpawnOptions = {
-    id: workerId, cwd, command: bin, cols: 120, rows: 32,
+    id: workerPtyId, cwd, command: bin, cols: 120, rows: 32,
     args: launch.args,
     hive: meta, isolate, provider: raw.provider, env: brokerEnv
   };
@@ -4377,6 +4387,7 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
     // other floors of the hive do not run its terminal.
     if (workerOwner && !workerOwner.isDestroyed()) workerOwner.send('hive:agentSpawned', {
       id: workerId,
+      ptyId: workerPtyId,
       name: meta.name,
       provider: raw.provider ?? 'claude',
       cwd: res.cwd ?? res.worktreePath ?? cwd,
@@ -4390,8 +4401,8 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
     });
   } catch { /* window torn down */ }
 
-  // Register for done-scan / idle-reap / safe teardown (pty id == workerId).
-  rt.liveWorkers.set(workerId, { workerId, reqId, name: meta.name, baseBranch, spawnedAt: Date.now() });
+  // Register for done-scan / idle-reap / safe teardown (keyed by workerId; the PTY id is rec.ptyId).
+  rt.liveWorkers.set(workerId, { workerId, ptyId: workerPtyId, reqId, name: meta.name, baseBranch, spawnedAt: Date.now() });
 
   // Dispatch the objective via the standard inbox path (zero new transport),
   // with an autonomy preamble. `from: god` so the worker treats it as a god
@@ -4525,11 +4536,11 @@ async function ephemeralWorkerTick(rt: HarnessRuntime): Promise<void> {
             + `\nIf one of them is not the order it just completed, nobody is working on it — resend it to another agent or re-hire the worker.`
           );
         }
-        ptyManager.kill(workerId);
-        teardownPty(rt, workerId);
+        ptyManager.kill(rec.ptyId);
+        teardownPty(rt, rec.ptyId);
         continue;
       }
-      const idleMs = ptyManager.idleFor(workerId);
+      const idleMs = ptyManager.idleFor(rec.ptyId);
       if (idleMs === undefined) continue; // PTY already gone; teardownPty cleans up
       if (idleMs > idleTimeoutMs) {
         rec.releasing = true;
@@ -4538,8 +4549,8 @@ async function ephemeralWorkerTick(rt: HarnessRuntime): Promise<void> {
           `[worker reaped — idle] ${workerId}`,
           `Worker ${workerId} produced no output for ${Math.round(idleMs / 60000)} min (> the ${Math.round(idleTimeoutMs / 60000)} min cap) and never signaled done, so it was reaped. Any committed work on its branch is preserved for you.`
         );
-        ptyManager.kill(workerId);
-        teardownPty(rt, workerId);
+        ptyManager.kill(rec.ptyId);
+        teardownPty(rt, rec.ptyId);
       }
     }
 
@@ -4616,7 +4627,7 @@ ipcMain.handle('workers:list', async (evt): Promise<{ live: WorkerSnapshot[]; pr
   const rt = await runtimeForSenderReady(evt.sender);
   const now = Date.now();
   const live: WorkerSnapshot[] = rt ? [...rt.liveWorkers.values()].map((rec) => {
-    const idle = ptyManager.idleFor(rec.workerId);
+    const idle = ptyManager.idleFor(rec.ptyId);
     return {
       workerId: rec.workerId,
       reqId: rec.reqId,
@@ -4653,8 +4664,8 @@ ipcMain.handle('workers:stop', async (evt, workerId: string): Promise<{ ok: bool
   if (rec.releasing) return { ok: true }; // already stopping
   rec.releasing = true;
   console.log(`[worker] manual stop requested for ${workerId}`);
-  try { ptyManager.kill(workerId); } catch (e) { return { ok: false, error: String(e) }; }
-  teardownPty(rt, workerId);
+  try { ptyManager.kill(rec.ptyId); } catch (e) { return { ok: false, error: String(e) }; }
+  teardownPty(rt, rec.ptyId);
   return { ok: true };
 });
 

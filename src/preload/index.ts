@@ -791,7 +791,7 @@ const api = {
    *  the floor card from this descriptor since it didn't initiate the hire itself. */
   onHiveAgentSpawned: (
     cb: (rec: {
-      id: string; name: string; provider?: string; cwd: string;
+      id: string; /** Hive-qualified PTY id (defaults to `id` for older senders). */ ptyId?: string; name: string; provider?: string; cwd: string;
       command?: string; role?: string; worktreePath?: string;
       character?: string; accent?: string;
       /** A god-hired ephemeral worker (main's liveWorkers). */

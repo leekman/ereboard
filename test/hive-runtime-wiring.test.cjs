@@ -113,7 +113,7 @@ test('a normal runtime stop keeps agents\' worktrees (workers stay gated)', () =
   const src = activeSource();
   const at = src.indexOf('function releaseRuntimePtys(');
   const body = src.slice(at, src.indexOf('\n}\n', at));
-  assert.match(body, /teardownPty\(rt, id, \{ keepWorktree: !rt\.liveWorkers\.has\(id\) \}\)/);
+  assert.match(body, /teardownPty\(rt, id, \{ keepWorktree: !workerOfPty\(rt, id\) \}\)/);
 });
 
 test('a god-hired worker is carded only on the floor owning its PTY', () => {
