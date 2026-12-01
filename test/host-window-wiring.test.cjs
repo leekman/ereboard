@@ -64,20 +64,47 @@ test('hostWindow.ts hosts floors as child views of a BaseWindow', () => {
   assert.match(src, /tabs\.length >= 2/);
 });
 
-test('the host closed handler runs onFloorClosed then closes each floor webContents', () => {
-  const src = main();
-  const closed = between(src, ".on('closed'", '\n  });');
-  const cleanup = closed.indexOf('onFloorClosed(');
-  assert.ok(cleanup >= 0, 'closed handler cleans every floor up');
-  const close = closed.indexOf('.close()', cleanup);
-  assert.ok(close > cleanup, 'and then closes its webContents (BaseWindow does not destroy them)');
-  assert.match(closed, /for \(const /);
+function createHostBody(src) {
+  return between(src, 'function createHost(', '\n}\n');
+}
+
+test('a closing host unloads its floors first, then closes for real (and resumes a quit)', () => {
+  const body = createHostBody(main());
+  const close = between(body, "win.on('close', (e)", '\n  });');
+  assert.match(close, /if \(unloading\) \{ e\.preventDefault\(\); return; \}/);
+  const unload = close.indexOf('closeFloorContents(wc, wc.id, ');
+  assert.ok(unload >= 0, 'every floor is unloaded before the host closes');
+  assert.ok(close.lastIndexOf('e.preventDefault()', unload) >= 0, 'the native close is held meanwhile');
+  assert.match(close.slice(unload), /win\.close\(\);\s*if \(appQuitting\) app\.quit\(\);/);
+});
+
+test('the host closed handler still cleans up any floor left (BaseWindow does not destroy them)', () => {
+  const body = createHostBody(main());
+  const closed = between(body, "win.on('closed'", '\n  });');
+  assert.match(closed, /hosts\.delete\(host\.id\)/);
+  assert.match(closed, /for \(const id of /);
+  assert.match(closed, /if \(wc\.isDestroyed\(\)\) onFloorClosed\(wc, id\);/);
+  assert.match(closed, /else closeFloorContents\(wc, id\);/);
+});
+
+test('a floor webContents closes through beforeunload, cleanup runs from destroyed, with a forced fallback', () => {
+  const body = between(main(), 'function closeFloorContents(', '\n}\n');
+  assert.match(body, /wc\.close\(\{ waitForBeforeUnload: true \}\)/);
+  const destroyed = between(body, "wc.once('destroyed'", '\n  });');
+  assert.match(destroyed, /onFloorClosed\(wc, ownerId\)/);
+  assert.match(body, /setTimeout\(\(\) => \{ if \(!wc\.isDestroyed\(\)\) wc\.close\(\); \}, FLOOR_UNLOAD_TIMEOUT_MS\)/);
+  assert.match(main(), /const FLOOR_UNLOAD_TIMEOUT_MS = 2000;/);
+});
+
+test('focusFloor makes the floor active itself; the tab bar opens no window', () => {
+  assert.match(between(main(), 'function focusFloor(', '\n}\n'), /activeFloor = wc;/);
+  assert.match(host(), /barContents\.setWindowOpenHandler\(\(\) => \(\{ action: 'deny' \}\)\)/);
 });
 
 test('closing is split into confirmFloorClose and onFloorClosed', () => {
   const src = main();
   assert.match(src, /function confirmFloorClose\(wc: Electron\.WebContents\): boolean/);
-  assert.match(src, /function onFloorClosed\(wc: Electron\.WebContents\): void/);
+  assert.match(src, /function onFloorClosed\(wc: Electron\.WebContents, ownerId: number\): void/);
   const confirm = between(src, 'function confirmFloorClose(', '\n}\n');
   assert.match(confirm, /floorCloseWarning\(/);
   assert.match(confirm, /const win = hostWindowOf\(wc\)/);

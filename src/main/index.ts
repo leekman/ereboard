@@ -553,6 +553,10 @@ let activeFloor: Electron.WebContents | null = null;
 /** The PRIMARY floor: the default session and the default PTY sink. Handed to
  *  another live floor when it closes. */
 let primaryFloor: Electron.WebContents | null = null;
+/** Hosts whose floors are being unloaded before the host itself closes. */
+const closingHosts = new Set<number>();
+/** How long a closing floor's page may hold its unload before it is forced. */
+const FLOOR_UNLOAD_TIMEOUT_MS = 2000;
 /** Floors created with their own session partition (not the original primary):
  *  closing one is always a floor close, never the app-wide quit warning. */
 const isolatedFloors = new Set<number>();
@@ -1780,6 +1784,7 @@ function focusFloor(wc: Electron.WebContents): void {
   const hostId = tabs.activate(wc.id);
   const host = hostId === null ? undefined : hosts.get(hostId);
   if (!view || !host || host.win.isDestroyed()) return;
+  activeFloor = wc;
   host.show(view);
   refreshHost(host.id);
   if (host.win.isMinimized()) host.win.restore();
@@ -1842,49 +1847,93 @@ function createHost(geom: WindowBounds | null): HostWindow {
 
   // Close interception when live PTYs exist. The red-X destroys the window;
   // intercept it the same way before-quit does so PTY users aren't surprised.
+  // Floors being unloaded: the host closes again once they are all gone.
+  let unloading = false;
   win.on('close', (e) => {
-    if (allowQuit) return;
+    if (unloading) { e.preventDefault(); return; }
     const here = tabs.tabsOf(host.id)
       .map((id) => floorViews.get(id)?.webContents)
       .filter((wc): wc is Electron.WebContents => !!wc && !wc.isDestroyed());
     if (here.length === 0) return;
-    // Any host but the last one (the primary's included) closes as a floor;
-    // the app-wide quit warning is only for the last window.
-    if (hosts.size > 1 || here.some((wc) => isolatedFloors.has(wc.id))) {
-      // A floor's close is NOT an app quit — confirm only its OWN terminals,
-      // via a self-contained native dialog (no renderer modal). Confirming lets
-      // the window close; its PTYs are stopped in the 'closed' handler.
-      for (const wc of here) {
-        if (!confirmFloorClose(wc)) { e.preventDefault(); return; }
+    if (!allowQuit) {
+      // Any host but the last one (the primary's included) closes as a floor;
+      // the app-wide quit warning is only for the last window.
+      if (openHostCount() > 1 || here.some((wc) => isolatedFloors.has(wc.id))) {
+        // A floor's close is NOT an app quit — confirm only its OWN terminals,
+        // via a self-contained native dialog (no renderer modal). Confirming lets
+        // the window close; its PTYs are stopped once the floor is gone.
+        for (const wc of here) {
+          if (!confirmFloorClose(wc)) { e.preventDefault(); return; }
+        }
+      } else {
+        // Last host: existing app-wide quit warning (renderer modal), sent to
+        // its active floor.
+        const count = ptyManager.list().length;
+        if (count > 0) {
+          e.preventDefault();
+          win.focus();
+          const active = tabs.activeOf(host.id);
+          const target = (active !== null ? floorViews.get(active)?.webContents : undefined) ?? here[0];
+          target.send('app:closeRequested', { ptyCount: count });
+          return;
+        }
       }
-      return;
     }
-    // Last host: existing app-wide quit warning (renderer modal), sent to its
-    // active floor.
-    const count = ptyManager.list().length;
-    if (count === 0) return;
+    // The close goes ahead. A BaseWindow neither runs its views' beforeunload
+    // nor destroys their webContents: unload every floor first (its last roster
+    // flush lands while its repo is still bound), then close the host for real.
+    // Holding the close cancels an app quit in progress: quit again once done.
     e.preventDefault();
-    win.focus();
-    const active = tabs.activeOf(host.id);
-    const target = (active !== null ? floorViews.get(active)?.webContents : undefined) ?? here[0];
-    target.send('app:closeRequested', { ptyCount: count });
+    unloading = true;
+    closingHosts.add(host.id);
+    let left = here.length;
+    for (const wc of here) {
+      closeFloorContents(wc, wc.id, () => {
+        if (--left > 0 || win.isDestroyed()) return;
+        win.close();
+        if (appQuitting) app.quit();
+      });
+    }
   });
 
-  // Closing a BaseWindow does NOT destroy its views' webContents: clean every
-  // floor up, then close its webContents ourselves.
+  // Normally empty by now (the floors were unloaded before the close). A host
+  // destroyed without its 'close' still unloads and cleans up its floors.
   win.on('closed', () => {
     hosts.delete(host.id);
-    const closing = tabs.removeHost(host.id);
-    for (const id of closing) {
-      const view = floorViews.get(id);
-      if (!view) continue;
-      const wc = view.webContents;
-      onFloorClosed(wc);
-      if (!wc.isDestroyed()) wc.close();
+    closingHosts.delete(host.id);
+    const left = tabs.removeHost(host.id);
+    for (const id of left) {
+      const wc = floorViews.get(id)?.webContents;
+      if (!wc) continue;
+      if (wc.isDestroyed()) onFloorClosed(wc, id);
+      else closeFloorContents(wc, id);
     }
   });
 
   return host;
+}
+
+/** Hosts not already on their way out (their floors unloading). */
+function openHostCount(): number {
+  return hosts.size - closingHosts.size;
+}
+
+/** Close a floor's webContents, running its page's beforeunload (the renderer
+ *  flushes its roster mirror there), then clean the floor up from its
+ *  'destroyed' event — after that flush, while its repo was still bound. A page
+ *  that cancels its unload cannot wedge the close: it is forced after a delay. */
+function closeFloorContents(wc: Electron.WebContents, ownerId: number, done?: () => void): void {
+  let force: NodeJS.Timeout | undefined;
+  let finished = false;
+  wc.once('destroyed', () => {
+    if (finished) return;
+    finished = true;
+    if (force) clearTimeout(force);
+    onFloorClosed(wc, ownerId);
+    done?.();
+  });
+  force = setTimeout(() => { if (!wc.isDestroyed()) wc.close(); }, FLOOR_UNLOAD_TIMEOUT_MS);
+  wc.close({ waitForBeforeUnload: true });
 }
 
 /** Confirm closing ONE floor: its own terminals, plus its hive's when it is the
@@ -1913,10 +1962,10 @@ function confirmFloorClose(wc: Electron.WebContents): boolean {
 }
 
 /** Everything a closed floor leaves behind: its repo binding, its terminals,
- *  its hive membership, the primary / active roles. The caller closes the
- *  floor's webContents afterwards. */
-function onFloorClosed(wc: Electron.WebContents): void {
-  const ownerId = wc.id;
+ *  its hive membership, the primary / active roles. Runs once the floor's
+ *  webContents is destroyed (`ownerId` captured before: a destroyed
+ *  webContents can no longer be read). */
+function onFloorClosed(wc: Electron.WebContents, ownerId: number): void {
   floorViews.delete(ownerId);
   if (tabs.hostOf(ownerId) !== null) tabs.removeTab(ownerId);
   const isFloor = isolatedFloors.delete(ownerId);
@@ -1925,7 +1974,7 @@ function onFloorClosed(wc: Electron.WebContents): void {
   // On Windows/Linux closing the last window IS the quit (window-all-closed →
   // teardownAndQuit runs only after this handler), so keep its repo too.
   const hadRepo = floors.repoOf(ownerId) !== null;
-  const lastWindowQuits = process.platform !== 'darwin' && hosts.size === 0;
+  const lastWindowQuits = process.platform !== 'darwin' && openHostCount() === 0;
   floors.unbind(ownerId);
   floorWritesBlocked.delete(ownerId);
   abortTeamAnalyses(ownerId);
@@ -1934,7 +1983,7 @@ function onFloorClosed(wc: Electron.WebContents): void {
   // onExit teardown — archive + worktree cleanup — still runs per PTY.)
   // The primary closing while other windows remain is a floor close too
   // (the shared god PTY has no owner, so it survives).
-  if (isFloor || hosts.size > 0) { try { ptyManager.killByOwner(wc); } catch { /* best-effort */ } }
+  if (isFloor || openHostCount() > 0) { try { ptyManager.killByOwner(wc); } catch { /* best-effort */ } }
   // Leave the floor's hive: the last floor of a hive stops its runtime (god
   // and agents included); other hives are untouched. Not on an app quit —
   // the quit path stops every hive quietly, keeping worktrees for restore.
@@ -2023,8 +2072,7 @@ function createFloor(opts: { floor?: boolean; repoRoot?: string; host?: number |
     }
   }
   // The page <title> never names the host: it shows the floor's repo.
-  wc.on('page-title-updated', (e) => {
-    e.preventDefault();
+  wc.on('page-title-updated', () => {
     const hostId = tabs.hostOf(ownerId);
     if (hostId !== null) refreshHost(hostId);
   });

@@ -47,6 +47,8 @@ export class HostWindow {
     this.bar.setBackgroundColor(BACKGROUND);
     this.bar.setVisible(false);
     this.barContents = this.bar.webContents;
+    // The bar never opens a window.
+    this.barContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     this.win.contentView.addChildView(this.bar);
     // A state set before the bar page loaded would be lost: replay it.
     this.barContents.on('did-finish-load', () => {

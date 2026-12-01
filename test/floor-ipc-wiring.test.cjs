@@ -100,12 +100,13 @@ test('the closed handler only drops a floor from openFloors on a deliberate clos
 
 test('on Windows/Linux closing the last window keeps its floor (that close is the quit)', () => {
   const closed = closedHandler(main());
-  assert.match(closed, /process\.platform !== 'darwin' && hosts\.size === 0/);
+  assert.match(closed, /process\.platform !== 'darwin' && openHostCount\(\) === 0/);
   assert.match(closed, /!lastWindowQuits\) persistOpenFloors\(\)/);
-  // The host leaves `hosts` before its floors are cleaned up.
-  const hostClosed = closeHostHandler(main(), "win.on('closed'");
-  const del = hostClosed.indexOf('hosts.delete(host.id)');
-  assert.ok(del >= 0 && del < hostClosed.indexOf('onFloorClosed('), 'size is read after this host is removed');
+  // The closing host no longer counts once its floors start unloading.
+  assert.match(main(), /function openHostCount\(\): number \{\s*return hosts\.size - closingHosts\.size;/);
+  const close = closeHandler(main());
+  const marked = close.indexOf('closingHosts.add(host.id)');
+  assert.ok(marked >= 0 && marked < close.indexOf('closeFloorContents('), 'the host is marked closing before its floors unload');
 });
 
 test('startup migration passes the home floor and registered repos as fallbacks', () => {
@@ -166,14 +167,14 @@ const closeHandler = (source) => closeHostHandler(source, "win.on('close', (e)")
 test('closing the primary while other windows remain is a plain floor close', () => {
   const source = main();
   const close = closeHandler(source);
-  const marker = 'if (hosts.size > 1 || here.some((wc) => isolatedFloors.has(wc.id))) {';
+  const marker = 'if (openHostCount() > 1 || here.some((wc) => isolatedFloors.has(wc.id))) {';
   assert.ok(close.includes(marker), 'floor branch for any host but the last');
   const floorBranch = close.slice(close.indexOf(marker));
   assert.ok(floorBranch.indexOf('confirmFloorClose(wc)') < floorBranch.indexOf("app:closeRequested"), 'floor branch first');
   const confirm = source.slice(source.indexOf('function confirmFloorClose('));
   assert.match(confirm.slice(0, confirm.indexOf('\n}\n')), /countByOwner\(wc\)/);
   const closed = closedHandler(source);
-  assert.match(closed, /if \(isFloor \|\| hosts\.size > 0\) \{ try \{ ptyManager\.killByOwner\(wc\)/);
+  assert.match(closed, /if \(isFloor \|\| openHostCount\(\) > 0\) \{ try \{ ptyManager\.killByOwner\(wc\)/);
 });
 
 test('the promoted primary becomes the default PTY sink', () => {
