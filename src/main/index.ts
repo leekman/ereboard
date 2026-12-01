@@ -561,6 +561,9 @@ const closingHosts = new Set<number>();
 /** Floors closed as a tab, out of their host but still unloading (until their
  *  webContents is destroyed): no longer a floor anywhere. */
 const unloadingFloors = new Set<number>();
+/** Floors whose webContents closeFloorContents is closing: their cleanup runs
+ *  from its 'destroyed' handler, not from createFloor's fallback one. */
+const closingFloorContents = new Set<number>();
 /** kv key of the persisted tab layout (FloorLayout), next to `window.bounds`. */
 const FLOOR_LAYOUT_KEY = 'floor.layout';
 /** How long a closing floor's page may hold its unload before it is forced. */
@@ -1961,9 +1964,11 @@ function openHostCount(): number {
 function closeFloorContents(wc: Electron.WebContents, ownerId: number, done?: () => void): void {
   let force: NodeJS.Timeout | undefined;
   let finished = false;
+  closingFloorContents.add(ownerId);
   wc.once('destroyed', () => {
     if (finished) return;
     finished = true;
+    closingFloorContents.delete(ownerId);
     if (force) clearTimeout(force);
     // A throw in the cleanup must not keep the host held forever.
     try { onFloorClosed(wc, ownerId); } finally { done?.(); }
@@ -1978,7 +1983,7 @@ function closeFloorContents(wc: Electron.WebContents, ownerId: number, done?: ()
 function confirmFloorClose(wc: Electron.WebContents): boolean {
   const ownerId = wc.id;
   const rt = harnesses.runtimeFor(ownerId);
-  const lastOfHive = !!rt && harnesses.floorsOf(rt.home).every((id) => id === ownerId || unloadingFloors.has(id));
+  const lastOfHive = !!rt && harnesses.floorsOf(rt.home).every((id) => id === ownerId || isFloorLeaving(id));
   const warning = floorCloseWarning({
     owned: ptyManager.countByOwner(wc),
     lastOfHive,
@@ -2017,7 +2022,7 @@ function confirmHostClose(host: HostWindow, here: Electron.WebContents[]): boole
     floors: floorsHere,
     hiveFloorsElsewhere: (key) => {
       const rt = hives.get(key);
-      return rt ? harnesses.floorsOf(rt.home).filter((id) => !inHost.has(id) && !unloadingFloors.has(id)).length : 0;
+      return rt ? harnesses.floorsOf(rt.home).filter((id) => !inHost.has(id) && !isFloorLeaving(id)).length : 0;
     },
     hiveLive: (key) => {
       const rt = hives.get(key);
@@ -2075,10 +2080,19 @@ function closeTab(floorId: number): void {
   persistLayout();
 }
 
-/** Every open floor's webContents, floors unloading after a tab close excluded. */
+/** A floor on its way out: closed as a tab and unloading, or held by a host
+ *  that is closing (its floors unload before it goes). */
+function isFloorLeaving(id: number): boolean {
+  if (unloadingFloors.has(id)) return true;
+  const hostId = tabs.hostOf(id);
+  return hostId !== null && closingHosts.has(hostId);
+}
+
+/** Every open floor's webContents, floors on their way out excluded: unloading
+ *  after a tab close, or held by a closing host. */
 function liveFloors(): Electron.WebContents[] {
   return [...floorViews.entries()]
-    .filter(([id]) => !unloadingFloors.has(id))
+    .filter(([id]) => !isFloorLeaving(id))
     .map(([, v]) => v.webContents)
     .filter((w) => !w.isDestroyed());
 }
@@ -2256,6 +2270,23 @@ function createFloor(opts: { floor?: boolean; repoRoot?: string; host?: number |
       }
     }
   }
+  // A webContents destroyed outside closeFloorContents (which cleans up from
+  // its own 'destroyed' handler) still leaves no floor behind: cleaned up once,
+  // out of its host (which closes if left empty, else shows its active tab).
+  wc.once('destroyed', () => {
+    if (closingFloorContents.has(ownerId) || !floorViews.has(ownerId)) return;
+    const hostId = tabs.hostOf(ownerId);
+    onFloorClosed(wc, ownerId);
+    const host = hostId === null ? undefined : hosts.get(hostId);
+    if (!host || host.win.isDestroyed() || closingHosts.has(host.id)) return;
+    host.detach(view);
+    if (tabs.tabsOf(host.id).length === 0) { host.win.close(); return; }
+    const next = tabs.activeOf(host.id);
+    const nextView = next === null ? undefined : floorViews.get(next);
+    if (nextView) host.show(nextView);
+    refreshHost(host.id);
+    persistLayout();
+  });
   // The page <title> never names the host: it shows the floor's repo.
   wc.on('page-title-updated', () => {
     const hostId = tabs.hostOf(ownerId);
@@ -2408,21 +2439,60 @@ function openTab(hostId?: number): Electron.WebContents | null {
   return wc;
 }
 
-/** Build + install the application menu. Only called when multiWindow is on, so
- *  flag-off keeps Electron's default menu (zero behavior change). Uses standard
- *  role-based items so copy/paste/quit/etc. work per-platform, and adds the
- *  "New Floor" item (Cmd/Ctrl+Shift+N). */
-function installAppMenu(): void {
+/** The active floor of the focused host (never the tab bar), or null. */
+function focusedFloor(): Electron.WebContents | null {
+  const host = focusedHost();
+  const id = host ? tabs.activeOf(host.id) : null;
+  const wc = id === null ? undefined : floorViews.get(id)?.webContents;
+  return wc && !wc.isDestroyed() ? wc : null;
+}
+
+/** The View menu, spelled out: Electron's reload / forcereload roles act only on
+ *  a focused BrowserWindow and toggledevtools on its owner BrowserWindow — a
+ *  host is a BaseWindow, so they do nothing. Every item acts on the focused
+ *  host's ACTIVE floor (the zoom roles would hit the tab bar when it holds the
+ *  focus). */
+function viewMenu(isMac: boolean): Electron.MenuItemConstructorOptions {
+  const onFloor = (fn: (wc: Electron.WebContents) => void) => (): void => {
+    const wc = focusedFloor();
+    if (wc) fn(wc);
+  };
+  return {
+    label: 'View',
+    submenu: [
+      { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: onFloor((wc) => wc.reload()) },
+      { label: 'Force Reload', accelerator: 'CmdOrCtrl+Shift+R', click: onFloor((wc) => wc.reloadIgnoringCache()) },
+      { label: 'Toggle Developer Tools', accelerator: isMac ? 'Alt+CmdOrCtrl+I' : 'Ctrl+Shift+I', click: onFloor((wc) => wc.toggleDevTools()) },
+      { type: 'separator' },
+      { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: onFloor((wc) => wc.setZoomLevel(0)) },
+      { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: onFloor((wc) => wc.setZoomLevel(wc.getZoomLevel() + 0.5)) },
+      { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: onFloor((wc) => wc.setZoomLevel(wc.getZoomLevel() - 0.5)) },
+      { type: 'separator' },
+      { role: 'togglefullscreen' }
+    ]
+  };
+}
+
+/** Build + install the application menu, with or without multiWindow (then no
+ *  New Tab / New Window / Close Tab, but a Close Window). Never Electron's
+ *  default menu: its View roles are broken on a BaseWindow (see viewMenu).
+ *  Role-based items elsewhere so copy/paste/quit/etc. work per-platform. */
+function installAppMenu(multiWindow: boolean): void {
   const isMac = process.platform === 'darwin';
-  const fileItems: Electron.MenuItemConstructorOptions[] = [
-    // Off macOS, plain Ctrl+T / Ctrl+W belong to the floors' terminals.
-    { label: 'New Tab', accelerator: isMac ? 'CmdOrCtrl+T' : 'Ctrl+Shift+T', click: () => { openTab(); } },
-    { label: 'New Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => { openFloor(); } },
-    { type: 'separator' },
-    // The focused HOST's active tab — not the focused webContents, which may be
-    // the tab bar.
-    { label: 'Close Tab', accelerator: isMac ? 'CmdOrCtrl+W' : 'Ctrl+Shift+W', click: () => { closeActiveTab(); } }
-  ];
+  const fileItems: Electron.MenuItemConstructorOptions[] = multiWindow
+    ? [
+      // Off macOS, plain Ctrl+T / Ctrl+W belong to the floors' terminals.
+      { label: 'New Tab', accelerator: isMac ? 'CmdOrCtrl+T' : 'Ctrl+Shift+T', click: () => { openTab(); } },
+      { label: 'New Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => { openFloor(); } },
+      { type: 'separator' },
+      // The focused HOST's active tab — not the focused webContents, which may be
+      // the tab bar.
+      { label: 'Close Tab', accelerator: isMac ? 'CmdOrCtrl+W' : 'Ctrl+Shift+W', click: () => { closeActiveTab(); } }
+    ]
+    : [
+      // Off macOS, plain Ctrl+W belongs to the floor's terminals.
+      { label: 'Close Window', accelerator: isMac ? 'CmdOrCtrl+W' : 'Ctrl+Shift+W', click: () => { focusedHost()?.win.close(); } }
+    ];
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: 'appMenu' as const }] : []),
     {
@@ -2457,8 +2527,12 @@ function installAppMenu(): void {
         { role: 'selectAll' as const, registerAccelerator: false }
       ]
     },
-    { role: 'viewMenu' },
-    { role: 'windowMenu' }
+    viewMenu(isMac),
+    // Off macOS the Window role menu carries role 'close' with a registered
+    // Ctrl+W: it would take plain Ctrl+W from the terminals and close the host.
+    isMac
+      ? { role: 'windowMenu' }
+      : { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }] }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -2581,6 +2655,9 @@ ipcMain.handle('pty:spawn', async (evt, opts: AgentSpawnOptions) => {
   // A page about to be replaced (repo bind, dev home switch) must not spawn:
   // its config / floor are stale, and the reloaded page boots its own agents.
   if (floorWritesBlocked.has(evt.sender.id)) return { ok: false, error: 'window reloading' };
+  // A floor closed as a tab (out of its host, unloading) or not a floor at all:
+  // its PTY would have no owner and route to the primary, maybe another hive.
+  if (!floorViews.has(evt.sender.id) || unloadingFloors.has(evt.sender.id)) return { ok: false, error: 'no window' };
   // Record the spawning window as the PTY's owner so its output routes ONLY back
   // to that floor, then run the shared spawn core.
   const owner = hostWindowOf(evt.sender) ? evt.sender : null;
@@ -4077,6 +4154,8 @@ ipcMain.handle('floor:chooseRepo', async (evt, path: unknown, opts: unknown) => 
     writeConfig({ registeredRepos: [repo, ...repos.filter((r) => r !== repo)] });
   } catch (e) { console.error('[floors] registeredRepos:', e); }
   if (evt.sender.isDestroyed()) return { ok: true };
+  // The reloaded page reports its own « ask me » count: no stale badge meanwhile.
+  askCounts.delete(senderId);
   const hostId = tabs.hostOf(senderId);
   if (hostId !== null) refreshHost(hostId);
   const unblock = (): void => { floorWritesBlocked.delete(senderId); };
@@ -4141,6 +4220,8 @@ ipcMain.handle('floor:release', async (evt) => {
   hiveErrors.delete(id);
   try { await harnesses.detach(id); } catch { /* never attached */ }
   persistOpenFloors();
+  // Back on the picker: no « ask me » badge left on its tab.
+  askCounts.delete(id);
   const hostId = tabs.hostOf(id);
   if (hostId !== null) refreshHost(hostId);
   const unblock = (): void => { floorWritesBlocked.delete(id); };
@@ -5763,9 +5844,10 @@ app.whenReady().then(async () => {
   powerMonitor.on('unlock-screen', () => onSystemResume('unlock-screen'));
   powerMonitor.on('suspend', () => { lastSuspendAt = Date.now(); console.log('[power] suspend — system sleeping'); });
   powerMonitor.on('lock-screen', () => { lastSuspendAt = Date.now(); console.log('[power] lock-screen'); });
-  // Multi-window floors (opt-in): install the menu carrying "New Floor". When
-  // off, the app keeps Electron's default menu — zero behavior change.
-  if (readConfig().multiWindow) installAppMenu();
+  // The app menu; multi-window floors (opt-in) add New Tab / New Window /
+  // Close Tab. Never Electron's default menu (its View roles are broken on a
+  // BaseWindow host).
+  installAppMenu(readConfig().multiWindow === true);
   // One-time split of the legacy shared roster.json into per-repo rosters, done
   // BEFORE any window reads its roster. Never blocks startup.
   await migrateLegacyRosterOfHome();

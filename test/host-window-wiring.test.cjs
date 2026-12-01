@@ -215,10 +215,10 @@ test('closeTab hands the primary role over at once and marks the floor as unload
   assert.match(body, /for \(const w of liveFloors\(\)\) \{ primaryFloor = w; ptyManager\.attachWebContents\(w\); break; \}/);
   // A non-active tab closed from the bar: the active floor gets the focus back.
   assert.match(body, /nextWc\.focus\(\)/);
-  assert.match(between(src, 'function liveFloors(', '\n}\n'), /!unloadingFloors\.has\(id\)/);
+  assert.match(between(src, 'function liveFloors(', '\n}\n'), /!isFloorLeaving\(id\)/);
   assert.match(between(src, 'function onFloorClosed(', '\n}\n'), /unloadingFloors\.delete\(ownerId\)/);
   // Unloading floors are not "elsewhere" for the host dialog.
-  assert.match(between(src, 'function confirmHostClose(', '\n}\n'), /!unloadingFloors\.has\(id\)/);
+  assert.match(between(src, 'function confirmHostClose(', '\n}\n'), /!isFloorLeaving\(id\)/);
 });
 
 test('both close dialogs count a hive\'s live terminals through hiveLiveCount', () => {
@@ -359,4 +359,105 @@ test('boot restores the tab layout grouped by window through planRestore', () =>
   assert.match(restore, /tabs\.activate\(/);
   assert.match(restore, /\.show\(/);
   assert.match(restore, /focusFloor\(/);
+});
+
+// ─── Final review fix wave ──────────────────────────────────────────────────
+
+test('the View menu acts on the focused host\'s active floor, never through the broken roles', () => {
+  const src = main();
+  const menu = between(src, 'function installAppMenu(', '\n}\n');
+  assert.doesNotMatch(menu, /role: 'viewMenu'/);
+  assert.match(menu, /viewMenu\(isMac\)/);
+  const view = between(src, 'function viewMenu(', '\n}\n');
+  for (const role of ['reload', 'forceReload', 'forcereload', 'toggleDevTools', 'toggledevtools', 'resetZoom', 'zoomIn', 'zoomOut']) {
+    assert.doesNotMatch(view, new RegExp(`role: '${role}'`), `no ${role} role`);
+  }
+  assert.match(view, /accelerator: 'CmdOrCtrl\+R', click: onFloor\(\(wc\) => wc\.reload\(\)\)/);
+  assert.match(view, /accelerator: 'CmdOrCtrl\+Shift\+R', click: onFloor\(\(wc\) => wc\.reloadIgnoringCache\(\)\)/);
+  assert.match(view, /accelerator: isMac \? 'Alt\+CmdOrCtrl\+I' : 'Ctrl\+Shift\+I', click: onFloor\(\(wc\) => wc\.toggleDevTools\(\)\)/);
+  assert.match(view, /'Actual Size'[^\n]*wc\.setZoomLevel\(0\)/);
+  assert.match(view, /'Zoom In'[^\n]*wc\.setZoomLevel\(wc\.getZoomLevel\(\) \+ 0\.5\)/);
+  assert.match(view, /'Zoom Out'[^\n]*wc\.setZoomLevel\(wc\.getZoomLevel\(\) - 0\.5\)/);
+  assert.match(view, /role: 'togglefullscreen'/);
+  assert.match(view, /const wc = focusedFloor\(\);/);
+  const focused = between(src, 'function focusedFloor(', '\n}\n');
+  assert.match(focused, /focusedHost\(\)/);
+  assert.match(focused, /tabs\.activeOf\(host\.id\)/);
+  assert.match(focused, /floorViews\.get\(id\)/);
+  assert.doesNotMatch(focused, /getFocusedWebContents\(/);
+});
+
+test('the app menu is installed with multiWindow off too (Close Window, no tab items)', () => {
+  const src = main();
+  const boot = src.slice(src.indexOf('app.whenReady().then('));
+  assert.match(boot, /installAppMenu\(readConfig\(\)\.multiWindow === true\)/);
+  assert.doesNotMatch(boot, /if \(readConfig\(\)\.multiWindow\) installAppMenu/);
+  const menu = between(src, 'function installAppMenu(', '\n}\n');
+  assert.match(menu, /const fileItems: Electron\.MenuItemConstructorOptions\[\] = multiWindow\s*\? \[/);
+  const offBranch = between(menu, '\n    : [', '\n    ];');
+  assert.match(offBranch, /label: 'Close Window', accelerator: isMac \? 'CmdOrCtrl\+W' : 'Ctrl\+Shift\+W', click: \(\) => \{ focusedHost\(\)\?\.win\.close\(\); \}/);
+  assert.doesNotMatch(offBranch, /New Tab|New Window|Close Tab/);
+});
+
+test('off macOS the Window menu has no close role (plain Ctrl+W stays with the terminals)', () => {
+  const menu = between(main(), 'function installAppMenu(', '\n}\n');
+  assert.match(menu, /isMac\s*\? \{ role: 'windowMenu' \}\s*: \{ label: 'Window', submenu: \[\{ role: 'minimize' \}, \{ role: 'zoom' \}\] \}/);
+  assert.doesNotMatch(menu, /role: 'close'/);
+});
+
+test('floors of a closing host are not live: no role handed to them, not counted alive by the dialogs', () => {
+  const src = main();
+  const leaving = between(src, 'function isFloorLeaving(', '\n}\n');
+  assert.match(leaving, /unloadingFloors\.has\(id\)/);
+  assert.match(leaving, /closingHosts\.has\(hostId\)/);
+  assert.match(between(src, 'function liveFloors(', '\n}\n'), /!isFloorLeaving\(id\)/);
+  assert.match(between(src, 'function confirmFloorClose(', '\n}\n'), /id === ownerId \|\| isFloorLeaving\(id\)/);
+  assert.match(between(src, 'function confirmHostClose(', '\n}\n'), /!inHost\.has\(id\) && !isFloorLeaving\(id\)/);
+});
+
+test('pty:spawn refuses a sender that is not a live floor (closed tab still unloading)', () => {
+  const h = between(main(), "ipcMain.handle('pty:spawn'", '\n});');
+  const guard = h.indexOf("if (!floorViews.has(evt.sender.id) || unloadingFloors.has(evt.sender.id)) return { ok: false, error: 'no window' };");
+  assert.ok(guard >= 0, 'guard present');
+  assert.ok(guard < h.indexOf('hostWindowOf(evt.sender)'), 'before the owner is resolved');
+  assert.ok(guard < h.indexOf('spawnAgentCore('), 'before the spawn');
+});
+
+test('a floor webContents destroyed outside closeFloorContents is cleaned up once', () => {
+  const src = main();
+  const create = between(src, 'function createFloor(', '\n}\n');
+  const fallback = between(create, "wc.once('destroyed', () => {", '\n  });');
+  assert.match(fallback, /if \(closingFloorContents\.has\(ownerId\) \|\| !floorViews\.has\(ownerId\)\) return;/);
+  assert.match(fallback, /onFloorClosed\(wc, ownerId\)/);
+  assert.match(fallback, /host\.detach\(view\)/);
+  assert.match(fallback, /host\.win\.close\(\)/);
+  assert.match(fallback, /refreshHost\(host\.id\)/);
+  const close = between(src, 'function closeFloorContents(', '\n}\n');
+  const add = close.indexOf('closingFloorContents.add(ownerId)');
+  assert.ok(add >= 0 && add < close.indexOf("wc.once('destroyed'"), 'marked before its own destroyed handler');
+  assert.match(between(close, "wc.once('destroyed'", '\n  });'), /closingFloorContents\.delete\(ownerId\)/);
+});
+
+test('the tab bar never navigates away from its page', () => {
+  assert.match(host(), /this\.barContents\.on\('will-navigate', \(e\) => e\.preventDefault\(\)\)/);
+});
+
+test('releasing or re-binding a floor drops its ask-me badge', () => {
+  const src = main();
+  for (const [ch, id] of [['floor:release', 'id'], ['floor:chooseRepo', 'senderId']]) {
+    const h = between(src, `ipcMain.handle('${ch}'`, '\n});');
+    const del = h.indexOf(`askCounts.delete(${id});`);
+    assert.ok(del >= 0, `${ch} deletes the count`);
+    assert.ok(del < h.indexOf('refreshHost(hostId)'), `${ch} pushes the bar after`);
+  }
+  const app = stripComments(fs.readFileSync('src/renderer/src/App.tsx', 'utf8'));
+  assert.match(app, /window\.cth\.reportAskCount\(askCount\);\s*\}, \[askCount, floorRepo\]\);/);
+});
+
+test('middle-click closes the tab it was pressed on, not the one under the release', () => {
+  const bar = stripComments(fs.readFileSync('src/renderer/src/tabs/TabBar.tsx', 'utf8'));
+  assert.match(bar, /if \(e\.button === 1\) \{ e\.preventDefault\(\); middle\.current = t\.id; return; \}/);
+  const up = between(bar, 'const onPointerUp', '\n  };');
+  assert.match(up, /const pressed = middle\.current;\s*middle\.current = null;\s*if \(pressed === t\.id\) window\.tabBar\.close\(t\.id\);/);
+  assert.doesNotMatch(up, /if \(e\.button === 1\) \{ window\.tabBar\.close\(t\.id\); return; \}/);
 });

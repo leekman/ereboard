@@ -49,6 +49,8 @@ export class HostWindow {
     this.barContents = this.bar.webContents;
     // The bar never opens a window.
     this.barContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    // Nor navigates away from its page (a dropped link, a stray anchor).
+    this.barContents.on('will-navigate', (e) => e.preventDefault());
     this.win.contentView.addChildView(this.bar);
     // A state set before the bar page loaded would be lost: replay it.
     this.barContents.on('did-finish-load', () => {

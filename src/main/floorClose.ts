@@ -51,8 +51,10 @@ export function hostCloseWarning(input: {
   for (const key of stopping) hiveTerminals += hiveLive(key);
   if (owned === 0 && hiveTerminals === 0) return null;
   const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const parts = [`${plural(floors.length, 'floor')} in this window`, `${plural(owned, 'running terminal')} on them will be stopped`];
-  let message = `Close this window? ${parts[0]}: ${parts[1]}.`;
+  // Only hive terminals at stake: no « 0 running terminals » clause.
+  let message = owned > 0
+    ? `Close this window? ${plural(floors.length, 'floor')} in this window: ${plural(owned, 'running terminal')} on them will be stopped.`
+    : `Close this window? ${plural(floors.length, 'floor')} in this window.`;
   let detail = 'Other windows keep running.';
   if (stopping.size > 0) {
     message += ` ${plural(stopping.size, 'hive')} will stop (${plural(hiveTerminals, 'running terminal')}).`;

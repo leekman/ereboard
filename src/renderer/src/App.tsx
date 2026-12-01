@@ -232,7 +232,7 @@ export function App() {
   useEffect(() => {
     if (floorRepo === null) return;
     window.cth.reportAskCount(askCount);
-  }, [askCount]);
+  }, [askCount, floorRepo]);
 
   // Pre-warm a persistent terminal for every live agent so its output is
   // buffered from spawn. Switching agents then re-attaches an already-rendered

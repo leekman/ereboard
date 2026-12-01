@@ -6,11 +6,13 @@ const DRAG_THRESHOLD = 8;
 export function TabBar(): JSX.Element {
   const [state, setState] = useState<TabBarState>({ tabs: [] });
   const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+  // The tab pressed with the middle button: only it closes on release.
+  const middle = useRef<number | null>(null);
 
   useEffect(() => window.tabBar.onState(setState), []);
 
   const onPointerDown = (e: React.PointerEvent, t: TabInfo): void => {
-    if (e.button === 1) { e.preventDefault(); return; }
+    if (e.button === 1) { e.preventDefault(); middle.current = t.id; return; }
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { id: t.id, x: e.clientX, y: e.clientY, moved: false };
@@ -22,7 +24,12 @@ export function TabBar(): JSX.Element {
   const onPointerUp = (e: React.PointerEvent, t: TabInfo): void => {
     const d = drag.current;
     drag.current = null;
-    if (e.button === 1) { window.tabBar.close(t.id); return; }
+    if (e.button === 1) {
+      const pressed = middle.current;
+      middle.current = null;
+      if (pressed === t.id) window.tabBar.close(t.id);
+      return;
+    }
     if (!d || e.button !== 0) return;
     const far = d.moved || Math.hypot(e.clientX - d.x, e.clientY - d.y) > DRAG_THRESHOLD;
     if (far) window.tabBar.dragEnd(d.id, e.screenX, e.screenY);
@@ -39,7 +46,7 @@ export function TabBar(): JSX.Element {
           onPointerDown={(e) => onPointerDown(e, t)}
           onPointerMove={onPointerMove}
           onPointerUp={(e) => onPointerUp(e, t)}
-          onPointerCancel={() => { drag.current = null; }}
+          onPointerCancel={() => { drag.current = null; middle.current = null; }}
           onAuxClick={(e) => { if (e.button === 1) e.preventDefault(); }}
           onContextMenu={(e) => { e.preventDefault(); window.tabBar.contextMenu(t.id); }}
         >

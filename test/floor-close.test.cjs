@@ -28,7 +28,7 @@ test('the last floor of a hive with live agents (god only included) warns the hi
 
 test('the close handler feeds the hive state to floorCloseWarning', () => {
   const src = readFileSync('src/main/index.ts', 'utf8');
-  assert.match(src, /harnesses\.floorsOf\(rt\.home\)\.every\(\(id\) => id === ownerId \|\| unloadingFloors\.has\(id\)\)/);
+  assert.match(src, /harnesses\.floorsOf\(rt\.home\)\.every\(\(id\) => id === ownerId \|\| isFloorLeaving\(id\)\)/);
   assert.match(src, /hiveLive: lastOfHive && rt \? hiveLiveCount\(rt\.home\) : 0/);
   assert.match(src, /function hiveLiveCount\(home: string\): number \{\s*return ptyManager\.list\(\)\.filter\(\(p\) => ptyHive\.get\(p\.id\) === home\)\.length;/);
   assert.match(src, /owned: ptyManager\.countByOwner\(wc\)/);
@@ -77,4 +77,14 @@ test('host close: two floors of the same hive count one hive', () => {
     hiveLive: () => 5
   });
   assert.match(w.message, /1 hive will stop \(5 running terminals\)/);
+});
+
+test('host close: only hive terminals at stake: no « 0 running terminals » clause', () => {
+  const w = hostCloseWarning({
+    floors: [{ owned: 0, hiveKey: 'a' }, { owned: 0, hiveKey: 'a' }],
+    hiveFloorsElsewhere: () => 0,
+    hiveLive: () => 4
+  });
+  assert.equal(w.message, 'Close this window? 2 floors in this window. 1 hive will stop (4 running terminals).');
+  assert.doesNotMatch(w.message, /0 running terminals/);
 });
