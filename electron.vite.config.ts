@@ -53,7 +53,10 @@ export default defineConfig({
     define,
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/preload/index.ts') }
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          tabs: resolve(__dirname, 'src/preload/tabs.ts')
+        }
       }
     }
   },
@@ -62,7 +65,10 @@ export default defineConfig({
     root: resolve(__dirname, 'src/renderer'),
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/renderer/index.html') }
+        input: {
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          tabs: resolve(__dirname, 'src/renderer/tabs.html')
+        }
       }
     },
     plugins: [react()],
