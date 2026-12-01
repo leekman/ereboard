@@ -75,7 +75,8 @@ test('a closing host unloads its floors first, then closes for real (and resumes
   const unload = close.indexOf('closeFloorContents(wc, wc.id, ');
   assert.ok(unload >= 0, 'every floor is unloaded before the host closes');
   assert.ok(close.lastIndexOf('e.preventDefault()', unload) >= 0, 'the native close is held meanwhile');
-  assert.match(close.slice(unload), /win\.close\(\);\s*if \(appQuitting\) app\.quit\(\);/);
+  // The guard is released before the re-close, or the re-close would be held too.
+  assert.match(close.slice(unload), /unloading = false;\s*win\.close\(\);\s*if \(appQuitting\) app\.quit\(\);/);
 });
 
 test('the host closed handler still cleans up any floor left (BaseWindow does not destroy them)', () => {
@@ -91,7 +92,7 @@ test('a floor webContents closes through beforeunload, cleanup runs from destroy
   const body = between(main(), 'function closeFloorContents(', '\n}\n');
   assert.match(body, /wc\.close\(\{ waitForBeforeUnload: true \}\)/);
   const destroyed = between(body, "wc.once('destroyed'", '\n  });');
-  assert.match(destroyed, /onFloorClosed\(wc, ownerId\)/);
+  assert.match(destroyed, /try \{ onFloorClosed\(wc, ownerId\); \} finally \{ done\?\.\(\); \}/);
   assert.match(body, /setTimeout\(\(\) => \{ if \(!wc\.isDestroyed\(\)\) wc\.close\(\); \}, FLOOR_UNLOAD_TIMEOUT_MS\)/);
   assert.match(main(), /const FLOOR_UNLOAD_TIMEOUT_MS = 2000;/);
 });

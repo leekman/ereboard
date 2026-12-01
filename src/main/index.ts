@@ -1890,6 +1890,8 @@ function createHost(geom: WindowBounds | null): HostWindow {
     for (const wc of here) {
       closeFloorContents(wc, wc.id, () => {
         if (--left > 0 || win.isDestroyed()) return;
+        // Release the guard: the re-close finds no floor left and goes through.
+        unloading = false;
         win.close();
         if (appQuitting) app.quit();
       });
@@ -1929,8 +1931,8 @@ function closeFloorContents(wc: Electron.WebContents, ownerId: number, done?: ()
     if (finished) return;
     finished = true;
     if (force) clearTimeout(force);
-    onFloorClosed(wc, ownerId);
-    done?.();
+    // A throw in the cleanup must not keep the host held forever.
+    try { onFloorClosed(wc, ownerId); } finally { done?.(); }
   });
   force = setTimeout(() => { if (!wc.isDestroyed()) wc.close(); }, FLOOR_UNLOAD_TIMEOUT_MS);
   wc.close({ waitForBeforeUnload: true });
