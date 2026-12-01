@@ -13,6 +13,7 @@ import { PixelButton } from './PixelButton';
 import { SetupPanel } from './SetupPanel';
 import { Icon } from './Icon';
 import { McpDefaultsSettings } from './McpDefaultsSettings';
+import { StorageSettings } from './StorageSettings';
 import { IntegrationsRegistry } from './IntegrationsRegistry';
 import { AiEnginesSettings } from './AiEnginesSettings';
 import {
@@ -96,8 +97,8 @@ const sectionHeadFlush = { ...sectionHead, marginBottom: 0 } as const;
 /** The 2px rule between Settings sections. */
 const sectionRule = { height: 2, background: 'var(--cth-ink-300)' } as const;
 
-export type Section = 'General' | 'Prerequisites' | 'Agents & Models' | 'Autonomy & Budgets' | 'Connections' | 'Memory & Knowledge';
-const NAV_SECTIONS: Section[] = ['General', 'Prerequisites', 'Agents & Models', 'Autonomy & Budgets', 'Connections', 'Memory & Knowledge'];
+export type Section = 'General' | 'Prerequisites' | 'Agents & Models' | 'Autonomy & Budgets' | 'Connections' | 'Memory & Knowledge' | 'Storage';
+const NAV_SECTIONS: Section[] = ['General', 'Prerequisites', 'Agents & Models', 'Autonomy & Budgets', 'Connections', 'Memory & Knowledge', 'Storage'];
 /** i18n key for each nav section's label — the Section values themselves stay
  *  as stable identifiers (tab state, deep links). */
 const NAV_SECTION_KEYS: Record<Section, string> = {
@@ -106,7 +107,8 @@ const NAV_SECTION_KEYS: Record<Section, string> = {
   'Agents & Models': 'settings.nav.agentsModels',
   'Autonomy & Budgets': 'settings.nav.autonomyBudgets',
   'Connections': 'settings.nav.connections',
-  'Memory & Knowledge': 'settings.nav.memoryKnowledge'
+  'Memory & Knowledge': 'settings.nav.memoryKnowledge',
+  'Storage': 'settings.nav.storage'
 };
 
 export function SettingsModal({ config, onClose, initialSection }: SettingsModalProps) {
@@ -912,6 +914,9 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                       </div>
                     </>
                   )}
+
+                  {/* STORAGE */}
+                  {activeSection === 'Storage' && <StorageSettings />}
 
                   {/* MEMORY & KNOWLEDGE */}
                   {activeSection === 'Memory & Knowledge' && (

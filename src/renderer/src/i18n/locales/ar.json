@@ -326,7 +326,8 @@
       "agentsModels": "الوكلاء والنماذج",
       "autonomyBudgets": "الاستقلالية والميزانيات",
       "connections": "الاتصالات",
-      "memoryKnowledge": "الذاكرة والمعرفة"
+      "memoryKnowledge": "الذاكرة والمعرفة",
+      "storage": "التخزين"
     },
     "changeHome": {
       "newHome": "مجلد المنزل الجديد",
@@ -418,7 +419,36 @@
     "saved": "حُفِظ",
     "saving": "جارٍ الحفظ…",
     "unsavedChanges": "تغييرات غير محفوظة",
-    "unsavedWarning": "لديك إعدادات غير محفوظة. أأغلق على أي حال وأفقدها؟"
+    "unsavedWarning": "لديك إعدادات غير محفوظة. أأغلق على أي حال وأفقدها؟",
+    "storage": {
+      "title": "استخدام القرص",
+      "intro": "يعمل كل وكيل في نسخته الخاصة من المستودع (worktree). تتراكم هذه النسخ: إليك حجمها، وأيها يمكن حذفه.",
+      "measuring": "جارٍ القياس…",
+      "total": "الإجمالي",
+      "refresh": "تحديث",
+      "purgeSafe": "تنظيف {{count}} من الـ worktrees الآمنة ({{size}})",
+      "nothingToPurge": "لا شيء آمن للتنظيف",
+      "empty": "لا توجد worktrees.",
+      "state": {
+        "safe": "آمن",
+        "unmerged": "التزامات غير مدمجة",
+        "dirty": "تغييرات غير ملتزمة",
+        "active": "وكيل قيد التشغيل",
+        "orphan": "يتيم"
+      },
+      "delete": "حذف",
+      "confirm": "تأكيد",
+      "lossDirty": "ستُفقد {{count}} من التغييرات غير الملتزمة",
+      "lossUnmerged": "تبقى {{count}} من الالتزامات على الفرع {{branch}}",
+      "activeHint": "يعمل وكيل في هذا المجلد.",
+      "refused": {
+        "active": "يعمل وكيل هناك",
+        "needsConfirmation": "يحتاج إلى تأكيد",
+        "outsideHarness": "ليس worktree تابعًا لـ harness",
+        "failed": "تعذّر الحذف"
+      },
+      "result": "حُذف {{removed}}، وأُبقي {{refused}}"
+    }
   },
   "commandCenter": {
     "title": "مركز القيادة",

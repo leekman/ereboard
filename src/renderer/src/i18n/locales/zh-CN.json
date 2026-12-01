@@ -326,7 +326,8 @@
       "agentsModels": "智能体与模型",
       "autonomyBudgets": "自主权与预算",
       "connections": "连接",
-      "memoryKnowledge": "记忆与知识"
+      "memoryKnowledge": "记忆与知识",
+      "storage": "存储"
     },
     "changeHome": {
       "newHome": "新的主文件夹",
@@ -418,7 +419,36 @@
     "saved": "已保存",
     "saving": "保存中…",
     "unsavedChanges": "有未保存的更改",
-    "unsavedWarning": "你有未保存的设置。仍要关闭并放弃这些更改吗？"
+    "unsavedWarning": "你有未保存的设置。仍要关闭并放弃这些更改吗？",
+    "storage": {
+      "title": "磁盘占用",
+      "intro": "每个智能体都在自己的仓库副本（worktree）中工作。它们会不断累积：这里显示它们的大小，以及哪些可以删除。",
+      "measuring": "正在测量…",
+      "total": "总计",
+      "refresh": "刷新",
+      "purgeSafe": "清理 {{count}} 个安全的 worktree（{{size}}）",
+      "nothingToPurge": "没有可安全清理的内容",
+      "empty": "没有 worktree。",
+      "state": {
+        "safe": "安全",
+        "unmerged": "未合并的提交",
+        "dirty": "未提交的更改",
+        "active": "智能体运行中",
+        "orphan": "孤立"
+      },
+      "delete": "删除",
+      "confirm": "确认",
+      "lossDirty": "{{count}} 项未提交的更改将丢失",
+      "lossUnmerged": "{{count}} 个提交保留在分支 {{branch}} 上",
+      "activeHint": "有智能体正在此文件夹中运行。",
+      "refused": {
+        "active": "有智能体正在运行",
+        "needsConfirmation": "需要确认",
+        "outsideHarness": "不是 harness 的 worktree",
+        "failed": "无法删除"
+      },
+      "result": "已删除 {{removed}} 个，保留 {{refused}} 个"
+    }
   },
   "commandCenter": {
     "title": "命令中心",

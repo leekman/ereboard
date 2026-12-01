@@ -326,7 +326,8 @@
       "agentsModels": "Agents & Models",
       "autonomyBudgets": "Autonomy & Budgets",
       "connections": "Connections",
-      "memoryKnowledge": "Memory & Knowledge"
+      "memoryKnowledge": "Memory & Knowledge",
+      "storage": "Storage"
     },
     "changeHome": {
       "newHome": "New home folder",
@@ -418,7 +419,36 @@
     "saved": "Saved",
     "saving": "Saving…",
     "unsavedChanges": "unsaved changes",
-    "unsavedWarning": "You have unsaved settings. Close anyway and lose them?"
+    "unsavedWarning": "You have unsaved settings. Close anyway and lose them?",
+    "storage": {
+      "title": "Disk usage",
+      "intro": "Each agent works in its own copy of the repo (a worktree). They add up: here is what they weigh, and which ones can go.",
+      "measuring": "Measuring…",
+      "total": "Total",
+      "refresh": "refresh",
+      "purgeSafe": "purge {{count}} safe worktrees ({{size}})",
+      "nothingToPurge": "nothing safe to purge",
+      "empty": "No worktrees.",
+      "state": {
+        "safe": "safe",
+        "unmerged": "unmerged commits",
+        "dirty": "uncommitted changes",
+        "active": "agent running",
+        "orphan": "orphan"
+      },
+      "delete": "delete",
+      "confirm": "confirm",
+      "lossDirty": "{{count}} uncommitted changes will be lost",
+      "lossUnmerged": "{{count}} commits stay on branch {{branch}}",
+      "activeHint": "An agent is running in this folder.",
+      "refused": {
+        "active": "an agent is running there",
+        "needsConfirmation": "needs confirmation",
+        "outsideHarness": "not a harness worktree",
+        "failed": "could not be removed"
+      },
+      "result": "{{removed}} removed, {{refused}} kept"
+    }
   },
   "commandCenter": {
     "title": "Command center",
