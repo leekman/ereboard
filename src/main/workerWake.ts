@@ -64,7 +64,7 @@ export const WORKER_WAKE_HITL_REARM_MS = 5 * 60_000;
  *  harness shims sends those). The rule is OFF for an agent that has produced
  *  neither a telemetry sample nor a single hook event: with no channel that
  *  could ever show a turn, "no activity" is not evidence of anything, and a
- *  Codex/Gemini/grok worker would otherwise read as stalled forever and be
+ *  Codex/Gemini/OpenCode worker would otherwise read as stalled forever and be
  *  nudged every cooldown while working — the repeated nudging #368 removed. */
 export const WORKER_WAKE_STALL_MS = 90_000;
 /** Minimum age of pending mail before a held worker is reported in the log. */
@@ -93,7 +93,7 @@ export function classifyHook(event: string | undefined, message: string | undefi
 }
 
 /** A hook event that proves the CLI took a turn — the activity signal every
- *  engine the harness shims produces (Codex, Gemini, grok, … are mapped onto
+ *  engine the harness shims produces (Codex, Gemini, OpenCode are mapped onto
  *  these names in hive.ts), unlike telemetry, which only Claude Code exports.
  *  SessionStart is the CLI coming up, not a turn: a worker whose boot nudge was
  *  lost has exactly that and nothing else. Notification is the CLI waiting. */

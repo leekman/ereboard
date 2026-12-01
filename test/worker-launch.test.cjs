@@ -30,8 +30,8 @@ test('a flag-carrying command line splits into executable + argv', () => {
 });
 
 test('a quoted model value with spaces stays one token', () => {
-  const l = launch({ requestCommand: 'agy --model "Gemini 3.1 Pro (High)"' });
-  assert.equal(l.bin, 'agy');
+  const l = launch({ requestCommand: 'gemini --model "Gemini 3.1 Pro (High)"' });
+  assert.equal(l.bin, 'gemini');
   assert.deepEqual(l.args, ['--model', 'Gemini 3.1 Pro (High)']);
 });
 
@@ -63,10 +63,8 @@ test("auto-mode appends the PROVIDER'S flag, not claude's", () => {
   // each provider's preset knows its own flag, same as the renderer's spawn path.
   const codex = launch({ requestCommand: 'codex', autoMode: true });
   assert.deepEqual(codex.args, ['-a', 'never', '-s', 'workspace-write']);
-  const agy = launch({ requestCommand: 'agy', autoMode: true });
-  assert.deepEqual(agy.args, ['--dangerously-skip-permissions']);
-  const kimi = launch({ requestCommand: 'kimi', autoMode: true });
-  assert.deepEqual(kimi.args, ['--auto']);
+  const gemini = launch({ requestCommand: 'gemini', autoMode: true });
+  assert.deepEqual(gemini.args, ['--approval-mode=yolo']);
 });
 
 test('an explicit stance wins for non-claude providers too (no doubled flag)', () => {
@@ -83,10 +81,10 @@ test('a provider whose preset declares no auto flag gets nothing appended', () =
 });
 
 test('a multi-token auto flag appends whole, and the stance check is by token', () => {
-  // copilot's flag starts with `-s`; a substring check would read the `-s` inside
-  // --summarize as an explicit stance and skip the append.
-  const l = launch({ requestCommand: 'copilot --summarize', autoMode: true });
-  assert.deepEqual(l.args, ['--summarize', '-s', '--allow-all-tools', '--no-ask-user']);
+  // codex's stance tokens include `-s`; a substring check would read the `-s`
+  // inside --summarize as an explicit stance and skip the append.
+  const l = launch({ requestCommand: 'codex --summarize', autoMode: true });
+  assert.deepEqual(l.args, ['--summarize', '-a', 'never', '-s', 'workspace-write']);
 });
 
 test("an explicit request provider picks that provider's flag for a custom binary", () => {

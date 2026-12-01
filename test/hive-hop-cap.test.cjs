@@ -35,13 +35,13 @@ async function floor(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'md-hop-cap-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const hive = new HiveManager(() => home);
-  // hopless-1 runs kimi — no hook bridge, canReceiveInbox:false, so every
+  // hopless-1 runs a custom command — no hook bridge, canReceiveInbox:false, so every
   // direct mail to it bounces to god (the hookless path). No PTY, no sidecar,
   // no net: routing exercises the bounce ladder with nothing running but the
   // router itself.
   await hive.ensureAgent({ id: 'god-1', name: 'Durin', provider: 'claude', cwd: home, isGod: true });
   await hive.ensureAgent({ id: 'worker-1', name: 'Fili', provider: 'claude', cwd: home });
-  await hive.ensureAgent({ id: 'hopless-1', name: 'Kimi', provider: 'kimi', cwd: home });
+  await hive.ensureAgent({ id: 'hopless-1', name: 'Kimi', provider: 'custom', cwd: home });
   const outbox = (id) => path.join(home, 'hive', 'agents', id, 'outbox');
   return { hive, outbox };
 }

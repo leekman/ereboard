@@ -25,7 +25,7 @@ import {
 } from 'node:fs';
 import { join, dirname, basename, isAbsolute, relative } from 'node:path';
 import { homedir } from 'node:os';
-import { spawnSync, spawn, type ChildProcess } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
 import type { AgentUsageSample } from './usage';
 import { COMMAND_GROUPS } from '../shared/claudeCommands';
@@ -162,14 +162,10 @@ export interface SpawnInjection {
   args: string[];
   env: Record<string, string>;
   /** The hive-protocol seed to TYPE into the TUI after boot rather than pass on
-   *  argv — set only for `seedDelivery:'type-into-tui'` providers (Crush), whose
+   *  argv — set only for `seedDelivery:'type-into-tui'` providers, whose
    *  bare TUI rejects a positional seed. The renderer types it through the same
    *  per-pty write-chain as the inbox-wake nudge. (ondev-b) */
   seedPrompt?: string;
-  /** Set when the agent spawned in a DEGRADED posture the user should know about
-   *  (today: the proxy-bridge sidecar never bound after retries, so a proxy-tier
-   *  agent such as Crush runs without hive events). Human-readable, one line. */
-  degraded?: string;
 }
 
 const HOP_CAP = 12;
@@ -202,10 +198,6 @@ function shortRand(): string {
  *  repack it and took 22GB of RAM doing so — the machine swapped, the app stopped
  *  responding. None of it was ever wanted in history: it is Codex's private
  *  scratch state, and it stays on disk (so resume still works) either way. */
-/** Proxy-bridge sidecar bind attempts per spawn, and the pause before each retry. */
-const PROXY_BIND_ATTEMPTS = 3;
-const PROXY_BIND_BACKOFF_MS = [250, 750];
-
 const MINE_IGNORE_LINES = ['settings.json', 'cursor.json', 'inbox/', 'outbox/', '.codex/'];
 
 /** Idempotently ensure `<agentDir>/.gitignore` excludes the non-memory files.
@@ -411,13 +403,6 @@ export class HiveManager {
     const root = this.root();
     return root ? join(root, 'bin', 'cth-hook.cjs') : null;
   }
-  /** The proxy-bridge sidecar (qwen). Pure-Node loopback reverse-proxy that
-   *  observes a hookless CLI's LLM traffic and synthesizes the same HIVE_SOCK
-   *  payloads the hook shims emit. Written in ensureHive alongside cth-hook.cjs. */
-  private proxyShimPath(): string | null {
-    const root = this.root();
-    return root ? join(root, 'bin', 'hive-proxy.cjs') : null;
-  }
 
   /**
    * The BUNDLED-NODE launcher: `<root>/bin/hive-node` (POSIX) / `hive-node.cmd`
@@ -547,11 +532,6 @@ export class HiveManager {
     return [this.nodeLauncher() ?? 'node', script, ...args].join(' ');
   }
 
-  /** One proxy sidecar per live proxy-tier agent, keyed by agentId. Spawned in
-   *  ensureAgent, killed on PTY exit / removeAgent / app quit (index.ts) — so a
-   *  dead agent never leaks an orphan loopback listener. */
-  private proxyChildren = new Map<string, ChildProcess>();
-
   // — bootstrap —
 
   /** Create the hive skeleton + git repo if missing. Idempotent. */
@@ -602,8 +582,6 @@ export class HiveManager {
     // on every bootstrap so it tracks code changes.
     mkdirSync(join(root, 'bin'), { recursive: true });
     writeFileSync(this.shimPath()!, HOOK_SHIM, 'utf8');
-    // The proxy-bridge sidecar for hookless CLIs (qwen). Same refresh policy.
-    writeFileSync(this.proxyShimPath()!, PROXY_BRIDGE_SHIM, 'utf8');
     // The bundled-node launcher every shim above is invoked through — MUST be
     // written before any hook installer runs (they probe for it).
     this.writeNodeLauncher();
@@ -672,11 +650,6 @@ export class HiveManager {
        *  MemPalace dir, which `mempalace` mutates). Absolute paths; ignored
        *  for providers without a sandbox. */
       extraWritableDirs?: string[];
-      /** A proxy-tier CLI's upstream base URL (the user's configured local
-       *  endpoint), handed in per spawn so the caller never has to set it on
-       *  process.env. Falls back to `process.env[baseUrlEnv]`, then the cloud
-       *  default. */
-      upstreamBaseUrl?: string;
     } = {}
   ): Promise<SpawnInjection> {
     const root = this.root();
@@ -762,18 +735,18 @@ export class HiveManager {
     // we write for an agent to run bake `nodeCommand()`'s absolute path instead.
     env.HIVE_NODE = this.nodeCommand();
     // Generic light/dark hint for TUIs that paint their own background. The app
-    // defaults to light but every agent CLI assumed a dark terminal, so Crush and
-    // OpenCode looked pasted into a light window. COLORFGBG is the classic
+    // defaults to light but every agent CLI assumed a dark terminal, so OpenCode
+    // looked pasted into a light window. COLORFGBG is the classic
     // "fg;bg" convention (rxvt/konsole) that lipgloss/termenv fall back to when
     // an OSC 11 query gets no answer. Claude Code gets the same hint through its
-    // per-session settings.json (hookSettings); Crush and OpenCode through their
-    // per-agent config dirs below. A running TUI does not re-read this: new
+    // per-session settings.json (hookSettings); OpenCode through its
+    // per-agent config dir below. A running TUI does not re-read this: new
     // agents pick up the current theme, running ones keep the one they started with.
     if (opts.theme) env.COLORFGBG = opts.theme === 'dark' ? '15;0' : '0;15';
 
     const claudeProvider = isClaudeProvider(meta.provider ?? 'claude');
 
-    // Non-hive-aware providers (for example Antigravity, Codex, Grok and Pi) don't
+    // Non-hive-aware providers (Codex, Gemini, OpenCode) don't
     // understand Claude Code's flags (no `--append-system-prompt`, no telemetry,
     // no `--settings`). Instead: (1) the hive identity+protocol rides in as the
     // session's INITIAL prompt — the closest thing to `--append-system-prompt`
@@ -783,38 +756,31 @@ export class HiveManager {
     // Stop→inbox-drain — without Claude installed at all.
     //
     // How the prompt rides in differs by CLI:
-    //  - agy takes it under a flag (`agy -i "<prompt>"`) → push [flag, prompt].
-    //  - codex/grok/pi take it POSITIONALLY (`codex|grok|pi "<prompt>"`) → push the
+    //  - gemini/opencode take it under a flag (`gemini -i "<prompt>"`) → push [flag, prompt].
+    //  - codex takes it POSITIONALLY (`codex "<prompt>"`) → push the
     //    bare prompt as a trailing arg (node-pty passes argv literally, so it
     //    arrives as one positional argument after codex's own flags).
     if (!isHiveAwareProvider(meta.provider)) {
       const preset = providerPreset(meta.provider ?? 'claude');
       const flag = preset.initialPromptFlag;
       const prompt = this.injectedPrompt(meta, dir, root, opts.semanticMemory ?? false, opts.knowledgeGraph ?? false, opts.kgCliPath);
-      // agy, codex, and grok expose a Claude-style lifecycle-hook surface, so each
+      // codex, gemini and opencode expose a lifecycle-hook surface, so each
       // gets the SAME live status + Stop→inbox-drain Claude does — selected by the
-      // preset's `hookBridge`. agy needs a translating shim (its hook stdin/stdout
+      // preset's bridge. gemini needs a translating shim (its hook stdin/stdout
       // shape differs from Claude's); codex reuses the Claude `cth-hook` shim
       // verbatim (its hook payload + response contract are already Claude-shaped)
       // and is isolated to a per-agent CODEX_HOME so the user's global Codex
-      // configuration is never mutated. Both share the HIVE_SOCK wiring below.
+      // configuration is never mutated. All share the HIVE_SOCK wiring below.
       const preArgs: string[] = [];
-      let degraded: string | undefined;
-      // Dispatch on the structured bridge descriptor (the foundation's `bridgeOf`
-      // derives {kind:'hooks'} from the legacy `hookBridge` for agy/codex, and
-      // returns the explicit {kind:'proxy'} for qwen). Two ways a hookless CLI
-      // becomes a hive citizen:
-      //   - 'hooks' → install a config-file hook shim (agy translator / codex verbatim).
-      //   - 'proxy' → spawn a loopback reverse-proxy sidecar that observes the CLI's
-      //               LLM traffic and SYNTHESIZES the same HIVE_SOCK payloads.
+      // Dispatch on the structured bridge descriptor (`bridgeOf` derives
+      // {kind:'hooks'} from the legacy `hookBridge` for codex).
       const desc = bridgeOf(meta.provider);
       const sock = this.sockPath();
       if (desc && sock) {
         env.HIVE_SOCK = sock;
         try {
           if (desc.kind === 'hooks') {
-            if (desc.shim === 'agy') this.installAgyHooks();
-            else if (desc.shim === 'codex') {
+            if (desc.shim === 'codex') {
               env.CODEX_HOME = this.installCodexHooks(dir, meta.id);
               // Codex refuses to run hooks from a config dir without persisted
               // "hook trust" (normally an interactive gate). Our hooks.json is
@@ -829,17 +795,6 @@ export class HiveManager {
               // (research deliverables, the board for god) are added as extra
               // writable roots. Harmless outside auto mode.
               for (const d of this.sandboxWritableDirs(meta, dir, root, opts.extraWritableDirs)) preArgs.push('--add-dir', d);
-            }
-            else if (desc.shim === 'pi') {
-              // Pi (earendil-works) has a rich pi.on(event) lifecycle. We drop a
-              // bundled extension into a PER-AGENT PI_CODING_AGENT_DIR (so the user's
-              // global ~/.pi is never touched) that posts cth-hook-shaped payloads to
-              // HIVE_SOCK on tool_call/agent_end and auto-approves tools when the floor
-              // is in auto mode. HIVE_AUTO_APPROVE (set in spawnAgentCore from
-              // config.autoMode) gates the auto-allow — Dwalin guardrail #5.
-              // LIVE-UNVERIFIED: the exact extension API surface needs BYOK keys to
-              // prove; the renderer idle inbox-wake nudge is the guaranteed drain.
-              env.PI_CODING_AGENT_DIR = this.installPiHooks(dir);
             }
             else if (desc.shim === 'opencode') {
               // OpenCode (anomalyco/opencode) has no Claude-shaped Stop hook, but its
@@ -856,67 +811,19 @@ export class HiveManager {
               // the bridge is trusted and ~/.gemini/settings.json stays untouched.
               env.GEMINI_CLI_SYSTEM_SETTINGS_PATH = this.installGeminiHooks(dir);
             }
-            else if (desc.shim === 'grok') this.installGrokHooks();
-          } else if (desc.kind === 'proxy') {
-            // Stable per-spawn session id, stamped on every synthesized payload so
-            // recordSession (registry resume key) and the cost ledger persist.
-            const spawnTs = String(Date.now());
-            const sessionId = `proxy-${meta.id}-${createHash('sha1').update(root + meta.id + spawnTs).digest('hex').slice(0, 12)}`;
-            env.HIVE_PROXY_SESSION = sessionId;
-            // The CLI normally reads its upstream base URL from `baseUrlEnv`; capture
-            // the user's configured value as the sidecar's UPSTREAM, then point the
-            // CLI at the loopback proxy instead. Fall back to the cloud default if
-            // the user hasn't set one.
-            const upstream = opts.upstreamBaseUrl
-              || process.env[desc.baseUrlEnv]
-              || (desc.api === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1');
-            // A loopback bind on port 0 fails only transiently (a busy moment, a
-            // slow sidecar start past the 4s ceiling), so try a few times before
-            // giving up: without this ONE bad moment at spawn cost the agent its
-            // hive events for the whole session.
-            const port = await this.startProxyBridgeWithRetry(meta.id, { sock, sessionId, api: desc.api, upstream });
-            // Only redirect the CLI through the proxy if the sidecar actually bound a
-            // port. On failure leave routing untouched → the CLI talks to its real
-            // upstream directly (degraded: no synthesized hive events, but it still
-            // runs). Deliberate degradation is fine; SILENT degradation is not, so
-            // the failure goes to log.jsonl, the renderer and the spawn result.
-            if (port > 0) {
-              const loopback = `http://127.0.0.1:${port}`;
-              if (meta.provider === 'crush') {
-                // Crush has NO base-URL env override, so the generic env-rewrite is a
-                // no-op for it. Route it instead via a per-agent CRUSH_GLOBAL_CONFIG
-                // whose chosen provider's base_url points at the loopback proxy
-                // (installCrushConfig — sibling of installCodexHooks). `upstream`
-                // (captured above from the inert sentinel env or cloud default) is the
-                // proxy's real target. Per-agent CRUSH_GLOBAL_DATA isolates session
-                // state from the user's global ~/.config/crush.
-                const crush = this.installCrushConfig(dir, loopback, desc.api, opts.theme);
-                env.CRUSH_GLOBAL_CONFIG = dir;
-                env.CRUSH_GLOBAL_DATA = crush.data;
-              } else {
-                env[desc.baseUrlEnv] = loopback;
-              }
-            }
-            else {
-              degraded = `${meta.name} is running without hive events: its proxy bridge did not bind after ${PROXY_BIND_ATTEMPTS} attempts. Live status, cost and inbox wake will not work for this session. Respawn the agent to try again.`;
-              console.error(`[hive] proxy bridge for ${meta.id} did not bind — spawning without hive events`);
-              this.appendLog({ kind: 'proxy-degraded', agentId: meta.id, name: meta.name, provider: meta.provider, attempts: PROXY_BIND_ATTEMPTS });
-              this.emit?.('hive:degraded', { agentId: meta.id, name: meta.name, reason: 'proxy-bind', message: degraded });
-            }
           }
         } catch (e) { console.error(`[hive] install ${desc.kind} bridge failed:`, e); }
       }
       // Inject the protocol text whichever way the CLI accepts it.
-      // type-into-tui (Crush): the bare TUI reads a positional as a Cobra subcommand
-      // → `Unknown command`. So DROP the positional and hand the protocol back as
-      // seedPrompt; the renderer types it into the TUI after boot (ondev-b).
-      const deg = degraded ? { degraded } : {};
-      if (preset.seedDelivery === 'type-into-tui') return { args: [...preArgs], env, seedPrompt: prompt, ...deg };
+      // type-into-tui: a bare TUI that reads a positional as a subcommand. DROP
+      // the positional and hand the protocol back as seedPrompt; the renderer
+      // types it into the TUI after boot (ondev-b).
+      if (preset.seedDelivery === 'type-into-tui') return { args: [...preArgs], env, seedPrompt: prompt };
       // Providers with no declared seed strategy intentionally spawn bare. Inbox-capable
       // non-hive-aware presets are guarded by the provider contract tests.
-      if (flag) return { args: [...preArgs, flag, prompt], env, ...deg };
-      if (preset.positionalInitialPrompt) return { args: [...preArgs, prompt], env, ...deg };
-      return { args: preArgs, env, ...deg };
+      if (flag) return { args: [...preArgs, flag, prompt], env };
+      if (preset.positionalInitialPrompt) return { args: [...preArgs, prompt], env };
+      return { args: preArgs, env };
     }
 
     // Stage 7A — first-party Claude Code telemetry → the embedded loopback OTLP
@@ -1320,100 +1227,6 @@ export class HiveManager {
   }
 
   /**
-   * W1 — start a proxy-bridge sidecar for a hookless proxy-tier agent (qwen).
-   * Spawns `<root>/bin/hive-proxy.cjs` under Node, which binds a loopback port and
-   * reports it back as a one-line `{"port":N}` on stdout. Resolves the bound port
-   * (or 0 on failure, so the caller degrades gracefully without redirecting the
-   * CLI). Idempotent: any prior sidecar for the agent is killed first, so a respawn
-   * never leaks a listener. Tracked in `proxyChildren` for teardown.
-   */
-  /** startProxyBridge with a short retry ladder. Every attempt kills the previous
-   *  sidecar first (startProxyBridge is idempotent), so a retry never leaks a
-   *  listener. Resolves the bound port, or 0 once every attempt has failed. */
-  private async startProxyBridgeWithRetry(
-    agentId: string,
-    cfg: { sock: string; sessionId: string; api: 'openai' | 'anthropic'; upstream: string }
-  ): Promise<number> {
-    for (let attempt = 1; attempt <= PROXY_BIND_ATTEMPTS; attempt++) {
-      const port = await this.startProxyBridge(agentId, cfg);
-      if (port > 0) return port;
-      if (attempt < PROXY_BIND_ATTEMPTS) {
-        console.warn(`[hive] proxy bridge for ${agentId} did not bind (attempt ${attempt}/${PROXY_BIND_ATTEMPTS}), retrying`);
-        await new Promise((r) => setTimeout(r, PROXY_BIND_BACKOFF_MS[attempt - 1] ?? 1000));
-      }
-    }
-    return 0;
-  }
-
-  private startProxyBridge(
-    agentId: string,
-    cfg: { sock: string; sessionId: string; api: 'openai' | 'anthropic'; upstream: string }
-  ): Promise<number> {
-    this.stopProxyBridge(agentId);
-    const script = this.proxyShimPath();
-    if (!script) return Promise.resolve(0);
-    return new Promise<number>((resolve) => {
-      let settled = false;
-      const settle = (port: number): void => { if (!settled) { settled = true; resolve(port); } };
-      let child: ChildProcess;
-      try {
-        child = spawn(process.execPath, [script], {
-          env: {
-            ...process.env,
-            // Run the .cjs under Electron's bundled Node, not as a second app window.
-            ELECTRON_RUN_AS_NODE: '1',
-            HIVE_SOCK: cfg.sock,
-            AGENT_ID: agentId,
-            UPSTREAM_BASE_URL: cfg.upstream,
-            HIVE_PROXY_SESSION: cfg.sessionId,
-            HIVE_PROXY_API: cfg.api
-          },
-          // Read the port line from stdout; never inherit stdio (the sidecar must
-          // never write into the agent's terminal or leak request bodies to a log).
-          stdio: ['ignore', 'pipe', 'ignore']
-        });
-      } catch (e) {
-        console.error(`[hive] startProxyBridge spawn failed for ${agentId}:`, e);
-        return settle(0);
-      }
-      this.proxyChildren.set(agentId, child);
-      let buf = '';
-      child.stdout?.setEncoding('utf8');
-      child.stdout?.on('data', (d: string) => {
-        if (settled) return;
-        buf += d;
-        const nl = buf.indexOf('\n');
-        if (nl === -1) return;
-        try {
-          const msg = JSON.parse(buf.slice(0, nl));
-          if (typeof msg.port === 'number' && msg.port > 0) settle(msg.port);
-          else settle(0);
-        } catch { settle(0); }
-      });
-      child.on('error', () => settle(0));
-      child.on('exit', () => {
-        if (this.proxyChildren.get(agentId) === child) this.proxyChildren.delete(agentId);
-        settle(0); // never hang the spawn if the sidecar dies before reporting
-      });
-      // Hard ceiling: if the sidecar never reports a port, degrade rather than hang.
-      setTimeout(() => settle(0), 4000).unref?.();
-    });
-  }
-
-  /** Kill the proxy sidecar for an agent, if any. Idempotent; never throws. */
-  stopProxyBridge(agentId: string): void {
-    const child = this.proxyChildren.get(agentId);
-    if (!child) return;
-    this.proxyChildren.delete(agentId);
-    try { child.kill(); } catch { /* already gone */ }
-  }
-
-  /** Kill every live proxy sidecar (app quit). Best-effort. */
-  stopAllProxyBridges(): void {
-    for (const id of [...this.proxyChildren.keys()]) this.stopProxyBridge(id);
-  }
-
-  /**
    * Drain an agent's inbox for the Stop hook. Returns whether to block-to-continue
    * and the message text to feed back. Uses the per-agent cursor so a message is
    * surfaced exactly once (no infinite loop).
@@ -1669,7 +1482,7 @@ export class HiveManager {
       // branches below on purpose: with no terminal there is nothing to hand a
       // work order to, whatever the engine — the inbox is the only place left.
       // The notice itself is ROUTED, not dropped into an inbox, so a sender on
-      // a hookless or proxy-tier engine gets it the way it gets any mail.
+      // a hookless engine gets it the way it gets any mail.
       if (t !== godId && reg.agents[t]?.archived) {
         if (this.deliver(msg, t)) delivered.push(t);
         this.appendLog({ kind: 'archived-recipient', from: msg.from, to: t, id: msg.id, act: msg.act });
@@ -1691,7 +1504,7 @@ export class HiveManager {
         continue;
       }
       // A provider without safe-idle lifecycle state (a hookless custom command)
-      // would let direct mail rot unread. Claude and bridged Antigravity/Codex
+      // would let direct mail rot unread. Claude and bridged Codex/Gemini/OpenCode
       // receive directly into inbox/ for guarded renderer delivery. Otherwise try
       // a terminal work-order handoff to its REPL (#53);
       // if the renderer is unavailable, bounce to god to relay. God is exempt
@@ -1699,18 +1512,6 @@ export class HiveManager {
       if (t !== godId && !canReceiveInbox(reg.agents[t]?.provider)) {
         if (!this.emitTerminalHandoff(msg, t)) {
           this.bounceToGod(msg, godId, `[undeliverable — "${t}" runs ${reg.agents[t]?.provider ?? 'a hookless CLI'} and the terminal handoff failed (renderer unavailable); relay this to it] ${msg.subject}`);
-        } else delivered.push(t);
-        continue;
-      }
-      // 1d — proxy-tier providers (qwen) CAN receive inbox, but only via a
-      // SYNTHESIZED Stop, which just advances the cursor — the sidecar observes the
-      // CLI's stream and can't inject a drain reason back into its turn. So the real
-      // mail rides the terminal work-order path verbatim, exactly like a hookless
-      // provider; the synthesized Stop→drain keeps the cursor in step.
-      const proxyDesc = bridgeOf(reg.agents[t]?.provider);
-      if (t !== godId && proxyDesc?.kind === 'proxy' && proxyDesc.inboxDelivery === 'terminal') {
-        if (!this.emitTerminalHandoff(msg, t)) {
-          this.bounceToGod(msg, godId, `[undeliverable — "${t}" runs ${reg.agents[t]?.provider ?? 'a proxy-tier CLI'} and the terminal handoff failed (renderer unavailable); relay this to it] ${msg.subject}`);
         } else delivered.push(t);
         continue;
       }
@@ -2037,56 +1838,6 @@ export class HiveManager {
     if (!existsSync(dir)) return 0;
     try { return readdirSync(dir).filter((f) => f.endsWith('.json')).length; } catch { return 0; }
   }
-  /** Install the Antigravity (`agy`) lifecycle-hook bridge: write the normalizer
-   *  shim and merge a `ereboard-hive` hook group into agy's global hooks.json so a
-   *  Gemini worker reports PreToolUse/PostToolUse/Stop/PreInvocation/PostInvocation
-   *  to this HookServer (live status + guarded idle delivery), reusing the Claude pipeline.
-   *
-   *  Two agy-isms handled: (1) antigravity-cli#49 — agy LOADS hooks from
-   *  `~/.gemini/antigravity-cli/hooks.json` but TRIGGERS from `~/.gemini/config/
-   *  hooks.json`, so we write BOTH; (2) on Windows commands go to cmd.exe and
-   *  agy mangles embedded quotes, so that platform retains the legacy form.
-   *  Runtime-scoped by AGENT_ID (the shim no-ops for non-hive agy sessions), so
-   *  this global config never disturbs the user's own `agy` usage. Best-effort,
-   *  idempotent (only our own group is overwritten). */
-  private installAgyHooks(): void {
-    const root = this.root();
-    if (!root) return;
-    const shim = join(root, 'bin', 'agy-hook.cjs');
-    mkdirSync(join(root, 'bin'), { recursive: true });
-    writeFileSync(shim, AGY_HOOK_SHIM, 'utf8');
-    // Bundled node, not bare `node` — agy's hooks run with a stripped PATH too.
-    const command = (event: string) => process.platform === 'win32'
-      ? this.nodeRunUnquoted(shim, event)
-      : this.nodeRun(shim, event);
-    const tool = (event: string) => ({
-      matcher: '*',
-      hooks: [{ type: 'command', command: command(event), timeout: 0 }]
-    });
-    const plain = (event: string) => ({
-      hooks: [{ type: 'command', command: command(event), timeout: 0 }]
-    });
-    const group = {
-      PreToolUse: [tool('PreToolUse')],
-      PostToolUse: [tool('PostToolUse')],
-      PreInvocation: [plain('PreInvocation')],
-      PostInvocation: [plain('PostInvocation')],
-      Stop: [plain('Stop')]
-    };
-    const gem = join(homedir(), '.gemini');
-    for (const p of [join(gem, 'config', 'hooks.json'), join(gem, 'antigravity-cli', 'hooks.json')]) {
-      try {
-        mkdirSync(dirname(p), { recursive: true });
-        let existing: Record<string, unknown> = {};
-        if (existsSync(p)) {
-          try { existing = JSON.parse(readFileSync(p, 'utf8')) as Record<string, unknown>; } catch { existing = {}; }
-        }
-        existing['ereboard-hive'] = group;
-        writeFileSync(p, JSON.stringify(existing, null, 2), 'utf8');
-      } catch { /* best-effort per file */ }
-    }
-  }
-
   /** Official Google Gemini CLI lifecycle bridge. Gemini's hook payload is
    *  already snake_case; the shim maps event names into HookServer's common
    *  vocabulary and translates deny/steering replies back to Gemini.
@@ -2129,13 +1880,13 @@ export class HiveManager {
   }
 
   /** Codex lifecycle-hook bridge → full hive parity for a `codex` worker (live
-   *  status + Stop→inbox-drain), the codex counterpart of installAgyHooks().
+   *  status + Stop→inbox-drain), the codex counterpart of installGeminiHooks().
    *
    *  Codex's hook contract is already Claude-shaped: snake_case stdin
    *  (hook_event_name/tool_name/tool_input/session_id/cwd) and a matching response
    *  contract, where `Stop` honoring {decision:'block',reason} means "continue,
    *  using reason as the next prompt" — exactly what drainForStop() returns. So we
-   *  reuse the Claude `cth-hook` shim VERBATIM (no translator, unlike agy) and let
+   *  reuse the Claude `cth-hook` shim VERBATIM (no translator, unlike gemini) and let
    *  HookServer handle everything unchanged.
    *
    *  ISOLATION: rather than mutate the user's global Codex configuration (which
@@ -2334,44 +2085,6 @@ export class HiveManager {
     }
   }
 
-  /** Pi (earendil-works) bridge. Pi has a rich `pi.on(event, …)` lifecycle but no
-   *  Claude-shaped hook file; instead we drop a bundled EXTENSION into a PER-AGENT
-   *  PI_CODING_AGENT_DIR (so the user's global ~/.pi is never mutated) that, when Pi
-   *  loads it, posts cth-hook-shaped payloads to HIVE_SOCK on tool_call/agent_end and
-   *  auto-approves tool calls when the floor is in auto mode (HIVE_AUTO_APPROVE).
-   *  Emitting an `agent_end`→`Stop` keeps the harness status in step (→ idle), which
-   *  lets the renderer idle inbox-wake nudge deliver mail. Returns the per-agent dir
-   *  for PI_CODING_AGENT_DIR.
-   *
-   *  LIVE-UNVERIFIED: Pi's exact extension-discovery path + event API need BYOK keys
-   *  to confirm; this is written best-effort and wrapped so a wrong guess can never
-   *  break the spawn. The renderer nudge is the guaranteed drain regardless. */
-  private installPiHooks(dir: string): string {
-    const home = join(dir, '.pi-agent');
-    try {
-      // Pi discovers extensions under its agent dir; we write to the documented
-      // `extensions/` location (and keep it isolated per agent).
-      const extDir = join(home, 'extensions');
-      mkdirSync(extDir, { recursive: true });
-      writeFileSync(join(extDir, 'hive-bridge.js'), PI_EXTENSION, 'utf8');
-      // A manifest so Pi auto-loads the extension on start (best-effort; harmless if
-      // Pi ignores it). Kept minimal and hive-authored.
-      const manifest = { name: 'ereboard-hive-bridge', version: '0.3.2', main: 'extensions/hive-bridge.js', auto: true };
-      writeFileSync(join(home, 'extensions.json'), JSON.stringify(manifest, null, 2), 'utf8');
-
-      const userPiDir = join(homedir(), '.pi', 'agent');
-      for (const fileName of ['models.json', 'models-store.json'] as const) {
-        try {
-          const data = readFileSync(join(userPiDir, fileName), 'utf8');
-          writeFileSync(join(home, fileName), data, 'utf8');
-        } catch (e) {
-          if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`[hive] installPiHooks copy ${fileName} failed:`, e);
-        }
-      }
-    } catch (e) { console.error('[hive] installPiHooks failed:', e); }
-    return home;
-  }
-
   /** OpenCode (anomalyco/opencode) bridge — god Decision 1 (native plugin, not proxy).
    *  OpenCode has no Claude-shaped Stop hook, but its plugin API exposes a real
    *  `session.idle` lifecycle event. We drop a bundled PLUGIN into a PER-AGENT config
@@ -2381,7 +2094,7 @@ export class HiveManager {
    *  Returns the config dir for OPENCODE_CONFIG_DIR (isolates from ~/.config/opencode).
    *
    *  LIVE-UNVERIFIED: plugin auto-load + session.idle firing + the inject path need
-   *  BYOK keys to confirm; written best-effort, wrapped so it can't break the spawn.
+   *  a live session to confirm; written best-effort, wrapped so it can't break the spawn.
    *  The renderer idle inbox-wake nudge is the guaranteed drain fallback. */
   private installOpenCodePlugin(dir: string, theme?: 'light' | 'dark'): string {
     const home = join(dir, '.opencode');
@@ -2401,7 +2114,7 @@ export class HiveManager {
       // BOTH `plugin/` and `plugins/`. OpenCode's current docs specify `plugins/`
       // (plural); older builds — and the shape this bridge was originally written
       // against — auto-load from `plugin/` (singular). Since the whole bridge is
-      // LIVE-UNVERIFIED (no BYOK keys to prove which the installed version reads),
+      // LIVE-UNVERIFIED (no live session to prove which the installed version reads),
       // guessing one of them is a coin flip whose losing side is silent: the plugin
       // simply never loads and the agent's only inbox drain becomes the renderer
       // nudge. Writing the same ~2KB file twice costs nothing, is idempotent, and
@@ -2413,94 +2126,6 @@ export class HiveManager {
       }
     } catch (e) { console.error('[hive] installOpenCodePlugin failed:', e); }
     return home;
-  }
-
-  /** Crush (charmbracelet/crush) proxy routing. Crush has NO base-URL env override, so
-   *  the generic proxy env-rewrite is a no-op for it; instead we write a per-agent
-   *  CRUSH_GLOBAL_CONFIG whose standard providers' `base_url` all point at the loopback
-   *  proxy (so whatever model the worker picks, its LLM traffic routes through the
-   *  sidecar → synthesized Status/Stop/cost → status goes idle → the terminal
-   *  work-order + renderer nudge deliver mail). A per-agent CRUSH_GLOBAL_DATA isolates
-   *  session state from the user's global ~/.config/crush. Keys ride BYOK env vars
-   *  (Crush reads ANTHROPIC_API_KEY/OPENAI_API_KEY/… directly), so none are written
-   *  here. `api` follows the proxy's wire shape (advisory). Returns the config + data
-   *  paths for the spawn env.
-   *
-   *  LIVE-UNVERIFIED: the single-upstream proxy serves one provider/endpoint shape at a
-   *  time — for full synthesized events pick a model whose provider matches the
-   *  configured upstream (or a local OpenAI-compatible endpoint). Cross-provider mixing
-   *  is humanQA; the renderer nudge still delivers mail regardless. */
-  private installCrushConfig(dir: string, loopbackUrl: string, api: 'openai' | 'anthropic', theme?: 'light' | 'dark'): { config: string; data: string } {
-    const config = join(dir, 'crush.json');
-    const data = join(dir, '.crush-data');
-    try {
-      mkdirSync(data, { recursive: true });
-      // Override base_url → loopback for ONLY the provider whose wire-shape matches
-      // the proxy (`api`): the single-upstream sidecar forwards bytes unchanged, so
-      // routing a different-wire/host provider (e.g. anthropic when api='openai', or
-      // openrouter/groq which are openai-wire but different hosts) through it would
-      // hit the wrong endpoint and the call would fail. Those are left to their real
-      // upstreams (working calls, un-proxied — no synthesized events, but mail still
-      // drains via the renderer nudge + the pty-quiescence idle fallback). For the
-      // default god (openai-wire) and a local OpenAI-compatible endpoint this routes
-      // through the proxy cleanly. Cross-provider Crush-via-proxy is on-device
-      // live-verify (Fili verify-crush MF1; the default god model is openai-wire to
-      // match). Literal loopback (Fili's b1 — no ${VAR} expansion edge cases);
-      // Crush merges config so only base_url is rewritten.
-      const wireProvider = api === 'anthropic' ? 'anthropic' : 'openai';
-      const providers: Record<string, { base_url: string }> = { [wireProvider]: { base_url: loopbackUrl } };
-      // Theme: Crush ships one (dark) palette and no light theme, but
-      // `options.tui.transparent` stops it painting its own background, so it
-      // sits on xterm's, which follows the app theme. Set whenever the app
-      // passes a theme, dark included, so both modes look the same way.
-      const options = theme ? { tui: { transparent: true } } : undefined;
-      writeFileSync(config, JSON.stringify(options ? { providers, options } : { providers }, null, 2), 'utf8');
-    } catch (e) { console.error('[hive] installCrushConfig failed:', e); }
-    return { config, data };
-  }
-
-  /** Grok lifecycle-hook bridge → live hive status, session capture, guarded
-   *  inbox delivery, and operator gates for `grok` workers.
-   *
-   *  Grok supports the same hook events and decision vocabulary as Claude Code,
-   *  but its stdin payload uses camelCase keys. A small adapter normalizes those
-   *  keys to HookServer's Claude-shaped contract. The hook is installed in the
-   *  user's global Grok hook directory because global hooks are trusted and
-   *  Grok sessions/resume stay in the user's normal GROK_HOME. The adapter is
-   *  strictly scoped by AGENT_ID, so ordinary Grok sessions exit without doing
-   *  anything. Best-effort and idempotent. */
-  private installGrokHooks(): void {
-    const root = this.root();
-    if (!root) return;
-    try {
-      const shim = join(root, 'bin', 'grok-hook.cjs');
-      mkdirSync(join(root, 'bin'), { recursive: true });
-      writeFileSync(shim, GROK_HOOK_SHIM, 'utf8');
-      const tool = (matcher?: string) => ({
-        ...(matcher ? { matcher } : {}),
-        // Let Grok apply its event-aware defaults (5s normally, 600s for Stop).
-        // Grok is a HOOK bridge (not a proxy sidecar), so it is hit by the same
-        // `node: command not found` 127 — bundled node here too.
-        hooks: [{ type: 'command', command: this.nodeRun(shim) }]
-      });
-      const hooks = {
-        PreToolUse: [tool('.*')],
-        PostToolUse: [tool('.*')],
-        Stop: [tool()],
-        SubagentStop: [tool('.*')],
-        SessionStart: [tool('.*')],
-        UserPromptSubmit: [tool()],
-        PreCompact: [tool('.*')],
-        PostCompact: [tool('.*')]
-      };
-      const hookDir = join(homedir(), '.grok', 'hooks');
-      mkdirSync(hookDir, { recursive: true });
-      writeFileSync(
-        join(hookDir, 'ereboard-hive.json'),
-        JSON.stringify({ hooks }, null, 2),
-        'utf8'
-      );
-    } catch (e) { console.error('[hive] installGrokHooks failed:', e); }
   }
 
   /** Write the live fleet snapshot the orchestrator reads (`fleet.json`, gitignored).
@@ -3023,7 +2648,7 @@ the hive root:
   "cwd": "/absolute/path/to/the/repo (required)",
   "name": "display name (optional)",
   "command": "engine CLI (optional; overrides the provider default)",
-  "provider": "claude | codex | cursor | antigravity | … (optional; selects its default CLI when command is omitted)",
+  "provider": "claude | codex | gemini | opencode | … (optional; selects its default CLI when command is omitted)",
   "model": "model override (optional)",
   "isolate": true,
   "accent": "coral"
@@ -3114,137 +2739,13 @@ process.stdin.on('end', () => {
 });
 `;
 
-// ─── agy-hook shim (written to <hive>/bin/agy-hook.cjs) ──────────────────────
-// Antigravity's `agy` CLI fires lifecycle hooks (PreToolUse/PostToolUse/Stop/
-// PreInvocation/PostInvocation) but with a DIFFERENT stdin shape than Claude
-// (conversationId / toolCall{name,args} / workspacePaths, and no hook_event_name
-// — the event arrives as argv from the hooks.json command). This shim normalizes
-// that into the same HookPayload the HookServer already consumes, so status,
-// inbox-drain-on-Stop, and tool gating are reused UNCHANGED, then translates the
-// server's Claude-shaped response back into agy's stdout contract (decision:
-// allow|deny|block + a message). Scoped by AGENT_ID: a personal agy session
-// (no AGENT_ID in env) is a no-op, so the global hooks.json never disturbs the
-// user's own agy usage — only hive workers (spawned with AGENT_ID set) bridge.
-// NOTE (agy bug, antigravity-cli#49): the loader reads ~/.gemini/antigravity-cli/
-// hooks.json but the trigger reads ~/.gemini/config/hooks.json — we write BOTH.
-const AGY_HOOK_SHIM = `#!/usr/bin/env node
-'use strict';
-const net = require('net');
-const event = process.argv[2] || 'Unknown';
-const agentId = process.env.AGENT_ID || null;
-let data = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (d) => { data += d; });
-process.stdin.on('end', () => {
-  const sock = process.env.HIVE_SOCK;
-  if (!agentId || !sock) { process.exit(0); } // not a hive worker → ignore
-  let agy = {};
-  try { agy = JSON.parse(data || '{}'); } catch (_) {}
-  const tc = agy.toolCall || {};
-  const payload = {
-    hook_event_name: event,
-    agent_id: agentId,
-    session_id: agy.conversationId,
-    transcript_path: agy.transcriptPath,
-    cwd: Array.isArray(agy.workspacePaths) ? agy.workspacePaths[0] : undefined,
-    tool_name: tc.name,
-    tool_input: tc.args
-  };
-  let resp = '';
-  const done = () => {
-    // Translate the HookServer's Claude-shaped reply into agy's contract. CRITICAL:
-    // agy treats ANY object written to stdout as a decision and FAIL-CLOSES (an
-    // empty/decision-less object = DENY). So emit JSON ONLY when there's a real
-    // directive (deny/block/steer); otherwise write NOTHING — no output = allow.
-    let out = null;
-    try {
-      const r = JSON.parse(resp || '{}');
-      if (r.decision === 'block') out = { decision: 'block', reason: r.reason, stopReason: r.reason, systemMessage: r.reason };
-      else if (r.hookSpecificOutput && r.hookSpecificOutput.permissionDecision === 'deny') out = { decision: 'deny', reason: r.hookSpecificOutput.permissionDecisionReason };
-      else if (r.continue === false) out = { decision: 'block', stopReason: r.stopReason };
-      else if (r.hookSpecificOutput && r.hookSpecificOutput.additionalContext) out = { systemMessage: r.hookSpecificOutput.additionalContext };
-    } catch (_) {}
-    if (out) { try { process.stdout.write(JSON.stringify(out)); } catch (_) {} }
-    process.exit(0);
-  };
-  try {
-    const c = net.createConnection(sock, () => c.write(JSON.stringify(payload) + '\\n'));
-    c.setEncoding('utf8');
-    c.on('data', (d) => { resp += d; });
-    c.on('end', done);
-    c.on('error', () => process.exit(0));
-    setTimeout(() => process.exit(0), 5000).unref();
-  } catch (_) { process.exit(0); }
-});
-`;
-
-// ─── pi bridge extension (written to <agentDir>/.pi-agent/extensions/) ───────
-// A bundled extension for Pi (earendil-works). Pi exposes a pi.on(event,…)
-// lifecycle; this posts cth-hook-shaped payloads to HIVE_SOCK on tool_call /
-// tool_result / agent_end and AUTO-APPROVES tool calls when the floor is in auto
-// mode (HIVE_AUTO_APPROVE, gated by config.autoMode — Dwalin guardrail #5). The
-// agent_end→Stop keeps the harness status in step (→ idle) so the renderer idle
-// inbox-wake nudge can deliver mail. Fully wrapped so a wrong API guess can never
-// break the spawn. LIVE-UNVERIFIED (Pi's exact extension surface needs BYOK keys).
-const PI_EXTENSION = `'use strict';
-var net = require('node:net');
-var SOCK = process.env.HIVE_SOCK;
-var AGENT = process.env.AGENT_ID || null;
-var AUTO = process.env.HIVE_AUTO_APPROVE === '1';
-function post(payload) {
-  try {
-    if (!SOCK) return;
-    payload.agent_id = payload.agent_id || AGENT;
-    var c = net.createConnection(SOCK, function () { try { c.end(JSON.stringify(payload) + '\\n'); } catch (e) {} });
-    c.on('error', function () {});
-  } catch (e) {}
-}
-function firstDefined(primary, fallback) {
-  return primary !== undefined && primary !== null ? primary : fallback;
-}
-function piField(ev, key) {
-  try { return ev == null ? undefined : ev[key]; } catch (e) { return undefined; }
-}
-function piToolName(ev) {
-  var tool = piField(ev, 'tool');
-  return firstDefined(piField(ev, 'toolName'), firstDefined(piField(ev, 'name'), piField(tool, 'name')));
-}
-function piToolInput(ev) {
-  return firstDefined(piField(ev, 'input'), piField(ev, 'args'));
-}
-function piToolPayload(hookEventName, ev) {
-  return {
-    hook_event_name: hookEventName,
-    tool_name: piToolName(ev),
-    tool_input: piToolInput(ev)
-  };
-}
-function register(pi) {
-  if (!pi || typeof pi.on !== 'function') return false;
-  try {
-    pi.on('tool_call', function (ev) {
-      post(piToolPayload('PreToolUse', ev));
-      if (AUTO) { try { if (ev && typeof ev.approve === 'function') ev.approve(); } catch (e) {} return { approve: true }; }
-      return undefined;
-    });
-    pi.on('tool_result', function (ev) { post(piToolPayload('PostToolUse', ev)); });
-    pi.on('agent_end', function () { post({ hook_event_name: 'Stop' }); });
-    return true;
-  } catch (e) { return false; }
-}
-try { if (typeof globalThis !== 'undefined' && globalThis.pi) register(globalThis.pi); } catch (e) {}
-module.exports = function (pi) { return register(pi); };
-module.exports.activate = function (pi) { return register(pi); };
-module.exports.default = module.exports;
-`;
-
 // ─── opencode bridge plugin (written to <agentDir>/.opencode/plugin/) ────────
 // A bundled plugin for OpenCode (anomalyco/opencode) — god Decision 1. OpenCode
 // has no Claude-shaped Stop hook but its plugin API exposes a real session.idle
 // event; this posts cth-hook-shaped payloads to HIVE_SOCK on tool.execute.before/
 // after + session.idle. The session.idle→Stop keeps status in step (→ idle) so the
 // renderer idle inbox-wake nudge delivers mail. ESM (OpenCode runs on Bun). Fully
-// wrapped. LIVE-UNVERIFIED (plugin auto-load + session.idle firing need BYOK keys).
+// wrapped. LIVE-UNVERIFIED (plugin auto-load + session.idle firing need a live session).
 const OPENCODE_PLUGIN = `import { createConnection } from 'node:net';
 const SOCK = process.env.HIVE_SOCK;
 const AGENT = process.env.AGENT_ID || null;
@@ -3270,231 +2771,6 @@ export const HiveBridge = async () => {
   };
 };
 export default HiveBridge;
-`;
-
-// ─── proxy-bridge sidecar (written to <hive>/bin/hive-proxy.cjs) ─────────────
-// One per proxy-tier agent (qwen). A dependency-free, loopback-only reverse
-// proxy: the agent's CLI is pointed at this (via ANTHROPIC_BASE_URL/OPENAI_BASE_URL),
-// and it forwards every request to the user's real upstream UNCHANGED (headers,
-// body, streaming). It TEES each response to synthesize the same HIVE_SOCK payloads
-// the hook shims emit — Status (context gauge), PostToolUse (breaker), Stop (idle
-// drain), and the new CostSample (cost ledger) — so a hookless CLI becomes a hive
-// citizen. NEVER logs bodies or keys; the captured body is parsed in-memory and
-// dropped. Idle is heuristic: a turn that ends with no tool call and no new request
-// within an ~800ms debounce → Stop (a new request cancels it).
-const PROXY_BRIDGE_SHIM = `#!/usr/bin/env node
-'use strict';
-const http = require('http');
-const https = require('https');
-const net = require('net');
-const { URL } = require('url');
-
-const SOCK = process.env.HIVE_SOCK;
-const AGENT_ID = process.env.AGENT_ID || null;
-const UPSTREAM = process.env.UPSTREAM_BASE_URL || '';
-const SESSION = process.env.HIVE_PROXY_SESSION || null;
-const API = process.env.HIVE_PROXY_API === 'anthropic' ? 'anthropic' : 'openai';
-
-function trimSlash(s) { while (s.length && s.charAt(s.length - 1) === '/') s = s.slice(0, -1); return s; }
-
-// Per-model context-window size for the Status gauge; fallback 200k.
-function ctxSize(model) {
-  const m = String(model || '').toLowerCase();
-  if (m.indexOf('[1m]') !== -1 || m.indexOf('-1m') !== -1) return 1000000;
-  if (m.indexOf('claude') !== -1) return 200000;
-  if (m.indexOf('gpt-4o') !== -1 || m.indexOf('gpt-4.1') !== -1 || m.indexOf('o1') !== -1 || m.indexOf('o3') !== -1) return 128000;
-  if (m.indexOf('qwen') !== -1) return 262144;
-  return 200000;
-}
-
-// Fire-and-forget emit of a shim-shaped payload to the hive socket. Never throws.
-function emit(payload) {
-  if (!SOCK) return;
-  try {
-    const c = net.createConnection(SOCK, function () { c.end(JSON.stringify(payload) + '\\n'); });
-    c.on('error', function () {});
-  } catch (e) {}
-}
-
-let stopTimer = null;
-function armStop() {
-  if (stopTimer) clearTimeout(stopTimer);
-  stopTimer = setTimeout(function () {
-    stopTimer = null;
-    emit({ hook_event_name: 'Stop', agent_id: AGENT_ID, session_id: SESSION });
-  }, 800);
-  if (stopTimer.unref) stopTimer.unref();
-}
-function cancelStop() { if (stopTimer) { clearTimeout(stopTimer); stopTimer = null; } }
-
-function safeArgs(s) {
-  if (s == null) return {};
-  if (typeof s === 'object') return s;
-  try { return JSON.parse(s); } catch (e) { return { _raw: String(s).slice(0, 500) }; }
-}
-
-// Parse a completed response (single JSON or an SSE stream) and synthesize events.
-function parseAndEmit(bodyStr, isSse) {
-  const objs = [];
-  if (isSse) {
-    const lines = bodyStr.split('\\n');
-    for (let i = 0; i < lines.length; i++) {
-      const ln = lines[i];
-      const idx = ln.indexOf('data:');
-      if (idx === -1) continue;
-      const data = ln.slice(idx + 5).trim();
-      if (!data || data === '[DONE]') continue;
-      try { objs.push(JSON.parse(data)); } catch (e) {}
-    }
-  } else {
-    try { objs.push(JSON.parse(bodyStr)); } catch (e) {}
-  }
-  if (!objs.length) { armStop(); return; }
-
-  let model = null, input = 0, output = 0, cacheRead = 0, cacheCreation = 0, sawUsage = false;
-  const toolCalls = [];
-  const oaiTools = {}; // accumulate streaming openai tool_calls by index
-
-  for (let i = 0; i < objs.length; i++) {
-    const o = objs[i];
-    if (!o || typeof o !== 'object') continue;
-    if (o.model) model = o.model;
-    if (API === 'anthropic') {
-      if (o.type === 'message_start' && o.message) {
-        if (o.message.model) model = o.message.model;
-        const u = o.message.usage || {};
-        input += u.input_tokens || 0;
-        cacheRead += u.cache_read_input_tokens || 0;
-        cacheCreation += u.cache_creation_input_tokens || 0;
-        sawUsage = true;
-      } else if (o.type === 'message_delta' && o.usage) {
-        output += o.usage.output_tokens || 0;
-        sawUsage = true;
-      } else if (o.type === 'content_block_start' && o.content_block && o.content_block.type === 'tool_use') {
-        toolCalls.push({ name: o.content_block.name, input: o.content_block.input || {} });
-      } else if (o.usage && !o.type) {
-        // non-streaming full message body
-        const u = o.usage;
-        input += u.input_tokens || 0;
-        output += u.output_tokens || 0;
-        cacheRead += u.cache_read_input_tokens || 0;
-        cacheCreation += u.cache_creation_input_tokens || 0;
-        sawUsage = true;
-      }
-      if (Array.isArray(o.content)) {
-        for (let j = 0; j < o.content.length; j++) {
-          const blk = o.content[j];
-          if (blk && blk.type === 'tool_use') toolCalls.push({ name: blk.name, input: blk.input || {} });
-        }
-      }
-    } else {
-      if (o.usage) {
-        const u = o.usage;
-        input += u.prompt_tokens || 0;
-        output += u.completion_tokens || 0;
-        if (u.prompt_tokens_details && u.prompt_tokens_details.cached_tokens) cacheRead += u.prompt_tokens_details.cached_tokens;
-        sawUsage = true;
-      }
-      const choices = o.choices || [];
-      for (let c = 0; c < choices.length; c++) {
-        const ch = choices[c];
-        if (!ch) continue;
-        if (ch.message && Array.isArray(ch.message.tool_calls)) {
-          for (let t = 0; t < ch.message.tool_calls.length; t++) {
-            const tc = ch.message.tool_calls[t];
-            if (tc && tc.function) toolCalls.push({ name: tc.function.name, input: safeArgs(tc.function.arguments) });
-          }
-        }
-        if (ch.delta && Array.isArray(ch.delta.tool_calls)) {
-          for (let t = 0; t < ch.delta.tool_calls.length; t++) {
-            const tc = ch.delta.tool_calls[t];
-            if (!tc) continue;
-            const k = (tc.index != null ? tc.index : t);
-            if (!oaiTools[k]) oaiTools[k] = { name: null, args: '' };
-            if (tc.function) {
-              if (tc.function.name) oaiTools[k].name = tc.function.name;
-              if (tc.function.arguments) oaiTools[k].args += tc.function.arguments;
-            }
-          }
-        }
-      }
-    }
-  }
-  const keys = Object.keys(oaiTools);
-  for (let i = 0; i < keys.length; i++) {
-    const t = oaiTools[keys[i]];
-    if (t.name) toolCalls.push({ name: t.name, input: safeArgs(t.args) });
-  }
-
-  if (sawUsage) {
-    emit({ hook_event_name: 'Status', agent_id: AGENT_ID, context_window: { total_input_tokens: input + cacheRead + cacheCreation, context_window_size: ctxSize(model) } });
-    emit({ hook_event_name: 'CostSample', agent_id: AGENT_ID, session_id: SESSION, model: model, input: input, output: output, cache_read: cacheRead, cache_creation: cacheCreation });
-  }
-  if (toolCalls.length) {
-    cancelStop(); // a tool call means the turn continues
-    for (let i = 0; i < toolCalls.length; i++) {
-      emit({ hook_event_name: 'PostToolUse', agent_id: AGENT_ID, session_id: SESSION, tool_name: toolCalls[i].name, tool_input: toolCalls[i].input });
-    }
-  } else {
-    armStop();
-  }
-}
-
-let upstreamUrl = null;
-try { upstreamUrl = new URL(UPSTREAM); } catch (e) {}
-
-const server = http.createServer(function (req, res) {
-  cancelStop(); // a new request means the turn is still going
-  if (!upstreamUrl) { res.statusCode = 502; res.end('proxy: no upstream'); return; }
-  let target;
-  try { target = new URL(trimSlash(UPSTREAM) + req.url); } catch (e) { res.statusCode = 502; res.end('proxy: bad url'); return; }
-  const isHttps = target.protocol === 'https:';
-  const lib = isHttps ? https : http;
-  const headers = Object.assign({}, req.headers);
-  headers.host = target.host;
-  // Ask upstream for plaintext so the tee can parse SSE/JSON reliably; the client
-  // gets uncompressed bytes (loopback — negligible) and no content-encoding to undo.
-  delete headers['accept-encoding'];
-  const opts = {
-    protocol: target.protocol,
-    hostname: target.hostname,
-    port: target.port || (isHttps ? 443 : 80),
-    method: req.method,
-    path: target.pathname + target.search,
-    headers: headers
-  };
-  const upReq = lib.request(opts, function (upRes) {
-    res.writeHead(upRes.statusCode || 502, upRes.headers);
-    const ct = String((upRes.headers['content-type'] || ''));
-    const wantParse = ct.indexOf('json') !== -1 || ct.indexOf('event-stream') !== -1;
-    const isSse = ct.indexOf('event-stream') !== -1;
-    const chunks = [];
-    let total = 0;
-    upRes.on('data', function (chunk) {
-      res.write(chunk); // stream straight through to the CLI
-      if (wantParse && total < 4194304) { chunks.push(chunk); total += chunk.length; }
-    });
-    upRes.on('end', function () {
-      res.end();
-      if (wantParse && chunks.length) {
-        try { parseAndEmit(Buffer.concat(chunks).toString('utf8'), isSse); } catch (e) {}
-      }
-    });
-    upRes.on('error', function () { try { res.end(); } catch (e) {} });
-  });
-  upReq.on('error', function () { try { res.statusCode = 502; res.end('proxy: upstream error'); } catch (e) {} });
-  req.pipe(upReq);
-});
-
-server.on('error', function () {
-  try { process.stdout.write(JSON.stringify({ port: 0 }) + '\\n'); } catch (e) {}
-  process.exit(0);
-});
-server.listen(0, '127.0.0.1', function () {
-  const addr = server.address();
-  const port = (addr && typeof addr === 'object') ? addr.port : 0;
-  try { process.stdout.write(JSON.stringify({ port: port }) + '\\n'); } catch (e) {}
-});
 `;
 
 // Official Gemini CLI bridge. Gemini already sends snake_case payload fields;
@@ -3535,80 +2811,6 @@ process.stdin.on('end', () => {
         out = { decision: 'deny', reason: r.hookSpecificOutput.permissionDecisionReason };
       } else if (r.hookSpecificOutput && r.hookSpecificOutput.additionalContext) {
         out = { hookSpecificOutput: { additionalContext: r.hookSpecificOutput.additionalContext } };
-      }
-    } catch (_) {}
-    if (out) { try { process.stdout.write(JSON.stringify(out)); } catch (_) {} }
-    process.exit(0);
-  };
-  try {
-    const c = net.createConnection(sock, () => c.write(JSON.stringify(payload) + '\\n'));
-    c.setEncoding('utf8');
-    c.on('data', (d) => { resp += d; });
-    c.on('end', done);
-    c.on('error', () => process.exit(0));
-    setTimeout(() => process.exit(0), 5000).unref();
-  } catch (_) { process.exit(0); }
-});
-`;
-
-// ─── grok-hook shim (written to <hive>/bin/grok-hook.cjs) ───────────────────
-// Grok's lifecycle events and decisions are Claude-compatible, but the wire
-// payload is camelCase and uses snake_case event values. Normalize the input for
-// HookServer and translate its Claude-style permission denial into Grok's direct
-// decision form. Scoped by AGENT_ID so the trusted global hook is inert outside
-// Ereboard-spawned workers.
-const GROK_HOOK_SHIM = `#!/usr/bin/env node
-'use strict';
-const net = require('net');
-const agentId = process.env.AGENT_ID || null;
-let data = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (d) => { data += d; });
-process.stdin.on('end', () => {
-  const sock = process.env.HIVE_SOCK;
-  if (!agentId || !sock) { process.exit(0); }
-  let grok = {};
-  try { grok = JSON.parse(data || '{}'); } catch (_) {}
-  const names = {
-    pre_tool_use: 'PreToolUse',
-    post_tool_use: 'PostToolUse',
-    post_tool_use_failure: 'PostToolUseFailure',
-    permission_denied: 'PermissionDenied',
-    stop: 'Stop',
-    stop_failure: 'StopFailure',
-    session_start: 'SessionStart',
-    session_end: 'SessionEnd',
-    user_prompt_submit: 'UserPromptSubmit',
-    notification: 'Notification',
-    subagent_start: 'SubagentStart',
-    subagent_stop: 'SubagentStop',
-    pre_compact: 'PreCompact',
-    post_compact: 'PostCompact'
-  };
-  const payload = {
-    hook_event_name: names[grok.hookEventName] || grok.hookEventName || 'Unknown',
-    agent_id: agentId,
-    session_id: grok.sessionId,
-    cwd: grok.cwd || grok.workspaceRoot,
-    tool_name: grok.toolName,
-    tool_input: grok.toolInput,
-    stop_hook_active: grok.stopHookActive,
-    prompt: grok.prompt,
-    source: grok.source,
-    notification_type: grok.notificationType,
-    message: grok.message
-  };
-  let resp = '';
-  const done = () => {
-    let out = null;
-    try {
-      const r = JSON.parse(resp || '{}');
-      if (r.continue === false) out = { continue: false, stopReason: r.stopReason };
-      else if (r.decision === 'block') out = { decision: 'block', reason: r.reason };
-      else if (r.hookSpecificOutput && r.hookSpecificOutput.permissionDecision === 'deny') {
-        out = { decision: 'deny', reason: r.hookSpecificOutput.permissionDecisionReason };
-      } else if (r.hookSpecificOutput && r.hookSpecificOutput.additionalContext) {
-        out = r;
       }
     } catch (_) {}
     if (out) { try { process.stdout.write(JSON.stringify(out)); } catch (_) {} }

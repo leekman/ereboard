@@ -81,10 +81,7 @@ const FEATURES: Feature[] = [
 const PROVIDER_BLURB_KEYS: Partial<Record<AgentProvider, string>> = {
   gemini: 'onboarding.providerBlurb.gemini',
   claude: 'onboarding.providerBlurb.claude',
-  codex: 'onboarding.providerBlurb.codex',
-  antigravity: 'onboarding.providerBlurb.antigravity',
-  qwen: 'onboarding.providerBlurb.qwen',
-  cursor: 'onboarding.providerBlurb.cursor'
+  codex: 'onboarding.providerBlurb.codex'
 };
 
 export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
@@ -390,14 +387,14 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                       <Trans i18nKey="onboarding.orchestrator.cliAgentPlain" components={{ strong: <strong /> }}>
                         A <strong>CLI agent</strong> is an AI coding assistant that runs on your
                         computer — popular ones are Claude Code (Anthropic), Codex (OpenAI) and
-                        Antigravity (Google Gemini). <strong>Your clone</strong> is the always-on
-                        one that runs your whole office. We recommend Claude Code on Opus 4.8 (1M).
+                        Gemini CLI (Google). <strong>Your clone</strong> is the always-on
+                        one that runs your whole team. We recommend Claude Code on Opus 4.8 (1M).
                         You can add or switch the others later.
                       </Trans>
                     ) : (
                       <Trans i18nKey="onboarding.orchestrator.cliAgent" components={{ strong: <strong /> }}>
                         Each option is a <strong>CLI engine</strong> (Claude Code, Codex,
-                        Antigravity/Gemini, or a local proxy like Qwen). Engines marked
+                        Gemini CLI or OpenCode). Engines marked
                         INSTALLED are already on this machine; INSTALLS ON FIRST RUN means the app
                         sets it up when Durin first starts.
                         <strong> Your clone</strong> (Durin) is the engine that orchestrates the whole
@@ -475,7 +472,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                     );
                   })}
                   {/* Engines a WORKER can run but the orchestrator cannot (issue #355): shown
-                      disabled instead of hidden, so "Copilot is missing" reads as the
+                      disabled instead of hidden, so "this engine is missing" reads as the
                       real constraint — no inbox drain path — not as "unsupported". */}
                   {onboardingEngineChoices().workersOnly.map((p) => (
                     <label key={p.id} aria-disabled title={t('onboarding.orchestrator.workersOnlyHint')} style={{

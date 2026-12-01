@@ -43,7 +43,7 @@ import { serializeLayout, planRestore, type FloorLayout } from './floorLayout';
 import { tabLabel, isOutside } from '../shared/tabs';
 import { missionTargets, planLastRunMigration } from './missionTargets';
 import type { BreakerInput } from './breaker';
-import { CumulativeSampleGate, type UsageProvider } from './usage';
+import type { UsageProvider } from './usage';
 import type { MemoryStatus } from './memory';
 import { KnowledgeManager } from './knowledge';
 import { PersistStore } from './db';
@@ -55,9 +55,6 @@ import {
   type ContextRule, type ContextTriggerConfig
 } from '../shared/triggers';
 import { TelemetryCollector } from './telemetry';
-import { IntegrationBroker } from './integrationBroker';
-import * as integrations from './integrations';
-import { validateBaseUrl, buildAuthHeaders, resolveUpstreamUrl, secretRefFor, INTEGRATION_TEMPLATES } from '../shared/integrations';
 import { RosterStore, listRepoRosters, readAllRosterAgents } from './roster';
 import { migrateLegacyRoster } from './rosterMigration';
 import { FloorRegistry, normalizeFloorRepo } from './floors';
@@ -65,13 +62,12 @@ import { runHiddenClaude } from './hiddenClaude';
 import { releaseBackgroundSession } from './claudeBackground';
 import { runAgentDraft, runTeamAnalysis, writeTeamHires, hiresDir, sanitizeAgentDraftInput, sanitizeTeamInput, TEAM_INPUT_CAPS } from './teamComposer';
 import { buildTeamPrompt, type TeamPromptInput } from '../shared/teamPrompt';
+import type { HireManifest } from '../shared/hire';
 import { buildWorkerLaunch } from './workerLaunch';
 import { WORKER_WAKE_REPORT_MS, activityEvidenceAt, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { ptyIdFor, isPtyIdOfHive } from '../shared/ptyIds';
 import { resolveTerminalTheme } from '../shared/terminalTheme';
-import { fetchHireManifest, readHireManifestFiles } from './hire';
-import { parseHireDeepLink, type HireManifest } from '../shared/hire';
 import { ClosingTimeController } from './closingTime';
 import {
   argsWithAutoModeFlag,
@@ -462,7 +458,6 @@ function releaseRuntimePtys(rt: HarnessRuntime): void {
   if (quietStops.has(rt) || appQuitting) {
     try { ptyManager.killQuietly(ids); } catch (e) { console.error('[hive] killQuietly:', e); }
     for (const id of ids) {
-      try { integrationBroker.revoke(id); } catch { /* best-effort */ }
       pendingInstallRelaunch.delete(id);
     }
     rt.ptyToAgent.clear();
@@ -506,12 +501,6 @@ const telemetry = new TelemetryCollector({
 // untouched; telemetry has a transcript fallback built in, so it works before any
 // live OTel arrives.
 const usageProvider: UsageProvider = telemetry;
-// Grok agents are costed from a cumulative file snapshot (telemetry.ts
-// `grokFallback`), so an idle one re-reads identical totals every beat. Their
-// session id is real, so the liveness gate below cannot filter that — this
-// does, by admitting a row only when the numbers move. Claude's live OTel path
-// does not consult it.
-const grokLedgerGate = new CumulativeSampleGate();
 // Feed the breaker's api_error-storm trip from Ori's OTel api_error spans —
 // Balin's one breaker input with no on-branch source (telemetry.onApiError seam),
 // routed to the breaker of the hive that runs the agent.
@@ -586,28 +575,6 @@ let allowQuit = false;
  *  the next launch reopens them. */
 let appQuitting = false;
 
-/** The loopback secret broker (Phase 2). Workers reach registered integrations through
- *  it without ever seeing a credential. getRecord/getSecret are injected so the broker
- *  stays electron-free + unit-testable. Started with the app-global services; each worker is
- *  granted a per-worker capability token at spawn (revoked in teardownPty). */
-const integrationBroker = new IntegrationBroker({
-  getRecord: integrations.getRecord,
-  getSecret: integrations.getSecret
-});
-
-/** BYOK backend model-providers whose API keys the non-Claude CLI engines
- *  (OpenCode/Crush/pi/qwen) read from standard env vars. Keys are stored
- *  WRITE-ONLY in the same encrypted secret broker as integrations, under
- *  `apikey:<backend>`, and materialized MAIN-ONLY at spawn (never over IPC). */
-const BACKEND_KEY_ENV: Record<string, string> = {
-  anthropic: 'ANTHROPIC_API_KEY',
-  openai: 'OPENAI_API_KEY',
-  google: 'GEMINI_API_KEY',
-  openrouter: 'OPENROUTER_API_KEY',
-  groq: 'GROQ_API_KEY'
-};
-const providerKeyRef = (backend: string): string => `apikey:${backend}`;
-
 /**
  * Tear down everything tied to a PTY id: archive its hive agent, remove its
  * isolated git worktree, and drop the bookkeeping-map entries. Runs on BOTH an
@@ -640,9 +607,6 @@ function teardownPty(rt: HarnessRuntime, id: string, opts: { keepWorktree?: bool
   // `id` is the PTY id (hive-qualified); liveWorkers is keyed by worker id.
   const workerRec = workerOfPty(rt, id);
   const wasWorker = !!workerRec;
-  // 0) Revoke this id's broker capability (if any). Idempotent + harmless for a
-  //    non-worker PTY; ensures a dead worker's token can never reach an integration.
-  try { integrationBroker.revoke(id); } catch { /* best-effort */ }
   // 1) Archive the agent — retained + flagged; only live-PTY agents are active.
   const agentId = rt.ptyToAgent.get(id);
   if (agentId) {
@@ -653,12 +617,6 @@ function teardownPty(rt: HarnessRuntime, id: string, opts: { keepWorktree?: bool
     try { rt.breaker.forget(agentId); } catch { /* best-effort */ }
     // A replacement using this id needs a new usage counter, not the dead PTY's.
     try { telemetry.forgetAgent(agentId, rt.key); } catch { /* best-effort */ }
-    // Same reason, for the Grok ledger gate: a respawned agent's first sample
-    // must be admitted rather than matched against the dead one's last row.
-    try { grokLedgerGate.forget(agentId, rt.key); } catch { /* best-effort */ }
-    // W1 — kill this agent's proxy-bridge sidecar (qwen), if any, so a dead
-    // PTY never leaves an orphan loopback listener. No-op for non-proxy agents.
-    try { rt.hive.stopProxyBridge(agentId); } catch (e) { console.error('[hive] stopProxyBridge failed:', e); }
     if (rt.hive.enabled()) {
       try { rt.hive.setArchived(agentId, true); } catch (e) { console.error('[hive] setArchived failed:', e); }
     }
@@ -1474,12 +1432,7 @@ function runBreakerBeat(rt: HarnessRuntime, progressWindowMs: number): void {
     // (aggregateLive picks the most-recent live session id), so this gates on
     // "is there a live session" without changing any live-agent behavior.
     if (sample?.sessionId) {
-      // A Grok sample's session id is always truthy, so for that provider #56's
-      // duplicate-row risk moves from "is there a live session" to "did anything
-      // change". Short-circuits before the gate for everyone else, leaving the
-      // live-OTel path exactly as it was.
-      const moved = a.provider !== 'grok' || grokLedgerGate.admits(sample, rt.key);
-      if (moved) rt.hive.appendCostLedger(sample); // ledger covers everyone incl. god
+      rt.hive.appendCostLedger(sample); // ledger covers everyone incl. god
     }
     // Second source for the resume key. recordSession() is otherwise reachable
     // ONLY from the hook shim, so any window where hooks don't land leaves the
@@ -1691,100 +1644,17 @@ function floorCascade(from?: Electron.BaseWindow): WindowBounds | null {
   return clampBounds({ x: b.x + OFFSET, y: b.y + OFFSET, width: b.width, height: b.height });
 }
 
-// ─── Shareable hires: ereboard:// deep link + file import ──────────────
-// A hire manifest NEVER auto-spawns: it is validated, then handed to the
-// renderer, which pre-fills the Add-Agent modal for human review. See
-// src/shared/hire.ts for the spec + security model.
-
-/** Manifests that arrived before the renderer was ready to receive them.
- *  The renderer PULLS these via hire:drainPending once its subscription is
- *  mounted — main never pushes blind, so a fast-loading packaged renderer
- *  can't lose a deep link to a startup race. */
-const pendingHires: HireManifest[] = [];
-let rendererReadyForHires = false;
-
-function deliverHire(manifest: HireManifest): void {
-  const target = activeFloor && !activeFloor.isDestroyed() ? activeFloor : null;
-  if (rendererReadyForHires && target) {
-    focusFloor(target);
-    target.send('hire:import', manifest);
-  } else {
-    pendingHires.push(manifest);
-    if (target) focusFloor(target);
-  }
-}
-
-async function handleHireLink(link: string): Promise<void> {
-  const src = parseHireDeepLink(link);
-  if (!src) { console.warn('[hire] ignoring malformed deep link'); return; }
-  const res = await fetchHireManifest(src);
-  if (!res.ok) {
-    console.error('[hire] deep link rejected:', res.error);
-    if (activeFloor && !activeFloor.isDestroyed()) {
-      activeFloor.send('hire:error', { error: res.error });
-    }
-    return;
-  }
-  deliverHire(res.manifest);
-}
-
-// Register the protocol. In dev (electron .) Windows needs the explicit
-// exe+args form or the registration points at electron.exe with no entry.
-if (process.defaultApp) {
-  if (process.argv.length >= 2) {
-    app.setAsDefaultProtocolClient('ereboard', process.execPath, [resolve(process.argv[1])]);
-  }
-} else {
-  app.setAsDefaultProtocolClient('ereboard');
-}
-
-// Deep links on Windows/Linux arrive as the argv of a SECOND process — take the
-// single-instance lock and forward them to the running instance. (macOS gets
-// the 'open-url' event instead.) The lock also rules out two harnesses fighting
-// over the same hive, which was previously possible but never useful.
+// Single-instance lock: rules out two harnesses fighting over the same hive. A
+// second launch just focuses the running instance.
 const gotInstanceLock = app.requestSingleInstanceLock();
 if (!gotInstanceLock) {
   allowQuit = true;
   app.quit();
 } else {
-  app.on('second-instance', (_evt, argv) => {
+  app.on('second-instance', () => {
     if (activeFloor && !activeFloor.isDestroyed()) focusFloor(activeFloor);
-    const link = argv.find((a) => a.startsWith('ereboard://'));
-    if (link) void handleHireLink(link);
   });
 }
-
-app.on('open-url', (evt, url) => {
-  evt.preventDefault();
-  void handleHireLink(url);
-});
-
-// IPC: the renderer signals readiness and PULLS anything queued (deep links
-// that arrived before the window/subscription existed, incl. cold starts).
-ipcMain.handle('hire:drainPending', () => {
-  rendererReadyForHires = true;
-  const out = pendingHires.splice(0, pendingHires.length);
-  return out;
-});
-
-// IPC: "import hires…" file picker in the Add-Agent modal. Every selected file
-// is validated independently; valid neighbours survive an invalid manifest.
-ipcMain.handle('hire:openFile', async () => {
-  const res = await dialog.showOpenDialog({
-    title: 'Import hire manifests',
-    filters: [{ name: 'Hire manifest', extensions: ['json'] }],
-    properties: ['openFile', 'multiSelections']
-  });
-  if (res.canceled || res.filePaths.length === 0) {
-    return { ok: false, manifests: [], errors: [], error: 'cancelled' };
-  }
-  const batch = readHireManifestFiles(res.filePaths);
-  return {
-    ok: batch.manifests.length > 0,
-    ...batch,
-    error: batch.manifests.length === 0 ? 'no valid hire manifests selected' : undefined
-  };
-});
 
 /** The host window holding this floor, or null (not a floor, or its host is gone). */
 function hostWindowOf(wc: Electron.WebContents): Electron.BaseWindow | null {
@@ -2321,12 +2191,7 @@ function createFloor(opts: { floor?: boolean; repoRoot?: string; host?: number |
   // The primary is the default PTY sink; floors route purely by per-PTY owner.
   if (!isFloor) { primaryFloor = wc; ptyManager.attachWebContents(wc); }
 
-  // A main-frame reload unmounts the renderer's hire subscription — queue again
-  // until the fresh renderer drains. Guard on isMainFrame: a stray sub-frame
-  // navigation must NOT flip readiness off (the renderer only drains on mount,
-  // so a later deep link would otherwise queue and sit until a full reload).
   wc.on('did-start-navigation', (details) => {
-    if (details.isMainFrame) rendererReadyForHires = false;
     // A reload drops the renderer awaiting its team analysis: abort it.
     if (details.isMainFrame && !details.isSameDocument) abortTeamAnalyses(ownerId);
   });
@@ -2607,12 +2472,11 @@ function forgetDeadPtyHive(id: string, rt: HarnessRuntime): void {
 }
 
 /** Undo what a spawn did for a hive that stopped before its PTY started: the
- *  fresh isolated worktree (no work in it yet), the agent's proxy sidecar, the
- *  bookkeeping, and the PTY's hive record. */
+ *  fresh isolated worktree (no work in it yet), the bookkeeping, and the PTY's
+ *  hive record. */
 async function rollBackStoppedHiveSpawn(id: string, rt: HarnessRuntime): Promise<void> {
   const agentId = rt.ptyToAgent.get(id);
   rt.ptyToAgent.delete(id);
-  if (agentId) { try { rt.hive.stopProxyBridge(agentId); } catch { /* best-effort */ } }
   const wtPath = rt.worktreePaths.get(id);
   const origCwd = rt.worktreeOrigins.get(id) ?? wtPath;
   const subdir = rt.worktreeSubdirs.get(id);
@@ -2704,7 +2568,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   // shared PTY, the exit handler and every teardown resolve the hive from it.
   ptyHive.set(opts.id, rt.home);
   // Which CLI is this? Explicit wins; else inferred from the binary
-  // (claude/codex/grok/agy). Non-Claude providers skip every Claude-only spawn step
+  // (claude/codex/gemini/opencode). Non-Claude providers skip every Claude-only spawn step
   // below. Persist the resolved provider onto opts (+ hive meta) so the registry
   // record and downstream provider-aware steps agree on one value.
   const provider = inferAgentProvider(opts.command, opts.provider ?? opts.hive?.provider);
@@ -2829,28 +2693,11 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
       console.error('[worktree] isolation failed:', e);
     }
   }
-  // Proxy-tier CLIs (qwen/crush) route their LLM traffic through a loopback sidecar
-  // whose UPSTREAM comes from the preset's bridge.baseUrlEnv. For the local-LLM path,
-  // feed the user's configured base URL as that upstream so the proxy forwards to
-  // their endpoint (Ollama/LM Studio/vLLM): handed to ensureAgent and put in THIS
-  // spawn's env only (never process.env, which every later spawn — of any hive —
-  // would inherit). The hive's own env then points the CLI at the loopback proxy.
-  // (Crush's baseUrlEnv is an inert sentinel used ONLY as this upstream source; its
-  // real routing is the per-agent CRUSH_GLOBAL_CONFIG base_url.)
-  let proxyUpstream: string | undefined;
-  if (opts.hive && (provider === 'crush' || provider === 'qwen')) {
-    const bridge = providerPreset(provider).bridge;
-    const baseUrl = readConfig().providerBaseUrls?.[provider];
-    if (bridge && bridge.kind === 'proxy' && baseUrl) {
-      proxyUpstream = baseUrl;
-      opts.env = { ...(opts.env ?? {}), [bridge.baseUrlEnv]: baseUrl };
-    }
-  }
   // If the agent carries hive metadata, provision its workspace and add
   // provider-specific spawn injection. Non-Claude providers get shared AGENT_*
   // env only; Claude Code also gets prompt/settings hook args.
-  // Protocol seed that must be TYPED into a bare TUI after boot (Crush —
-  // seedDelivery:'type-into-tui') rather than passed on argv. Surfaced in the spawn
+  // Protocol seed that must be TYPED into a bare TUI after boot
+  // (seedDelivery:'type-into-tui') rather than passed on argv. Surfaced in the spawn
   // result so the renderer types it through the per-pty write-chain. (ondev-b)
   let seedPrompt: string | undefined;
   if (opts.hive && rt.hive.enabled()) {
@@ -2876,16 +2723,11 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
           skillsDir: skillsResourceDir(),
           // The shared palace is mutated by the agent's own `mempalace` calls, so
           // the OS sandbox must let it through (empty when memory is off).
-          extraWritableDirs: [rt.memory.env().MEMPALACE_PALACE_PATH].filter((p): p is string => !!p),
-          upstreamBaseUrl: proxyUpstream
+          extraWritableDirs: [rt.memory.env().MEMPALACE_PALACE_PATH].filter((p): p is string => !!p)
         }
       );
       opts.args = [...(opts.args ?? []), ...inj.args];
       seedPrompt = inj.seedPrompt;
-      // A degraded spawn (proxy bridge never bound) is told to the user the same
-      // way breaker escalations are: a native toast, gated on the notifications
-      // setting. The hive already logged it and pushed hive:degraded to the floor.
-      if (inj.degraded) breakerToast('Agent running degraded', inj.degraded);
       // Point the agent's mempalace CLI at the shared palace + the `kg` CLI at the
       // enterprise knowledge store (both no-ops / empty when their flags are off).
       opts.env = { ...(opts.env ?? {}), ...inj.env, ...rt.memory.env(), ...knowledge.env() };
@@ -2918,8 +2760,8 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
     // other Claude spawn path got the user's autoMode posture and this one
     // didn't. argsWithAutoModeFlag is idempotent (a GUI spawn's args already has
     // the flag, so this is a no-op for it) and is the SAME check spawnAgentCore
-    // already applies for opencode/crush et al a few lines below via
-    // HIVE_AUTO_APPROVE — one global toggle, one posture, every spawn path.
+    // already applies for opencode a few lines below via
+    // OPENCODE_CONFIG_CONTENT — one global toggle, one posture, every spawn path.
     // Confirmed live: a worker spawned without this flag deadlocked — a
     // cross-session message to it came back "held for the recipient user's
     // approval" with no surface for anyone to ever grant that approval.
@@ -2980,7 +2822,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
     opts.args = args;
   }
   // Idempotent session resume on respawn (#6.6a) — provider-aware: Claude
-  // `--resume <sid>`, Grok `--resume <sid>`, Antigravity `--conversation <id>`.
+  // `--resume <sid>`, Gemini `--resume <sid>`, Codex `resume <sid>`.
   // The recorded session id comes from hook payloads, so
   // a restored worker continues its prior CLI session. Only when requested AND a
   // prior id exists for this agent.
@@ -3056,56 +2898,13 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   if (Object.keys(nonInteractiveEnv).length > 0) {
     opts.env = { ...(opts.env ?? {}), ...nonInteractiveEnv };
   }
-  // ── BYOK keys + per-provider config for the non-Claude CLI engines (v0.3.1) ──
-  // OpenCode / Crush / pi / qwen read BYOK API keys from standard env vars and, for
-  // the local-LLM path, a per-provider base URL. Keys are write-only in the broker
-  // (read MAIN-ONLY here, never logged); base URLs ride HarnessConfig. Claude/codex
-  // use their own login, so they skip this. Dwalin guardrails #3/#4/#5.
-  if (opts.hive && (provider === 'opencode' || provider === 'crush' || provider === 'pi' || provider === 'qwen')) {
+  // OpenCode's auto-approve lives in its single config-injection env var, built
+  // dynamically so permission:allow is GATED on the floor autoMode toggle.
+  if (opts.hive && provider === 'opencode') {
     const cfg = readConfig();
-    const extra: Record<string, string> = {};
-    // 1) BYOK keys — LEAST-PRIVILEGE (Dwalin/Balin NIT-2): inject ONLY the key for the
-    //    spawned model's provider prefix when we can identify it; fall back to all
-    //    stored keys when the model/prefix is unknown (default model, qwen slugs,
-    //    custom). Reduces the blast radius vs handing every CLI all keys.
-    const modelIdx = (opts.args ?? []).indexOf('--model');
-    const modelSlug = modelIdx >= 0 ? (opts.args?.[modelIdx + 1] ?? '') : '';
-    const prefix = modelSlug.includes('/') ? modelSlug.split('/')[0].toLowerCase() : '';
-    const PREFIX_BACKEND: Record<string, string> = {
-      anthropic: 'anthropic', openai: 'openai', google: 'google', gemini: 'google', groq: 'groq', openrouter: 'openrouter'
-    };
-    const scoped = PREFIX_BACKEND[prefix];
-    const backends = scoped ? [scoped] : Object.keys(BACKEND_KEY_ENV);
-    for (const backend of backends) {
-      const key = integrations.getSecret(providerKeyRef(backend));
-      if (!key) continue;
-      extra[BACKEND_KEY_ENV[backend]] = key;
-      // OpenCode/AI-SDK's Google provider reads GOOGLE_GENERATIVE_AI_API_KEY, not
-      // GEMINI_API_KEY — inject both so google/* authenticates (Balin NIT #1).
-      if (backend === 'google') extra.GOOGLE_GENERATIVE_AI_API_KEY = key;
-    }
-    // 2) Floor auto-state for pi's bundled extension auto-allow (guardrail #5): it
-    //    only auto-approves tool calls when this is '1' (i.e. floor auto mode on).
-    extra.HIVE_AUTO_APPROVE = cfg.autoMode ? '1' : '0';
-    // 3) OpenCode's auto-approve + local provider live in its single config-injection
-    //    env var, built dynamically so permission:allow is GATED on autoMode (#2).
-    if (provider === 'opencode') {
-      const oc: Record<string, unknown> = { autoupdate: false };
-      if (cfg.autoMode) oc.permission = { edit: 'allow', bash: 'allow', webfetch: 'allow' };
-      const baseUrl = cfg.providerBaseUrls?.opencode;
-      if (baseUrl) {
-        // Register the model id the user actually selects (the part after 'local/')
-        // so `--model local/<id>` resolves; default to 'local'. Without this the
-        // dropdown's `local/llama3` failed against a config that only declared model
-        // 'local' (Balin verify-opencode MUST-FIX #2).
-        const localModel = (prefix === 'local' && modelSlug.slice(6)) || 'local';
-        oc.provider = {
-          local: { npm: '@ai-sdk/openai-compatible', name: 'Local (self-hosted)', options: { baseURL: baseUrl }, models: { [localModel]: { name: localModel } } }
-        };
-      }
-      extra.OPENCODE_CONFIG_CONTENT = JSON.stringify(oc);
-    }
-    opts.env = { ...(opts.env ?? {}), ...extra };
+    const oc: Record<string, unknown> = { autoupdate: false };
+    if (cfg.autoMode) oc.permission = { edit: 'allow', bash: 'allow', webfetch: 'allow' };
+    opts.env = { ...(opts.env ?? {}), OPENCODE_CONFIG_CONTENT: JSON.stringify(oc) };
   }
   // Codex Remote is daemon-based (there is no `/remote-control` slash command).
   // Start/enable the daemon under this agent's isolated CODEX_HOME and connect
@@ -3238,70 +3037,6 @@ ipcMain.handle('terminal:openAtFolder', async (_evt, cwd: unknown) => {
       else resolve({ ok: false, error: err.trim() || `open exited ${code}` });
     });
   });
-});
-
-// ─── IPC: integrations (Phase 2 registry — backend for Bombur's Settings UI) ────
-// Records are metadata only (config-backed); secrets are encrypted at rest and NEVER
-// returned over IPC. `list` redacts secretRef to a `hasSecret` boolean.
-ipcMain.handle('integrations:list', () => integrations.listRecordsRedacted());
-ipcMain.handle('integrations:templates', () => INTEGRATION_TEMPLATES);
-ipcMain.handle('integrations:upsert', (_evt, record: unknown) => integrations.upsertRecord(record));
-ipcMain.handle('integrations:setSecret', (_evt, payload: unknown) => {
-  const p = (payload ?? {}) as { id?: unknown; secret?: unknown };
-  if (typeof p.id !== 'string' || !p.id) return { ok: false, error: 'id required' };
-  if (typeof p.secret !== 'string' || !p.secret) return { ok: false, error: 'secret required' };
-  return integrations.setSecret(secretRefFor(p.id), p.secret);
-});
-ipcMain.handle('integrations:remove', (_evt, payload: unknown) => {
-  const p = (payload ?? {}) as { id?: unknown };
-  if (typeof p.id !== 'string' || !p.id) return { ok: false, error: 'id required' };
-  return integrations.removeRecord(p.id);
-});
-// ─── IPC: per-CLI-provider BYOK keys (write-only) ────────────────────────────
-// API keys for the backend model-providers the non-Claude CLIs use are stored
-// WRITE-ONLY under `apikey:<backend>` in the same encrypted broker. The renderer
-// can SET a key and ASK whether one is set (boolean) — it can never read the
-// plaintext back. Keys are materialized MAIN-ONLY at spawn (spawnAgentCore). Base
-// URLs are non-secret and ride HarnessConfig.providerBaseUrls (normal config save).
-ipcMain.handle('providerKey:set', (_evt, payload: unknown) => {
-  const p = (payload ?? {}) as { backend?: unknown; key?: unknown };
-  if (typeof p.backend !== 'string' || !(p.backend in BACKEND_KEY_ENV)) return { ok: false, error: 'unknown backend' };
-  if (typeof p.key !== 'string' || !p.key) return { ok: false, error: 'key required' };
-  return integrations.setSecret(providerKeyRef(p.backend), p.key);
-});
-ipcMain.handle('providerKey:has', (_evt, backend: unknown) =>
-  typeof backend === 'string' ? integrations.hasSecret(providerKeyRef(backend)) : false);
-ipcMain.handle('providerKey:clear', (_evt, backend: unknown) => {
-  if (typeof backend !== 'string' || !(backend in BACKEND_KEY_ENV)) return { ok: false, error: 'unknown backend' };
-  try { integrations.deleteSecret(providerKeyRef(backend)); return { ok: true }; }
-  catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
-});
-// Probe an integration's reachability through the broker's own auth path (admin-only;
-// runs in main, so the secret is used but never returned — only the upstream status).
-ipcMain.handle('integrations:test', async (_evt, payload: unknown) => {
-  const p = (payload ?? {}) as { id?: unknown; path?: unknown };
-  if (typeof p.id !== 'string' || !p.id) return { ok: false, error: 'id required' };
-  const rec = integrations.getRecord(p.id);
-  if (!rec) return { ok: false, error: 'unknown integration' };
-  const probe = validateBaseUrl(rec.baseUrl);
-  if (!probe.ok) return { ok: false, error: probe.error };
-  // Confine the probe path through the SAME gate as the worker forward() path, so an
-  // absolute URL / backslash-host / traversal in p.path can't override the origin and
-  // exfiltrate the secret to an attacker host. Resolve (and reject) BEFORE the secret
-  // is ever materialized, so a bad path never even decrypts it.
-  const target = resolveUpstreamUrl(rec.baseUrl, typeof p.path === 'string' ? p.path : '');
-  if (!target) return { ok: false, error: 'path escapes the integration baseUrl', code: 'bad_request' };
-  const secret = integrations.getSecret(rec.secretRef);
-  const headers = buildAuthHeaders(rec.authType, rec.authHeader, secret);
-  try {
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 15_000);
-    const r = await fetch(target, { method: 'GET', headers, redirect: 'manual', signal: ac.signal });
-    clearTimeout(timer);
-    return { ok: r.ok, status: r.status };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
 });
 
 // ─── IPC: config ────────────────────────────────────────────────────────────
@@ -4560,9 +4295,8 @@ function teardownAndQuit(): void {
   try { abortTeamAnalyses(); } catch (e) { console.error('[quit] abortTeamAnalyses:', e); }
   try { clearMissionTimers(); } catch (e) { console.error('[quit] clearMissionTimers:', e); }
   try { clearContextTimers(); } catch (e) { console.error('[quit] clearContextTimers:', e); }
-  try { integrationBroker.stop(); } catch (e) { console.error('[quit] broker.stop:', e); }
   // Every hive: stop() runs its synchronous part right here (timers, router,
-  // hook socket, memory, reflector, proxy sidecars) and kills its PTYs quietly
+  // hook socket, memory, reflector) and kills its PTYs quietly
   // (appQuitting) — no archive storm, no worktree removal while we go down.
   stopRuntimesForQuit();
   try { telemetry.stop(); } catch (e) { console.error('[quit] telemetry.stop:', e); }
@@ -4704,7 +4438,6 @@ ipcMain.handle('app:resetAll', async () => {
   // Tear everything down first so nothing writes back into the dirs we wipe.
   try { clearMissionTimers(); } catch (e) { console.error('[reset] clearMissionTimers:', e); }
   try { clearContextTimers(); } catch (e) { console.error('[reset] clearContextTimers:', e); }
-  try { integrationBroker.stop(); } catch (e) { console.error('[reset] broker.stop:', e); }
   // Stops each hive's router, hook socket, memory, reflector, worker watcher,
   // beats, and kills its PTYs quietly.
   await stopAllRuntimesQuietly();
@@ -5161,21 +4894,10 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
     role: 'worker',
     cwd
   };
-  // Phase 2: grant this worker a broker capability over the currently-enabled
-  // integrations and inject the broker URL + a per-worker capability TOKEN (a handle,
-  // never a secret) into its env, so it can reach registered REST integrations through
-  // the loopback secret broker without ever seeing a credential. Only when the broker
-  // is up; the grant is revoked in teardownPty (and below if the spawn fails).
-  const brokerEnv: Record<string, string> = {};
-  if (integrationBroker.running()) {
-    const token = integrationBroker.grant(workerPtyId, integrations.enabledIds());
-    brokerEnv.EB_BROKER_URL = integrationBroker.url();
-    brokerEnv.EB_BROKER_TOKEN = token;
-  }
   const spawnOpts: AgentSpawnOptions = {
     id: workerPtyId, cwd, command: bin, cols: 120, rows: 32,
     args: launch.args,
-    hive: meta, isolate, provider: raw.provider, env: brokerEnv
+    hive: meta, isolate, provider: raw.provider
   };
 
   // Owned by the floor of THIS hive whose repo holds the worker's cwd (else its
@@ -5188,7 +4910,7 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
   } catch (e) {
     res = { ok: false, error: String(e) };
   }
-  if (!res.ok) { integrationBroker.revoke(workerPtyId); fail(`spawn failed — ${res.error ?? 'unknown error'}`); return; }
+  if (!res.ok) { fail(`spawn failed — ${res.error ?? 'unknown error'}`); return; }
 
   // A god-hired worker is a MAIN-initiated spawn, so the renderer would never
   // card it on its own: without this
@@ -5224,7 +4946,7 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
   // dispatch per its protocol.
   try {
     const prefix = '[AUTONOMOUS WORKER TASK — no interactive human is watching. Work autonomously; do not ask interactive questions.] The task starts now: ';
-    const suffix = `\n\n[CAPABILITIES] Before you start, consult your capability catalog — run the \`/capabilities\` skill (or read \`$AGENT_DIR/.claude/skills/capabilities/SKILL.md\`). It lists your temporal date-range skills (\`/today\`, \`/last30Days\`, \`/lastQuarter\`, …) and the integrations available to you (reached via the loopback broker) and how to call each. For any time-scoped work, resolve the dates with those skills instead of computing them by hand.\n\n[WORKER COMPLETION] When finished, signal done by sending ONE outbox message to god with "act":"done" and a short result summary — that releases this ephemeral worker (terminal closed; your branch is handed to god). Do NOT push to any remote; god is the sole integrator.`;
+    const suffix = `\n\n[CAPABILITIES] Before you start, consult your capability catalog — run the \`/capabilities\` skill (or read \`$AGENT_DIR/.claude/skills/capabilities/SKILL.md\`). It lists your temporal date-range skills (\`/today\`, \`/last30Days\`, \`/lastQuarter\`, …) and the other capabilities available to you. For any time-scoped work, resolve the dates with those skills instead of computing them by hand.\n\n[WORKER COMPLETION] When finished, signal done by sending ONE outbox message to god with "act":"done" and a short result summary — that releases this ephemeral worker (terminal closed; your branch is handed to god). Do NOT push to any remote; god is the sole integrator.`;
     rt.hive.send({ to: workerId, conversation: `worker-${reqId}`, act: 'request', subject: meta.name, body: `${prefix}${objective}${suffix}` }, 'god');
   } catch (e) {
     console.error('[worker] dispatch send failed:', e);
@@ -5484,20 +5206,13 @@ ipcMain.handle('workers:stop', async (evt, workerId: string): Promise<{ ok: bool
 });
 
 /** App-global services, started once the first hive starts (a fresh install
- *  with no harnessHome runs none of them, as before): the integration broker,
- *  the telemetry collector, and the mission / context-trigger schedulers
+ *  with no harnessHome runs none of them, as before): the telemetry collector, and the mission / context-trigger schedulers
  *  (which iterate over the running hives when they fire). The per-hive part of
  *  the old bootstrap lives in HarnessRuntime.start() and armRuntime(). */
 let appServicesStarted = false;
 function ensureAppServices(): void {
   if (appServicesStarted) return;
   appServicesStarted = true;
-  // Phase 2: the loopback secret broker. Bind it BEFORE workers spawn so each spawn can
-  // be granted a capability token + the broker URL in its env. Loopback-only, idempotent.
-  void integrationBroker.start().then((r) => {
-    if (r.ok) console.log('[broker] integration broker listening on', integrationBroker.url());
-    else console.error('[broker] failed to start:', r.error);
-  });
   try {
     ensureDefaultMissions(); // one-time: seed the built-in hourly ops standup
     syncMissions(); // arm recurring auto-dispatch missions
@@ -5758,10 +5473,6 @@ function migrateAgentKeyedStores(): void {
 }
 
 app.whenReady().then(async () => {
-  // A cold-start deep link (Windows/Linux) rides in on OUR argv.
-  const startupHireLink = process.argv.find((a) => a.startsWith('ereboard://'));
-  if (startupHireLink) void handleHireLink(startupHireLink);
-
   // Open the durable store first — createFloor() reads the saved window bounds.
   // Guarded: a DB failure (e.g. a bad native build) must degrade to defaults,
   // never block app startup.
@@ -5833,8 +5544,8 @@ onConfigWritten((config) => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
-    // Full teardown, not a bare killAll: this path must also stop the proxy
-    // sidecars and helper servers — on Windows a child is NOT killed when its
+    // Full teardown, not a bare killAll: this path must also stop the
+    // helper servers — on Windows a child is NOT killed when its
     // parent exits, so anything skipped here outlives the app.
     teardownAndQuit();
   }

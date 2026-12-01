@@ -26,7 +26,7 @@ bound to one repo and to that repo's hive. Two data planes feed each floor:
           │ hook payloads                │ stdin / stdout
           └──────────┬───────────────────┘
               ┌──────┴────────────────────┐
-              │ claude / codex / agy / …  │
+              │ claude / codex / gemini / …│
               └───────────────────────────┘
 ```
 
@@ -36,7 +36,7 @@ bound to one repo and to that repo's hive. Two data planes feed each floor:
   also exposes sandboxed filesystem and git helpers.
 - **Event plane.** `hive.ts` is the on-disk multi-agent layer (registry, mailboxes, tasks, memory
   files, router); `hooks.ts` runs the hook server that provider bridges POST lifecycle payloads to
-  (`cth-hook` for Claude Code, `agy-hook` for Antigravity). The god agent orchestrates the floor;
+  (`cth-hook` for Claude Code and Codex, `gemini-hook` for Gemini CLI, a plugin for OpenCode). The god agent orchestrates the floor;
   idle/inbox wakeups keep workers draining their mail.
 - **Hives in parallel.** `harnessRegistry.ts` / `harnessRuntime.ts` run one runtime per hive home;
   every hive-bound IPC handler resolves the sending floor's hive (`runtimeForSender`).
@@ -53,7 +53,7 @@ src/
     hive.ts                  on-disk multi-agent layer (registry, mailboxes, tasks, router)
     hooks.ts · control.ts    hook server + provider shims; pause / steer / halt
     roster.ts · teamStore.ts floor rosters and saved teams
-    teamComposer.ts · hire.ts  "Compose the team" and hire manifests
+    teamComposer.ts          "Compose the team" and hire manifests
     worktreeStorage.ts       Settings → Storage: disk usage + worktree purge
     memory.ts · reflect.ts   semantic memory CLI wrapper, memory condensation
     knowledge.ts · kg-core.cjs   knowledge graph

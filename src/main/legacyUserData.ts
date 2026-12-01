@@ -11,10 +11,6 @@
  * folder stays as a backup and stays usable by an older install), and
  * only while Ereboard has no config.json yet — a later launch never re-copies over
  * Ereboard's own data. Chromium caches are skipped: they rebuild themselves.
- *
- * Caveat: secrets sealed with safeStorage (integration-secrets.json) are bound
- * to the old app name's keychain entry and will not decrypt; those integrations
- * need their secret entered again.
  */
 import { app } from 'electron';
 import { cpSync, existsSync, readdirSync, rmSync } from 'node:fs';

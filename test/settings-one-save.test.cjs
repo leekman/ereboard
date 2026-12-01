@@ -60,13 +60,14 @@ test('the footer offers Save, and it is the only Save left in the modal', () => 
   assert.doesNotMatch(MODAL, /onBlur=\{\(\) => void saveMaxTurns\(\)\}/, 'maxTurns saves on blur again');
 });
 
-// --- the deliberate exception (Free Flow + its voice key were removed) -------
+// --- no write-only key store left (BYOK keys and integrations were removed) --
 
-test('API keys still save immediately: there is no staged value to hold', () => {
-  // The broker is write-only — nothing can read a key back to diff it — so a
-  // key cannot participate in a staged form.
-  const engines = read('src/renderer/src/components/AiEnginesSettings.tsx');
-  assert.match(engines, /saveKey\(/, 'the per-provider key save was removed');
+test('Connections keeps the MCP defaults only; no API key or integration UI', () => {
+  assert.match(MODAL, /<McpDefaultsSettings config=\{config\} \/>/);
+  assert.doesNotMatch(MODAL, /IntegrationsRegistry|AiEnginesSettings/);
+  for (const f of ['src/renderer/src/components/AiEnginesSettings.tsx', 'src/renderer/src/components/IntegrationsRegistry.tsx']) {
+    assert.throws(() => read(f), f);
+  }
 });
 
 // --- A2: Connections tidying -------------------------------------------------

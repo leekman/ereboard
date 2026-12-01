@@ -61,7 +61,7 @@ export function EditAgentModal({ agent, onClose }: EditAgentModalProps) {
       setModel(undefined);
       return;
     }
-    const nextModel = isClaudeProvider(id) ? config.defaultModel : config.providerDefaultModels?.[id];
+    const nextModel = isClaudeProvider(id) ? config.defaultModel : undefined;
     setModel(nextModel);
   };
 

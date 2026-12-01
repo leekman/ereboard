@@ -6,12 +6,12 @@ import {
   autoModeFlagForProvider,
   defaultCommandForProvider,
   inferAgentProvider,
+  isAgentProvider,
   providerPreset,
   type AgentProvider
 } from '../shared/agentProvider';
 import { defaultMcpDefaults } from '../shared/mcpCatalog';
 import { expandTilde, normalizeHiveHome } from './fs';
-import type { IntegrationRecord } from '../shared/integrations';
 import {
   DEFAULT_CONTEXT_TRIGGER,
   type ContextTriggerConfig
@@ -135,10 +135,11 @@ export const COMPACT_MAINTENANCE_MISSION: ScheduledMission = {
 const LEGACY_COMPACT_MAINTENANCE_INTERVAL_MS = 3_600_000;
 
 /** Keys of removed features: spending caps (subscription-only switch), the
- *  voice features (Free Flow, Realtime), the office themes and the
- *  Organisation trigger. */
+ *  voice features (Free Flow, Realtime), the office themes, the
+ *  Organisation trigger, the REST integrations registry and the per-engine
+ *  BYOK base URL / default model. */
 const REMOVED_CONFIG_KEY =
-  /^(?:costCap\w*|agentToken\w*|defaultWorkerTokenCap|freeflow\w*|groqApiKey|realtime\w*|tvShowOffices|officeTheme|orgTrigger)$/;
+  /^(?:costCap\w*|agentToken\w*|defaultWorkerTokenCap|freeflow\w*|groqApiKey|realtime\w*|tvShowOffices|officeTheme|orgTrigger|integrations|providerBaseUrls|providerDefaultModels)$/;
 
 /** Circuit-breaker thresholds (Lane A #6.6b). The breaker runs inside the
  *  heartbeat beat, so it only ticks when the heartbeat is enabled. Trip
@@ -211,7 +212,7 @@ export interface HarnessConfig {
   defaultModel?: string;
   /** Which provider powers the GOD orchestrator ("Durin"). The persona is
    *  constant; only its engine is selectable. Default 'claude'. Eligible providers
-   *  are those that can receive inbox (claude/codex/antigravity/qwen). */
+   *  are those that can receive inbox (claude/codex/gemini/opencode). */
   godProvider?: AgentProvider;
   /** The model GOD runs on. Unset falls back to the provider preset's
    *  `recommendedOrchestratorModel`, then MODEL_GOD. Default 'claude-opus-4-8'. */
@@ -251,11 +252,6 @@ export interface HarnessConfig {
    *  — idle-based, never wall-clock, so an actively-working worker is never reaped.
    *  Default 20. */
   workerIdleTimeoutMinutes?: number;
-  /** Registered integrations (Phase 2) — labeled REST endpoints workers reach through
-   *  the loopback secret broker. METADATA ONLY: each record carries a `secretRef`
-   *  handle, never the secret value (secrets live encrypted in a separate file via
-   *  Electron safeStorage — see src/main/integrations.ts). Default []. */
-  integrations?: IntegrationRecord[];
   /** Circuit-breaker thresholds (Lane A #6.6b). Unset = conservative defaults. */
   circuitBreaker?: CircuitBreakerConfig;
   /** Enterprise Knowledge Graph (multimodal context for agents). Default OFF. */
@@ -282,13 +278,6 @@ export interface HarnessConfig {
    *  ("theme" key) at spawn so the TUI's truecolor palette matches. Scoped to
    *  harness agents only; the user's global Claude theme is never touched. */
   terminalTheme?: 'light' | 'dark';
-  /** Per-CLI-provider local/self-hosted base URL (Ollama/LM Studio/vLLM, …) for the
-   *  OpenCode/Crush/pi/qwen engines; applied at spawn (config-injection or proxy
-   *  upstream). API KEYS are NOT stored here — they live write-only in the secret
-   *  broker (integrations.ts), read MAIN-ONLY at spawn. */
-  providerBaseUrls?: Partial<Record<AgentProvider, string>>;
-  /** Per-CLI-provider default model slug, used to pre-fill the model picker. */
-  providerDefaultModels?: Partial<Record<AgentProvider, string>>;
 
   // ─── Triggers (src/shared/triggers.ts owns every type here) ────────────────
   /** Auto-compaction / auto-clearing of agent terminal context. Both halves ship
@@ -336,7 +325,6 @@ const DEFAULTS: HarnessConfig = {
   mcpDefaults: defaultMcpDefaults(),
   maxConcurrentWorkers: 4,
   workerIdleTimeoutMinutes: 20,
-  integrations: [],
   semanticMemory: true,
   embeddingModel: 'minilm',
   missions: [OPS_STANDUP_MISSION],
@@ -456,7 +444,7 @@ export function readConfig(): HarnessConfig {
     for (const k of Object.keys(parsed)) {
       if (k.startsWith('slack') || k.startsWith('webhook') || REMOVED_CONFIG_KEY.test(k)) delete parsed[k];
     }
-    return normalizeStoredHomes(migrateTriggersV1(withTriggerDefaults({ ...DEFAULTS, ...parsed })));
+    return normalizeGodEngine(normalizeStoredHomes(migrateTriggersV1(withTriggerDefaults({ ...DEFAULTS, ...parsed }))));
   } catch {
     return withTriggerDefaults({ ...DEFAULTS });
   }
@@ -471,6 +459,17 @@ export function readConfig(): HarnessConfig {
  *  this cleans them on the way OUT, so no consumer can see a `~` path
  *  regardless of the file's vintage. Expanded duplicates collapse (a stale
  *  "~/X" next to its absolute twin becomes one entry). */
+/** The god engine of an older config can name a removed engine (qwen, cursor,
+ *  antigravity, …). The orchestrator must drain hive mail, so it falls back to
+ *  Claude — and its model, which belonged to the old engine, to Claude's. */
+function normalizeGodEngine(cfg: HarnessConfig): HarnessConfig {
+  const p: unknown = cfg.godProvider;
+  if (p === undefined || (isAgentProvider(p) && p !== 'custom')) return cfg;
+  cfg.godProvider = DEFAULTS.godProvider;
+  cfg.godModel = DEFAULTS.godModel;
+  return cfg;
+}
+
 function normalizeStoredHomes(cfg: HarnessConfig): HarnessConfig {
   if (typeof cfg.harnessHome === 'string' && cfg.harnessHome.trim()) {
     cfg.harnessHome = expandTilde(cfg.harnessHome);

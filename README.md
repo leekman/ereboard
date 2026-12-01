@@ -3,8 +3,8 @@
 **Compose, fais tourner et parle à des équipes d'agents IA de code, sur ta machine.**
 
 Ereboard est une app desktop locale (Electron) qui pilote les CLI d'agents que tu as déjà
-installés : Claude Code, Codex, Gemini CLI, Grok, Kimi, Qwen, OpenCode, Crush, pi, Copilot,
-Cursor… Tu composes l'équipe, tu répartis les rôles, tu parles à chaque agent et tu vois
+installés, avec tes propres abonnements : Claude Code, Codex, Gemini CLI et OpenCode (ou
+n'importe quelle commande, en fournisseur « custom »). Tu composes l'équipe, tu répartis les rôles, tu parles à chaque agent et tu vois
 son vrai terminal travailler.
 
 - **Un étage par repo.** Chaque repo a son étage, son roster et ses équipes.

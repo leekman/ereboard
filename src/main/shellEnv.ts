@@ -93,13 +93,7 @@ interface WindowsFallbackLocation {
 /** Known provider-specific Windows locations, checked after the established
  *  npm/Claude fallbacks. Keep filesystem knowledge here so another verified
  *  installer location can be added without branching either resolver. */
-const WINDOWS_FALLBACK_LOCATIONS: readonly WindowsFallbackLocation[] = [
-  {
-    commands: ['agy'],
-    root: 'LOCALAPPDATA',
-    segments: ['agy', 'bin', 'agy.exe']
-  }
-];
+const WINDOWS_FALLBACK_LOCATIONS: readonly WindowsFallbackLocation[] = [];
 
 function isAbsoluteWindowsPathWithVolume(path: string): boolean {
   if (!win32.isAbsolute(path)) return false;

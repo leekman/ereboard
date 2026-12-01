@@ -50,7 +50,7 @@ export interface ModelCatalog {
 export const CATALOG_SCHEMA_VERSION = 1;
 
 const MAX = {
-  /** A model id is a slug or a display name agy echoes back; nothing legitimate
+  /** A model id is a slug or a display name; nothing legitimate
    *  is anywhere near this long, and it ends up on a command line. */
   id: 120,
   label: 60,

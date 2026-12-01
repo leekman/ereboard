@@ -1,19 +1,19 @@
 /**
- * Shareable "hires" — portable agent role templates (manifest spec v1).
+ * "Hires" — agent role templates (manifest spec v1).
  *
  * A hire manifest is a small JSON document that describes a role-configured
- * agent (name, provider, model, flags, goal, budget) so it can be shared as a
- * file or hosted in a community gallery and imported with one click via the
- * `ereboard://hire?src=<https-url>` deep link or an in-app file picker.
+ * agent (name, provider, model, flags, goal, budget). The team composer
+ * ("Composer l'équipe") produces them from an LLM answer, and the Add-Agent
+ * modal reviews them one at a time before anything spawns.
  *
- * SECURITY MODEL — a manifest is untrusted input:
+ * SECURITY MODEL — a manifest is untrusted input (an LLM wrote it):
  *   - It can NEVER auto-spawn an agent. Importing only pre-fills the Add-Agent
  *     modal; the human reviews the final command and clicks spawn.
  *   - It cannot carry a raw executable/command. The spawn binary always comes
  *     from the locally configured provider preset; a manifest may only append
  *     flag-shaped arguments (validated below), which the modal shows in full.
  *   - All fields are length/shape-capped here, in one dependency-free module
- *     shared by main (deep link / file import) and renderer (prefill).
+ *     shared by main (team composer) and renderer (prefill).
  *   - `skills` and `mcpServers` are references into the BUNDLED allowlists only —
  *     never raw specs. This is the same threat model as `commandFlags`: a manifest
  *     can never inject an arbitrary executable path, env var, or MCP spec.
@@ -35,10 +35,9 @@ export const BUNDLED_SKILL_IDS: ReadonlySet<string> = new Set([
   'eb-audit'
 ]);
 
-/** Providers a manifest may request ('agy' is accepted as an alias for
- *  'antigravity'). 'custom' is deliberately NOT allowed — it would let a
- *  manifest choose an arbitrary local binary. */
-export type HireProvider = 'claude' | 'antigravity' | 'codex' | 'cursor';
+/** Providers a manifest may request. 'custom' is deliberately NOT allowed —
+ *  it would let a manifest choose an arbitrary local binary. */
+export type HireProvider = 'claude' | 'codex' | 'gemini';
 
 export interface HireManifest {
   /** Spec tag; exactly `ereboard/hire@1` for this version. */
@@ -111,9 +110,8 @@ export const HIRE_LIMITS = {
   mcpServers: 8
 } as const;
 
-export const HIRE_PROVIDERS: readonly string[] = ['claude', 'antigravity', 'codex', 'cursor'];
+export const HIRE_PROVIDERS: readonly string[] = ['claude', 'codex', 'gemini'];
 const PROVIDERS = HIRE_PROVIDERS;
-const MAX_BYTES = 64 * 1024;
 
 /** A flag ("-x", "--flag", "--flag=value") or a bare value token that may follow
  *  a flag. Letters/digits plus a conservative punctuation set; no quotes,
@@ -149,7 +147,7 @@ const MODEL_RE = /^[A-Za-z0-9 ._()[\]\/:@+-]{1,80}$/;
  *  because the spawn command stays editable after import, so a user who needs an
  *  exotic flag can add it by hand. Each is behavioral / output / a safety-cap
  *  only, with a single non-escalating value (or none):
- *    --model          select the model id           (claude/codex/agy modelFlag)
+ *    --model          select the model id           (claude/codex/gemini modelFlag)
  *    --max-turns      cap agentic turns (runaway guard, strictly safety-↑)
  *    --output-format  headless output shape: text / json / stream-json
  *    --verbose        logging verbosity only
@@ -229,9 +227,9 @@ export function validateHireManifest(raw: unknown): HireValidation {
 
   let provider: HireProvider | undefined;
   if (o.provider !== undefined) {
-    const p = str(o.provider) ? (o.provider === 'agy' ? 'antigravity' : o.provider) : o.provider;
+    const p = o.provider;
     if (str(p) && PROVIDERS.includes(p)) provider = p as HireProvider;
-    else errors.push(`"provider" must be one of ${PROVIDERS.join(', ')} (or "agy")`);
+    else errors.push(`"provider" must be one of ${PROVIDERS.join(', ')}`);
   }
 
   let effort: EffortLevel | undefined;
@@ -366,30 +364,3 @@ export function validateHireManifest(raw: unknown): HireValidation {
   };
 }
 
-/** Parse a `ereboard://hire?src=<https-url>` deep link. Returns the https
- *  manifest URL, or null if the link is not a well-formed hire link. */
-export function parseHireDeepLink(link: string): string | null {
-  let u: URL;
-  try { u = new URL(link); } catch { return null; }
-  if (u.protocol !== 'ereboard:') return null;
-  // Both ereboard://hire?src= (host) and ereboard:hire?src= (path).
-  const action = (u.host || u.pathname.replace(/^\/+/, '')).toLowerCase();
-  if (action !== 'hire') return null;
-  const src = u.searchParams.get('src');
-  if (!src) return null;
-  let s: URL;
-  try { s = new URL(src); } catch { return null; }
-  if (!isAllowedManifestUrl(s)) return null;
-  return s.toString();
-}
-
-/** https everywhere; plain http is allowed ONLY for loopback (local gallery
- *  development) — a remote page can never point the app at an http manifest. */
-export function isAllowedManifestUrl(u: URL): boolean {
-  if (u.protocol === 'https:') return true;
-  if (u.protocol !== 'http:') return false;
-  return u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]';
-}
-
-/** Byte cap shared by the deep-link fetcher and the file importer. */
-export const HIRE_MAX_BYTES = MAX_BYTES;

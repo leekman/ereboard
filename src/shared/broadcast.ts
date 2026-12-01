@@ -19,7 +19,7 @@ export interface BroadcastCandidate {
  * Excluded: the sender itself, the send-only prep assistant (direct mail to it
  * would rot unread), and archived agents (no live PTY).
  *
- * NOT excluded: providers without a hook/proxy bridge. Fan-out used to gate on
+ * NOT excluded: providers without a hook bridge. Fan-out used to gate on
  * `canReceiveInbox`, which meant an agent on a hookless provider — `custom`,
  * i.e. any CLI the presets don't know — silently never heard a broadcast, even
  * though a DIRECT message to that same agent was delivered fine. That asymmetry

@@ -182,7 +182,7 @@ export async function respawnAgent(
         worktreePath: worktreeGone ? res.worktreePath : a.worktreePath,
         // Sous-projet disparu : on repart de la racine.
         workdir: isolate ? workdir : subGone ? undefined : a.workdir,
-        // Crush démarre nu et rend le seed ici ; useHive le tape après le boot.
+        // Un moteur type-into-tui démarre nu et rend le seed ici ; useHive le tape après le boot.
         seedPrompt: res.seedPrompt,
         recentTextTs: Date.now()
       },

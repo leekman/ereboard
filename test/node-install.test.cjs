@@ -175,7 +175,7 @@ test('the Windows install script survives cmd /d /s /c quoting', () => {
 // ── the ladder ──────────────────────────────────────────────────────────────
 
 test('a usable npm is untouched — no Node install is ever spliced in', () => {
-  for (const provider of ['claude', 'codex', 'opencode', 'copilot']) {
+  for (const provider of ['claude', 'codex', 'opencode', 'gemini']) {
     const rung = chooseInstallRung(
       { command: 'npm install -g x', nativeCommand: 'curl x | bash', label: 'X' }, true, INSTALLER
     );
