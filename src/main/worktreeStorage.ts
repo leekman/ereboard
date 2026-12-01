@@ -1,0 +1,188 @@
+/**
+ * Disk usage of the agents' worktrees (`<harness>/worktrees/*`), for the
+ * Storage settings tab: what each one weighs, and whether it is safe to remove.
+ *
+ * Nothing here runs in the background: a scan happens when the tab opens or on
+ * "refresh", because measuring tens of GB takes seconds.
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { readdir, lstat } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+
+export type WorktreeState = 'safe' | 'unmerged' | 'dirty' | 'active' | 'orphan';
+
+export interface WorktreeEntry {
+  path: string;
+  name: string;
+  /** Root of the repo this worktree belongs to; null for an orphan. */
+  repo: string | null;
+  branch: string | null;
+  state: WorktreeState;
+  /** Commits on HEAD missing from the closest base branch. */
+  aheadCount: number;
+  /** Modified or untracked entries, `node_modules` excluded. */
+  dirtyCount: number;
+  sizeBytes: number;
+}
+
+export interface HarnessEntry { home: string; name: string; sizeBytes: number; worktrees: WorktreeEntry[] }
+export interface StorageScan { totalBytes: number; harnesses: HarnessEntry[] }
+
+function git(cwd: string, args: string[]): Promise<{ ok: boolean; stdout: string }> {
+  return new Promise((done) => {
+    let stdout = '';
+    let child;
+    try {
+      child = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+    } catch { done({ ok: false, stdout: '' }); return; }
+    child.stdout.on('data', (d: Buffer) => { stdout += d.toString('utf8'); });
+    child.on('error', () => done({ ok: false, stdout }));
+    child.on('close', (code) => done({ ok: code === 0, stdout }));
+  });
+}
+
+function real(p: string): string {
+  try { return realpathSync(p); } catch { return resolve(p); }
+}
+
+/** True when `child` is `parent` or lies inside it. */
+export function isInside(child: string, parent: string): boolean {
+  const rel = relative(real(parent), real(child));
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+function isDir(p: string): boolean {
+  try { return statSync(p).isDirectory(); } catch { return false; }
+}
+
+/** Harness folders: every sub-folder of `parent`, plus the mapped homes, deduped, existing only. */
+export function harnessHomes(parent: string, repoHarnesses: Record<string, string>): string[] {
+  const out = new Set<string>();
+  try {
+    for (const e of readdirSync(parent, { withFileTypes: true })) {
+      if (e.isDirectory()) out.add(join(parent, e.name));
+    }
+  } catch { /* no parent folder yet */ }
+  for (const h of Object.values(repoHarnesses ?? {})) {
+    if (typeof h === 'string' && isDir(h)) out.add(resolve(h));
+  }
+  return [...out].filter(isDir).sort();
+}
+
+/** Size on disk, via `du -sk`; a recursive lstat walk if `du` is unavailable. */
+export async function dirSizeBytes(p: string): Promise<number> {
+  const du = await new Promise<number | null>((done) => {
+    let out = '';
+    let child;
+    try { child = spawn('du', ['-sk', p], { stdio: ['ignore', 'pipe', 'ignore'] }); }
+    catch { done(null); return; }
+    child.stdout.on('data', (d: Buffer) => { out += d.toString('utf8'); });
+    child.on('error', () => done(null));
+    // du exits 1 on an unreadable sub-entry but still prints the total.
+    child.on('close', () => {
+      const kb = parseInt(out.trim().split(/\s+/)[0] ?? '', 10);
+      done(Number.isFinite(kb) ? kb * 1024 : null);
+    });
+  });
+  if (du !== null) return du;
+  const walk = async (d: string): Promise<number> => {
+    let total = 0;
+    let entries;
+    try { entries = await readdir(d, { withFileTypes: true }); } catch { return 0; }
+    for (const e of entries) {
+      const f = join(d, e.name);
+      if (e.isDirectory()) total += await walk(f);
+      else { try { total += (await lstat(f)).size; } catch { /* vanished */ } }
+    }
+    return total;
+  };
+  return walk(p);
+}
+
+/** The main repo root from a worktree's `.git` file, or null when it is gone. */
+function repoOf(wtPath: string): string | null {
+  const dotGit = join(wtPath, '.git');
+  try {
+    if (!lstatSync(dotGit).isFile()) return null;
+    const m = /^gitdir:\s*(.+)\s*$/m.exec(readFileSync(dotGit, 'utf8'));
+    if (!m) return null;
+    const gitdir = resolve(wtPath, m[1].trim());
+    if (!existsSync(gitdir)) return null;
+    // <repo>/.git/worktrees/<name>
+    const common = dirname(dirname(gitdir));
+    if (basename(common) !== '.git') return null;
+    return real(dirname(common));
+  } catch { return null; }
+}
+
+function touchesNodeModules(porcelainLine: string): boolean {
+  const p = porcelainLine.slice(3).replace(/^"|"$/g, '');
+  return p.split(/ -> /).some((x) => x.split('/').includes('node_modules'));
+}
+
+async function baseBranches(wtPath: string, repo: string): Promise<string[]> {
+  const out: string[] = [];
+  const origin = await git(wtPath, ['rev-parse', '--abbrev-ref', 'origin/HEAD']);
+  if (origin.ok && origin.stdout.trim() && origin.stdout.trim() !== 'origin/HEAD') out.push(origin.stdout.trim());
+  for (const b of ['main', 'master']) {
+    if ((await git(wtPath, ['rev-parse', '--verify', '--quiet', `refs/heads/${b}`])).ok) out.push(b);
+  }
+  const cur = await git(repo, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const c = cur.stdout.trim();
+  if (cur.ok && c && c !== 'HEAD') out.push(c);
+  return [...new Set(out)];
+}
+
+/** State of one worktree; precedence orphan > active > dirty > unmerged > safe. */
+export async function classifyWorktree(
+  wtPath: string, liveCwds: string[]
+): Promise<Omit<WorktreeEntry, 'sizeBytes'>> {
+  const base = { path: wtPath, name: basename(wtPath), repo: null as string | null, branch: null as string | null, aheadCount: 0, dirtyCount: 0 };
+  const repo = repoOf(wtPath);
+  if (!repo) return { ...base, state: 'orphan' };
+  const br = await git(wtPath, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  if (!br.ok) return { ...base, state: 'orphan' };
+  const branch = br.stdout.trim() === 'HEAD' ? null : br.stdout.trim();
+  const entry = { ...base, repo, branch };
+  if (liveCwds.some((c) => isInside(c, wtPath))) return { ...entry, state: 'active' };
+
+  const status = await git(wtPath, ['status', '--porcelain']);
+  const lines = status.ok ? status.stdout.split('\n').filter((l) => l.trim() && !touchesNodeModules(l)) : ['?'];
+  if (lines.length > 0) return { ...entry, state: 'dirty', dirtyCount: lines.length };
+
+  let ahead = Infinity;
+  for (const b of await baseBranches(wtPath, repo)) {
+    if ((await git(wtPath, ['merge-base', '--is-ancestor', 'HEAD', b])).ok) return { ...entry, state: 'safe' };
+    const n = parseInt((await git(wtPath, ['rev-list', '--count', `${b}..HEAD`])).stdout.trim(), 10);
+    if (Number.isFinite(n)) ahead = Math.min(ahead, n);
+  }
+  return { ...entry, state: 'unmerged', aheadCount: Number.isFinite(ahead) ? ahead : 0 };
+}
+
+async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const run = async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+  return out;
+}
+
+export async function scanStorage(homes: string[], liveCwds: string[]): Promise<StorageScan> {
+  const harnesses: HarnessEntry[] = [];
+  for (const home of homes) {
+    const root = join(home, 'worktrees');
+    let dirs: string[] = [];
+    try {
+      dirs = readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(root, e.name));
+    } catch { /* no worktrees folder */ }
+    const worktrees = await mapLimit(dirs, 4, async (p) => ({
+      ...(await classifyWorktree(p, liveCwds)),
+      sizeBytes: await dirSizeBytes(p)
+    }));
+    worktrees.sort((a, b) => b.sizeBytes - a.sizeBytes);
+    harnesses.push({ home, name: basename(home), sizeBytes: await dirSizeBytes(home), worktrees });
+  }
+  harnesses.sort((a, b) => b.sizeBytes - a.sizeBytes);
+  return { totalBytes: harnesses.reduce((s, h) => s + h.sizeBytes, 0), harnesses };
+}

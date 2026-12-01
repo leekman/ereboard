@@ -1,0 +1,129 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const loadTs = require('./load-ts.cjs');
+
+const { classifyWorktree, harnessHomes, scanStorage } = loadTs('src/main/worktreeStorage.ts');
+
+const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const tmp = (p) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
+
+/** A repo with one commit on `main`, and a harness folder next to it. */
+function setup() {
+  const repo = tmp('eb-st-repo-');
+  g(repo, 'init', '-q', '-b', 'main');
+  g(repo, 'config', 'user.email', 't@t.t');
+  g(repo, 'config', 'user.name', 't');
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'a');
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'init');
+  const home = tmp('eb-st-home-');
+  fs.mkdirSync(path.join(home, 'worktrees'));
+  const add = (name) => {
+    const wt = path.join(home, 'worktrees', name);
+    g(repo, 'worktree', 'add', '-q', wt, '-b', name, 'main');
+    return wt;
+  };
+  return { repo, home, add };
+}
+
+function commitIn(wt, file) {
+  fs.writeFileSync(path.join(wt, file), file);
+  g(wt, 'add', '.');
+  g(wt, '-c', 'user.email=t@t.t', '-c', 'user.name=t', 'commit', '-q', '-m', file);
+}
+
+test('classifies a clean merged worktree as safe', async () => {
+  const { repo, add } = setup();
+  const wt = add('w1');
+  const e = await classifyWorktree(wt, []);
+  assert.equal(e.state, 'safe');
+  assert.equal(e.branch, 'w1');
+  assert.equal(e.repo, repo);
+  assert.equal(e.name, 'w1');
+  assert.equal(e.path, wt);
+});
+
+test('a commit not on main makes it unmerged', async () => {
+  const { add } = setup();
+  const wt = add('w2');
+  commitIn(wt, 'b.txt');
+  const e = await classifyWorktree(wt, []);
+  assert.equal(e.state, 'unmerged');
+  assert.equal(e.aheadCount, 1);
+});
+
+test('a merged branch is safe again', async () => {
+  const { repo, add } = setup();
+  const wt = add('w2');
+  commitIn(wt, 'b.txt');
+  g(repo, 'merge', '-q', 'w2');
+  assert.equal((await classifyWorktree(wt, [])).state, 'safe');
+});
+
+test('an untracked file makes it dirty, node_modules does not', async () => {
+  const { add } = setup();
+  const wt = add('w3');
+  fs.mkdirSync(path.join(wt, 'node_modules'));
+  fs.writeFileSync(path.join(wt, 'node_modules', 'x'), 'x');
+  assert.equal((await classifyWorktree(wt, [])).state, 'safe');
+  fs.writeFileSync(path.join(wt, 'c.txt'), 'c');
+  const e = await classifyWorktree(wt, []);
+  assert.equal(e.state, 'dirty');
+  assert.equal(e.dirtyCount, 1);
+});
+
+test('a live terminal inside it makes it active, even if dirty', async () => {
+  const { add } = setup();
+  const wt = add('w4');
+  fs.writeFileSync(path.join(wt, 'c.txt'), 'c');
+  assert.equal((await classifyWorktree(wt, [path.join(wt, 'sub')])).state, 'active');
+});
+
+test('a worktree whose repo is gone is an orphan', async () => {
+  const { repo, add } = setup();
+  const wt = add('w5');
+  fs.rmSync(repo, { recursive: true, force: true });
+  const e = await classifyWorktree(wt, []);
+  assert.equal(e.state, 'orphan');
+  assert.equal(e.repo, null);
+});
+
+test('a plain folder without .git is an orphan', async () => {
+  const { home } = setup();
+  const dir = path.join(home, 'worktrees', 'plain');
+  fs.mkdirSync(dir);
+  assert.equal((await classifyWorktree(dir, [])).state, 'orphan');
+});
+
+test('harnessHomes merges, dedupes and skips missing folders', () => {
+  const parent = tmp('eb-st-parent-');
+  fs.mkdirSync(path.join(parent, 'b'));
+  fs.mkdirSync(path.join(parent, 'a'));
+  fs.writeFileSync(path.join(parent, 'file.txt'), 'x');
+  const homes = harnessHomes(parent, { x: path.join(parent, 'a'), y: '/nope/does-not-exist' });
+  assert.deepEqual(homes, [path.join(parent, 'a'), path.join(parent, 'b')]);
+});
+
+test('scanStorage sorts by size and tolerates a harness without worktrees', async () => {
+  const { home, add } = setup();
+  const small = add('small');
+  const big = add('big');
+  fs.writeFileSync(path.join(big, 'big.bin'), Buffer.alloc(512 * 1024));
+  void small;
+  const bare = tmp('eb-st-bare-');
+  const scan = await scanStorage([bare, home], []);
+  assert.equal(scan.harnesses.length, 2);
+  const h = scan.harnesses.find((x) => x.home === home);
+  const b = scan.harnesses.find((x) => x.home === bare);
+  assert.deepEqual(b.worktrees, []);
+  assert.deepEqual(h.worktrees.map((w) => w.name), ['big', 'small']);
+  assert.ok(h.worktrees[0].sizeBytes > h.worktrees[1].sizeBytes);
+  assert.equal(scan.harnesses[0].home, home, 'the heavier harness comes first');
+  assert.equal(scan.totalBytes, scan.harnesses.reduce((s, x) => s + x.sizeBytes, 0));
+});
