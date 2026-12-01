@@ -7,7 +7,7 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { readdir, lstat } from 'node:fs/promises';
+import { readdir, lstat, rm } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 export type WorktreeState = 'safe' | 'unmerged' | 'dirty' | 'active' | 'orphan';
@@ -185,4 +185,46 @@ export async function scanStorage(homes: string[], liveCwds: string[]): Promise<
   }
   harnesses.sort((a, b) => b.sizeBytes - a.sizeBytes);
   return { totalBytes: harnesses.reduce((s, h) => s + h.sizeBytes, 0), harnesses };
+}
+
+export interface RemoveResult {
+  removed: string[];
+  refused: Array<{ path: string; reason: 'active' | 'needs-confirmation' | 'outside-harness' | 'failed' }>;
+}
+
+/** A direct child of some `<home>/worktrees`: the only paths this module may delete. */
+function underWorktrees(p: string, homes: string[]): boolean {
+  const parent = real(dirname(resolve(p)));
+  return homes.some((h) => real(join(h, 'worktrees')) === parent) && basename(p) !== '';
+}
+
+/**
+ * Remove worktrees, re-checking each one's state first (the renderer's view may
+ * be stale). `dirty` and `unmerged` need the path in `confirmed`; `active` never
+ * goes. Branches are kept: `git worktree remove` leaves them in the repo.
+ */
+export async function removeWorktrees(
+  paths: string[],
+  opts: { homes: string[]; confirmed: string[]; liveCwds: string[] }
+): Promise<RemoveResult> {
+  const result: RemoveResult = { removed: [], refused: [] };
+  const confirmed = new Set(opts.confirmed.map((p) => resolve(p)));
+  for (const p of paths) {
+    if (!underWorktrees(p, opts.homes) || !isDir(p)) {
+      result.refused.push({ path: p, reason: 'outside-harness' });
+      continue;
+    }
+    const e = await classifyWorktree(p, opts.liveCwds);
+    if (e.state === 'active') { result.refused.push({ path: p, reason: 'active' }); continue; }
+    if ((e.state === 'dirty' || e.state === 'unmerged') && !confirmed.has(resolve(p))) {
+      result.refused.push({ path: p, reason: 'needs-confirmation' });
+      continue;
+    }
+    if (e.repo) await git(e.repo, ['worktree', 'remove', '--force', '--force', p]);
+    if (existsSync(p)) { try { await rm(p, { recursive: true, force: true }); } catch { /* reported below */ } }
+    if (e.repo) await git(e.repo, ['worktree', 'prune']);
+    if (existsSync(p)) result.refused.push({ path: p, reason: 'failed' });
+    else result.removed.push(p);
+  }
+  return result;
 }

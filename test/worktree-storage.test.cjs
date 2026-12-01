@@ -8,7 +8,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const loadTs = require('./load-ts.cjs');
 
-const { classifyWorktree, harnessHomes, scanStorage } = loadTs('src/main/worktreeStorage.ts');
+const { classifyWorktree, harnessHomes, scanStorage, removeWorktrees } = loadTs('src/main/worktreeStorage.ts');
 
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const tmp = (p) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
@@ -126,4 +126,69 @@ test('scanStorage sorts by size and tolerates a harness without worktrees', asyn
   assert.ok(h.worktrees[0].sizeBytes > h.worktrees[1].sizeBytes);
   assert.equal(scan.harnesses[0].home, home, 'the heavier harness comes first');
   assert.equal(scan.totalBytes, scan.harnesses.reduce((s, x) => s + x.sizeBytes, 0));
+});
+
+// ─── removeWorktrees ────────────────────────────────────────────────────────
+
+test('removes a safe worktree and prunes the repo', async () => {
+  const { repo, home, add } = setup();
+  const wt = add('w1');
+  const r = await removeWorktrees([wt], { homes: [home], confirmed: [], liveCwds: [] });
+  assert.deepEqual(r, { removed: [wt], refused: [] });
+  assert.equal(fs.existsSync(wt), false);
+  assert.doesNotMatch(g(repo, 'worktree', 'list'), /w1/);
+  assert.ok(g(repo, 'rev-parse', '--verify', 'w1'), 'the branch stays');
+});
+
+test('refuses dirty and unmerged without confirmation, removes them with it', async () => {
+  const { home, add } = setup();
+  const dirty = add('d1');
+  fs.writeFileSync(path.join(dirty, 'x.txt'), 'x');
+  const unmerged = add('u1');
+  commitIn(unmerged, 'y.txt');
+  const first = await removeWorktrees([dirty, unmerged], { homes: [home], confirmed: [], liveCwds: [] });
+  assert.deepEqual(first.removed, []);
+  assert.deepEqual(first.refused.map((x) => x.reason), ['needs-confirmation', 'needs-confirmation']);
+  assert.ok(fs.existsSync(dirty) && fs.existsSync(unmerged));
+  const second = await removeWorktrees([dirty, unmerged], { homes: [home], confirmed: [dirty, unmerged], liveCwds: [] });
+  assert.deepEqual(second.removed, [dirty, unmerged]);
+  assert.equal(fs.existsSync(dirty) || fs.existsSync(unmerged), false);
+});
+
+test('never removes an active worktree, even confirmed', async () => {
+  const { home, add } = setup();
+  const wt = add('a1');
+  const r = await removeWorktrees([wt], { homes: [home], confirmed: [wt], liveCwds: [wt] });
+  assert.deepEqual(r, { removed: [], refused: [{ path: wt, reason: 'active' }] });
+  assert.ok(fs.existsSync(wt));
+});
+
+test('removes a locked safe worktree', async () => {
+  const { repo, home, add } = setup();
+  const wt = add('l1');
+  g(repo, 'worktree', 'lock', wt);
+  const r = await removeWorktrees([wt], { homes: [home], confirmed: [], liveCwds: [] });
+  assert.deepEqual(r.removed, [wt]);
+  assert.equal(fs.existsSync(wt), false);
+});
+
+test('removes an orphan whose repo is gone', async () => {
+  const { repo, home, add } = setup();
+  const wt = add('o1');
+  fs.rmSync(repo, { recursive: true, force: true });
+  const r = await removeWorktrees([wt], { homes: [home], confirmed: [], liveCwds: [] });
+  assert.deepEqual(r.removed, [wt]);
+  assert.equal(fs.existsSync(wt), false);
+});
+
+test('refuses a path outside the harness worktrees folder', async () => {
+  const { home } = setup();
+  const hive = path.join(home, 'hive');
+  fs.mkdirSync(hive);
+  const nested = path.join(home, 'worktrees', 'x', 'deep');
+  fs.mkdirSync(nested, { recursive: true });
+  const r = await removeWorktrees([hive, nested, path.join(home, 'worktrees')], { homes: [home], confirmed: [], liveCwds: [] });
+  assert.deepEqual(r.removed, []);
+  assert.deepEqual(r.refused.map((x) => x.reason), ['outside-harness', 'outside-harness', 'outside-harness']);
+  assert.ok(fs.existsSync(hive) && fs.existsSync(nested));
 });
