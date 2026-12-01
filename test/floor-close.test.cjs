@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const loadTs = require('./load-ts.cjs');
 
-const { floorCloseWarning } = loadTs('src/main/floorClose.ts');
+const { floorCloseWarning, hostCloseWarning } = loadTs('src/main/floorClose.ts');
 
 test('no terminal at stake: no dialog', () => {
   assert.equal(floorCloseWarning({ owned: 0, lastOfHive: false, hiveLive: 3 }), null);
@@ -31,4 +31,49 @@ test('the close handler feeds the hive state to floorCloseWarning', () => {
   assert.match(src, /harnesses\.floorsOf\(rt\.home\)\.every\(\(id\) => id === ownerId\)/);
   assert.match(src, /hiveLive: lastOfHive && rt \? ptyManager\.list\(\)\.filter\(\(p\) => ptyHive\.get\(p\.id\) === rt\.home\)\.length : 0/);
   assert.match(src, /owned: ptyManager\.countByOwner\(wc\)/);
+});
+
+test('host close: only hives with no floor elsewhere stop', () => {
+  const w = hostCloseWarning({
+    floors: [{ owned: 1, hiveKey: 'a' }, { owned: 0, hiveKey: 'b' }],
+    hiveFloorsElsewhere: (k) => (k === 'a' ? 0 : 1),
+    hiveLive: (k) => (k === 'a' ? 3 : 7)
+  });
+  assert.match(w.message, /2 floors in this window/);
+  assert.match(w.message, /1 running terminal on them/);
+  assert.match(w.message, /1 hive will stop \(3 running terminals\)/);
+});
+
+test('host close: no terminal and all hives live elsewhere: no dialog', () => {
+  assert.equal(
+    hostCloseWarning({
+      floors: [{ owned: 0, hiveKey: 'a' }, { owned: 0, hiveKey: 'b' }],
+      hiveFloorsElsewhere: () => 1,
+      hiveLive: () => 4
+    }),
+    null
+  );
+  assert.equal(
+    hostCloseWarning({ floors: [{ owned: 0, hiveKey: 'a' }], hiveFloorsElsewhere: () => 0, hiveLive: () => 0 }),
+    null
+  );
+});
+
+test('host close: floors without a hive are ignored for hives', () => {
+  const w = hostCloseWarning({
+    floors: [{ owned: 2, hiveKey: null }, { owned: 0, hiveKey: null }],
+    hiveFloorsElsewhere: () => 0,
+    hiveLive: () => 9
+  });
+  assert.match(w.message, /2 running terminals/);
+  assert.doesNotMatch(w.message, /hive/);
+});
+
+test('host close: two floors of the same hive count one hive', () => {
+  const w = hostCloseWarning({
+    floors: [{ owned: 0, hiveKey: 'a' }, { owned: 1, hiveKey: 'a' }],
+    hiveFloorsElsewhere: () => 0,
+    hiveLive: () => 5
+  });
+  assert.match(w.message, /1 hive will stop \(5 running terminals\)/);
 });

@@ -27,3 +27,36 @@ export function floorCloseWarning(opts: {
   }
   return null;
 }
+
+/**
+ * The aggregated confirmation shown when a host window with several floor tabs
+ * closes. Every floor's own terminals stop, and each hive with no floor left
+ * outside this host stops too. No terminal at stake → no dialog.
+ */
+export function hostCloseWarning(input: {
+  /** Floors (tabs) of the host. */
+  floors: { owned: number; hiveKey: string | null }[];
+  /** Floors of this hive OUTSIDE the host. */
+  hiveFloorsElsewhere: (hiveKey: string) => number;
+  /** Live PTYs of the hive (god included). */
+  hiveLive: (hiveKey: string) => number;
+}): { message: string; detail: string } | null {
+  const { floors, hiveFloorsElsewhere, hiveLive } = input;
+  const owned = floors.reduce((n, f) => n + f.owned, 0);
+  const stopping = new Set<string>();
+  for (const f of floors) {
+    if (f.hiveKey !== null && hiveFloorsElsewhere(f.hiveKey) === 0) stopping.add(f.hiveKey);
+  }
+  let hiveTerminals = 0;
+  for (const key of stopping) hiveTerminals += hiveLive(key);
+  if (owned === 0 && hiveTerminals === 0) return null;
+  const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const parts = [`${plural(floors.length, 'floor')} in this window`, `${plural(owned, 'running terminal')} on them will be stopped`];
+  let message = `Close this window? ${parts[0]}: ${parts[1]}.`;
+  let detail = 'Other windows keep running.';
+  if (stopping.size > 0) {
+    message += ` ${plural(stopping.size, 'hive')} will stop (${plural(hiveTerminals, 'running terminal')}).`;
+    detail = "The stopped hives' orchestrators and agents will stop. Other windows keep running.";
+  }
+  return { message, detail };
+}
