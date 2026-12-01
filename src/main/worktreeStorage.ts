@@ -10,7 +10,9 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { readdir, lstat, rm } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
-export type WorktreeState = 'safe' | 'unmerged' | 'dirty' | 'active' | 'orphan';
+/** `unknown`: git could not tell (failed, timed out, or not a linked worktree) —
+ *  treated as at risk, like `dirty`, never purged without confirmation. */
+export type WorktreeState = 'safe' | 'unmerged' | 'dirty' | 'unknown' | 'active' | 'orphan';
 
 export interface WorktreeEntry {
   path: string;
@@ -29,12 +31,19 @@ export interface WorktreeEntry {
 export interface HarnessEntry { home: string; name: string; sizeBytes: number; worktrees: WorktreeEntry[] }
 export interface StorageScan { totalBytes: number; harnesses: HarnessEntry[] }
 
+/** A hung git or du (network volume, stuck disk) must not freeze the tab. */
+const GIT_TIMEOUT_MS = 30_000;
+const DU_TIMEOUT_MS = 120_000;
+
 function git(cwd: string, args: string[]): Promise<{ ok: boolean; stdout: string }> {
   return new Promise((done) => {
     let stdout = '';
     let child;
     try {
-      child = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+      child = spawn('git', args, {
+        cwd, stdio: ['ignore', 'pipe', 'ignore'], timeout: GIT_TIMEOUT_MS,
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }
+      });
     } catch { done({ ok: false, stdout: '' }); return; }
     child.stdout.on('data', (d: Buffer) => { stdout += d.toString('utf8'); });
     child.on('error', () => done({ ok: false, stdout }));
@@ -56,7 +65,12 @@ function isDir(p: string): boolean {
   try { return statSync(p).isDirectory(); } catch { return false; }
 }
 
-/** Harness folders: every sub-folder of `parent`, plus the mapped homes, deduped, existing only. */
+/** A harness holds its hive or its rosters; anything else under the parent is the user's. */
+function looksLikeHarness(p: string): boolean {
+  return isDir(join(p, 'hive')) || isDir(join(p, 'rosters')) || existsSync(join(p, 'roster.json'));
+}
+
+/** Harness folders: sub-folders of `parent` plus the mapped homes, deduped, harnesses only. */
 export function harnessHomes(parent: string, repoHarnesses: Record<string, string>): string[] {
   const out = new Set<string>();
   try {
@@ -67,7 +81,7 @@ export function harnessHomes(parent: string, repoHarnesses: Record<string, strin
   for (const h of Object.values(repoHarnesses ?? {})) {
     if (typeof h === 'string' && isDir(h)) out.add(resolve(h));
   }
-  return [...out].filter(isDir).sort();
+  return [...out].filter((p) => isDir(p) && looksLikeHarness(p)).sort();
 }
 
 /** Size on disk, via `du -sk`; a recursive lstat walk if `du` is unavailable. */
@@ -75,12 +89,13 @@ export async function dirSizeBytes(p: string): Promise<number> {
   const du = await new Promise<number | null>((done) => {
     let out = '';
     let child;
-    try { child = spawn('du', ['-sk', p], { stdio: ['ignore', 'pipe', 'ignore'] }); }
+    try { child = spawn('du', ['-sk', p], { stdio: ['ignore', 'pipe', 'ignore'], timeout: DU_TIMEOUT_MS }); }
     catch { done(null); return; }
     child.stdout.on('data', (d: Buffer) => { out += d.toString('utf8'); });
     child.on('error', () => done(null));
     // du exits 1 on an unreadable sub-entry but still prints the total.
-    child.on('close', () => {
+    child.on('close', (_code, signal) => {
+      if (signal) { done(0); return; } // timed out: unknown size, not a reason to walk it again
       const kb = parseInt(out.trim().split(/\s+/)[0] ?? '', 10);
       done(Number.isFinite(kb) ? kb * 1024 : null);
     });
@@ -100,20 +115,21 @@ export async function dirSizeBytes(p: string): Promise<number> {
   return walk(p);
 }
 
-/** The main repo root from a worktree's `.git` file, or null when it is gone. */
-function repoOf(wtPath: string): string | null {
+/** What a worktree's `.git` says: its repo root, a link whose target is gone
+ *  (the only true orphan), or anything else (no `.git`, a full clone…). */
+function repoOf(wtPath: string): { repo: string } | 'gone' | 'other' {
   const dotGit = join(wtPath, '.git');
   try {
-    if (!lstatSync(dotGit).isFile()) return null;
+    if (!lstatSync(dotGit).isFile()) return 'other';
     const m = /^gitdir:\s*(.+)\s*$/m.exec(readFileSync(dotGit, 'utf8'));
-    if (!m) return null;
+    if (!m) return 'other';
     const gitdir = resolve(wtPath, m[1].trim());
-    if (!existsSync(gitdir)) return null;
+    if (!existsSync(gitdir)) return 'gone';
     // <repo>/.git/worktrees/<name>
     const common = dirname(dirname(gitdir));
-    if (basename(common) !== '.git') return null;
-    return real(dirname(common));
-  } catch { return null; }
+    if (basename(common) !== '.git') return 'other';
+    return { repo: real(dirname(common)) };
+  } catch { return 'other'; }
 }
 
 function touchesNodeModules(porcelainLine: string): boolean {
@@ -134,21 +150,25 @@ async function baseBranches(wtPath: string, repo: string): Promise<string[]> {
   return [...new Set(out)];
 }
 
-/** State of one worktree; precedence orphan > active > dirty > unmerged > safe. */
+/** State of one worktree; precedence active > orphan > unknown > dirty > unmerged > safe.
+ *  Any doubt lands on an at-risk state: only a provably dead link is an orphan. */
 export async function classifyWorktree(
   wtPath: string, liveCwds: string[]
 ): Promise<Omit<WorktreeEntry, 'sizeBytes'>> {
   const base = { path: wtPath, name: basename(wtPath), repo: null as string | null, branch: null as string | null, aheadCount: 0, dirtyCount: 0 };
-  const repo = repoOf(wtPath);
-  if (!repo) return { ...base, state: 'orphan' };
+  if (liveCwds.some((c) => isInside(c, wtPath))) return { ...base, state: 'active' };
+  const link = repoOf(wtPath);
+  if (link === 'gone') return { ...base, state: 'orphan' };
+  if (link === 'other') return { ...base, state: 'unknown' };
+  const repo = link.repo;
   const br = await git(wtPath, ['rev-parse', '--abbrev-ref', 'HEAD']);
-  if (!br.ok) return { ...base, state: 'orphan' };
+  if (!br.ok) return { ...base, repo, state: 'unknown' };
   const branch = br.stdout.trim() === 'HEAD' ? null : br.stdout.trim();
   const entry = { ...base, repo, branch };
-  if (liveCwds.some((c) => isInside(c, wtPath))) return { ...entry, state: 'active' };
 
   const status = await git(wtPath, ['status', '--porcelain']);
-  const lines = status.ok ? status.stdout.split('\n').filter((l) => l.trim() && !touchesNodeModules(l)) : ['?'];
+  if (!status.ok) return { ...entry, state: 'unknown' };
+  const lines = status.stdout.split('\n').filter((l) => l.trim() && !touchesNodeModules(l));
   if (lines.length > 0) return { ...entry, state: 'dirty', dirtyCount: lines.length };
 
   let ahead = Infinity;
@@ -205,8 +225,10 @@ function underWorktrees(p: string, homes: string[]): boolean {
  */
 export async function removeWorktrees(
   paths: string[],
-  opts: { homes: string[]; confirmed: string[]; liveCwds: string[] }
+  opts: { homes: string[]; confirmed: string[]; liveCwds: string[] | (() => string[]) }
 ): Promise<RemoveResult> {
+  // Re-read before each entry: a long purge must still see an agent started meanwhile.
+  const live = typeof opts.liveCwds === 'function' ? opts.liveCwds : () => opts.liveCwds as string[];
   const result: RemoveResult = { removed: [], refused: [] };
   const confirmed = new Set(opts.confirmed.map((p) => resolve(p)));
   for (const p of paths) {
@@ -214,9 +236,9 @@ export async function removeWorktrees(
       result.refused.push({ path: p, reason: 'outside-harness' });
       continue;
     }
-    const e = await classifyWorktree(p, opts.liveCwds);
+    const e = await classifyWorktree(p, live());
     if (e.state === 'active') { result.refused.push({ path: p, reason: 'active' }); continue; }
-    if ((e.state === 'dirty' || e.state === 'unmerged') && !confirmed.has(resolve(p))) {
+    if ((e.state === 'dirty' || e.state === 'unmerged' || e.state === 'unknown') && !confirmed.has(resolve(p))) {
       result.refused.push({ path: p, reason: 'needs-confirmation' });
       continue;
     }

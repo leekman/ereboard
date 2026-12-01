@@ -3722,7 +3722,7 @@ ipcMain.handle('storage:scan', async () => {
 ipcMain.handle('storage:remove', async (_evt, paths: unknown, confirmed: unknown) => {
   const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
   if (!strings(paths) || !strings(confirmed)) return { error: 'invalid args' };
-  try { return await removeWorktrees(paths, { homes: storageHomes(), confirmed, liveCwds: liveCwds() }); }
+  try { return await removeWorktrees(paths, { homes: storageHomes(), confirmed, liveCwds }); }
   catch (e) { return { error: String(e) }; }
 });
 

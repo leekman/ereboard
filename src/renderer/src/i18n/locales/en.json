@@ -434,7 +434,8 @@
         "unmerged": "unmerged commits",
         "dirty": "uncommitted changes",
         "active": "agent running",
-        "orphan": "orphan"
+        "orphan": "orphan",
+        "unknown": "unknown state"
       },
       "delete": "delete",
       "confirm": "confirm",
@@ -447,7 +448,9 @@
         "outsideHarness": "not a harness worktree",
         "failed": "could not be removed"
       },
-      "result": "{{removed}} removed, {{refused}} kept"
+      "result": "{{removed}} removed, {{refused}} kept",
+      "lossDetached": "{{count}} commits will be lost (no branch keeps them)",
+      "lossUnknown": "Git could not read this folder: anything in it will be lost"
     }
   },
   "commandCenter": {

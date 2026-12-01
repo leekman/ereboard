@@ -94,20 +94,60 @@ test('a worktree whose repo is gone is an orphan', async () => {
   assert.equal(e.repo, null);
 });
 
-test('a plain folder without .git is an orphan', async () => {
+test('a plain folder without .git is unknown, never an orphan', async () => {
   const { home } = setup();
   const dir = path.join(home, 'worktrees', 'plain');
   fs.mkdirSync(dir);
-  assert.equal((await classifyWorktree(dir, [])).state, 'orphan');
+  assert.equal((await classifyWorktree(dir, [])).state, 'unknown');
 });
 
-test('harnessHomes merges, dedupes and skips missing folders', () => {
+test('a full clone inside worktrees is unknown, never an orphan', async () => {
+  const { repo, home } = setup();
+  const clone = path.join(home, 'worktrees', 'clone');
+  g(home, 'clone', '-q', repo, clone);
+  assert.equal((await classifyWorktree(clone, [])).state, 'unknown');
+});
+
+test('an orphan with a live agent inside is active', async () => {
+  const { repo, add } = setup();
+  const wt = add('o2');
+  fs.rmSync(repo, { recursive: true, force: true });
+  assert.equal((await classifyWorktree(wt, [wt])).state, 'active');
+});
+
+test('git unavailable makes a worktree unknown, never an orphan', async () => {
+  const { add } = setup();
+  const wt = add('nogit');
+  fs.writeFileSync(path.join(wt, 'work.txt'), 'w');
+  const saved = process.env.PATH;
+  process.env.PATH = '/nonexistent';
+  try {
+    assert.equal((await classifyWorktree(wt, [])).state, 'unknown');
+  } finally { process.env.PATH = saved; }
+});
+
+test('a detached HEAD with commits is unmerged without a branch', async () => {
+  const { add } = setup();
+  const wt = add('det');
+  g(wt, 'checkout', '-q', '--detach');
+  commitIn(wt, 'd.txt');
+  const e = await classifyWorktree(wt, []);
+  assert.equal(e.state, 'unmerged');
+  assert.equal(e.branch, null);
+  assert.equal(e.aheadCount, 1);
+});
+
+test('harnessHomes merges, dedupes and skips missing or non-harness folders', () => {
   const parent = tmp('eb-st-parent-');
-  fs.mkdirSync(path.join(parent, 'b'));
-  fs.mkdirSync(path.join(parent, 'a'));
+  fs.mkdirSync(path.join(parent, 'b', 'hive'), { recursive: true });
+  fs.mkdirSync(path.join(parent, 'a', 'rosters'), { recursive: true });
+  fs.mkdirSync(path.join(parent, 'c'));
+  fs.writeFileSync(path.join(parent, 'c', 'roster.json'), '{}');
+  fs.mkdirSync(path.join(parent, 'project', 'worktrees'), { recursive: true });
   fs.writeFileSync(path.join(parent, 'file.txt'), 'x');
   const homes = harnessHomes(parent, { x: path.join(parent, 'a'), y: '/nope/does-not-exist' });
-  assert.deepEqual(homes, [path.join(parent, 'a'), path.join(parent, 'b')]);
+  assert.deepEqual(homes, [path.join(parent, 'a'), path.join(parent, 'b'), path.join(parent, 'c')],
+    'a folder with no hive/, rosters/ or roster.json is not a harness');
 });
 
 test('scanStorage sorts by size and tolerates a harness without worktrees', async () => {
@@ -191,4 +231,26 @@ test('refuses a path outside the harness worktrees folder', async () => {
   assert.deepEqual(r.removed, []);
   assert.deepEqual(r.refused.map((x) => x.reason), ['outside-harness', 'outside-harness', 'outside-harness']);
   assert.ok(fs.existsSync(hive) && fs.existsSync(nested));
+});
+
+test('refuses an unknown worktree without confirmation', async () => {
+  const { home } = setup();
+  const dir = path.join(home, 'worktrees', 'plain');
+  fs.mkdirSync(dir);
+  const r = await removeWorktrees([dir], { homes: [home], confirmed: [], liveCwds: [] });
+  assert.deepEqual(r.refused.map((x) => x.reason), ['needs-confirmation']);
+  assert.ok(fs.existsSync(dir));
+  const ok = await removeWorktrees([dir], { homes: [home], confirmed: [dir], liveCwds: [] });
+  assert.deepEqual(ok.removed, [dir]);
+});
+
+test('live cwds are re-read before each removal', async () => {
+  const { home, add } = setup();
+  const first = add('r1');
+  const second = add('r2');
+  let calls = 0;
+  const live = () => (calls++ === 0 ? [] : [second]);
+  const r = await removeWorktrees([first, second], { homes: [home], confirmed: [], liveCwds: live });
+  assert.deepEqual(r.removed, [first]);
+  assert.deepEqual(r.refused, [{ path: second, reason: 'active' }]);
 });

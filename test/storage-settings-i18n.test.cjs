@@ -11,8 +11,8 @@ const KEYS = [
   'nav.storage',
   'storage.title', 'storage.intro', 'storage.measuring', 'storage.total', 'storage.refresh',
   'storage.purgeSafe', 'storage.nothingToPurge', 'storage.empty',
-  'storage.state.safe', 'storage.state.unmerged', 'storage.state.dirty', 'storage.state.active', 'storage.state.orphan',
-  'storage.delete', 'storage.confirm', 'storage.lossDirty', 'storage.lossUnmerged', 'storage.activeHint',
+  'storage.state.safe', 'storage.state.unmerged', 'storage.state.dirty', 'storage.state.active', 'storage.state.orphan', 'storage.state.unknown',
+  'storage.delete', 'storage.confirm', 'storage.lossDirty', 'storage.lossUnmerged', 'storage.lossDetached', 'storage.lossUnknown', 'storage.activeHint',
   'storage.refused.active', 'storage.refused.needsConfirmation', 'storage.refused.outsideHarness', 'storage.refused.failed',
   'storage.result'
 ];
@@ -32,5 +32,6 @@ for (const l of ['en', 'ar', 'zh-CN']) {
     assert.match(get(settings, 'storage.lossUnmerged'), /\{\{branch\}\}/);
     assert.match(get(settings, 'storage.lossUnmerged'), /\{\{count\}\}/);
     assert.match(get(settings, 'storage.lossDirty'), /\{\{count\}\}/);
+    assert.match(get(settings, 'storage.lossDetached'), /\{\{count\}\}/);
   });
 }

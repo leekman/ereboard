@@ -434,7 +434,8 @@
         "unmerged": "التزامات غير مدمجة",
         "dirty": "تغييرات غير ملتزمة",
         "active": "وكيل قيد التشغيل",
-        "orphan": "يتيم"
+        "orphan": "يتيم",
+        "unknown": "حالة غير معروفة"
       },
       "delete": "حذف",
       "confirm": "تأكيد",
@@ -447,7 +448,9 @@
         "outsideHarness": "ليس worktree تابعًا لـ harness",
         "failed": "تعذّر الحذف"
       },
-      "result": "حُذف {{removed}}، وأُبقي {{refused}}"
+      "result": "حُذف {{removed}}، وأُبقي {{refused}}",
+      "lossDetached": "ستُفقد {{count}} من الالتزامات (لا يوجد فرع يحتفظ بها)",
+      "lossUnknown": "تعذّر على Git قراءة هذا المجلد: سيُفقد كل ما فيه"
     }
   },
   "commandCenter": {

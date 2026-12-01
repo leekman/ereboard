@@ -434,7 +434,8 @@
         "unmerged": "未合并的提交",
         "dirty": "未提交的更改",
         "active": "智能体运行中",
-        "orphan": "孤立"
+        "orphan": "孤立",
+        "unknown": "状态未知"
       },
       "delete": "删除",
       "confirm": "确认",
@@ -447,7 +448,9 @@
         "outsideHarness": "不是 harness 的 worktree",
         "failed": "无法删除"
       },
-      "result": "已删除 {{removed}} 个，保留 {{refused}} 个"
+      "result": "已删除 {{removed}} 个，保留 {{refused}} 个",
+      "lossDetached": "{{count}} 个提交将丢失（没有分支保留它们）",
+      "lossUnknown": "Git 无法读取此文件夹：其中的所有内容都将丢失"
     }
   },
   "commandCenter": {

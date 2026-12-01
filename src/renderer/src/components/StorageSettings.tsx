@@ -17,6 +17,7 @@ const STATE_COLOR: Record<State, string> = {
   orphan: 'var(--cth-ink-500)',
   unmerged: 'var(--cth-coral)',
   dirty: 'var(--cth-danger)',
+  unknown: 'var(--cth-danger)',
   active: 'var(--cth-sky-700)'
 };
 
@@ -69,9 +70,13 @@ export function StorageSettings() {
   const safe = all.filter(purgeable);
   const safeBytes = safe.reduce((s, e) => s + e.sizeBytes, 0);
 
-  const lossText = (e: Entry) => e.state === 'dirty'
-    ? t('settings.storage.lossDirty', { count: e.dirtyCount })
-    : t('settings.storage.lossUnmerged', { count: e.aheadCount, branch: e.branch ?? 'HEAD' });
+  const lossText = (e: Entry) => {
+    if (e.state === 'dirty') return t('settings.storage.lossDirty', { count: e.dirtyCount });
+    if (e.state === 'unknown') return t('settings.storage.lossUnknown');
+    // A detached HEAD: once the worktree goes, nothing references these commits.
+    if (!e.branch) return t('settings.storage.lossDetached', { count: e.aheadCount });
+    return t('settings.storage.lossUnmerged', { count: e.aheadCount, branch: e.branch });
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -116,7 +121,7 @@ export function StorageSettings() {
                 {h.worktrees.length === 0 && <div style={small}>{t('settings.storage.empty')}</div>}
                 {h.worktrees.map((e) => {
                   const armed = arming === e.path;
-                  const atRisk = e.state === 'dirty' || e.state === 'unmerged';
+                  const atRisk = e.state === 'dirty' || e.state === 'unmerged' || e.state === 'unknown';
                   return (
                     <div key={e.path} style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 16 }}>
                       <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
