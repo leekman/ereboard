@@ -555,6 +555,9 @@ let activeFloor: Electron.WebContents | null = null;
 let primaryFloor: Electron.WebContents | null = null;
 /** Hosts whose floors are being unloaded before the host itself closes. */
 const closingHosts = new Set<number>();
+/** Floors closed as a tab, out of their host but still unloading (until their
+ *  webContents is destroyed): no longer a floor anywhere. */
+const unloadingFloors = new Set<number>();
 /** How long a closing floor's page may hold its unload before it is forced. */
 const FLOOR_UNLOAD_TIMEOUT_MS = 2000;
 /** Floors created with their own session partition (not the original primary):
@@ -1968,11 +1971,11 @@ function closeFloorContents(wc: Electron.WebContents, ownerId: number, done?: ()
 function confirmFloorClose(wc: Electron.WebContents): boolean {
   const ownerId = wc.id;
   const rt = harnesses.runtimeFor(ownerId);
-  const lastOfHive = !!rt && harnesses.floorsOf(rt.home).every((id) => id === ownerId);
+  const lastOfHive = !!rt && harnesses.floorsOf(rt.home).every((id) => id === ownerId || unloadingFloors.has(id));
   const warning = floorCloseWarning({
     owned: ptyManager.countByOwner(wc),
     lastOfHive,
-    hiveLive: lastOfHive && rt ? ptyManager.list().filter((p) => ptyHive.get(p.id) === rt.home).length : 0
+    hiveLive: lastOfHive && rt ? hiveLiveCount(rt.home) : 0
   });
   if (!warning) return true;
   const options: Electron.MessageBoxSyncOptions = {
@@ -1985,6 +1988,11 @@ function confirmFloorClose(wc: Electron.WebContents): boolean {
   const win = hostWindowOf(wc);
   const choice = win ? dialog.showMessageBoxSync(win, options) : dialog.showMessageBoxSync(options);
   return choice !== 1;
+}
+
+/** Live PTYs of the hive at `home` (god included). */
+function hiveLiveCount(home: string): number {
+  return ptyManager.list().filter((p) => ptyHive.get(p.id) === home).length;
 }
 
 /** Confirm closing a host holding several floors, in ONE dialog: every floor's
@@ -2002,11 +2010,11 @@ function confirmHostClose(host: HostWindow, here: Electron.WebContents[]): boole
     floors: floorsHere,
     hiveFloorsElsewhere: (key) => {
       const rt = hives.get(key);
-      return rt ? harnesses.floorsOf(rt.home).filter((id) => !inHost.has(id)).length : 0;
+      return rt ? harnesses.floorsOf(rt.home).filter((id) => !inHost.has(id) && !unloadingFloors.has(id)).length : 0;
     },
     hiveLive: (key) => {
       const rt = hives.get(key);
-      return rt ? ptyManager.list().filter((p) => ptyHive.get(p.id) === rt.home).length : 0;
+      return rt ? hiveLiveCount(rt.home) : 0;
     }
   });
   if (!warning) return true;
@@ -2040,11 +2048,29 @@ function closeTab(floorId: number): void {
   const wasActive = tabs.activeOf(host.id) === floorId;
   const removed = tabs.removeTab(floorId);
   host.detach(view);
+  unloadingFloors.add(floorId);
+  // The primary role moves now, not after the unload (up to 2 s).
+  if (primaryFloor === wc) {
+    primaryFloor = null;
+    for (const w of liveFloors()) { primaryFloor = w; ptyManager.attachWebContents(w); break; }
+  }
   closeFloorContents(wc, floorId);
   const next = removed?.active ?? null;
   const nextWc = next === null ? undefined : floorViews.get(next)?.webContents;
   if (wasActive && nextWc && !nextWc.isDestroyed()) focusFloor(nextWc);
-  else refreshHost(host.id);
+  else {
+    refreshHost(host.id);
+    // A click on the bar took the focus: give it back to the active floor.
+    if (nextWc && !nextWc.isDestroyed() && host.win.isVisible()) nextWc.focus();
+  }
+}
+
+/** Every open floor's webContents, floors unloading after a tab close excluded. */
+function liveFloors(): Electron.WebContents[] {
+  return [...floorViews.entries()]
+    .filter(([id]) => !unloadingFloors.has(id))
+    .map(([, v]) => v.webContents)
+    .filter((w) => !w.isDestroyed());
 }
 
 /** ⌘W: the active tab of the focused host (its only tab closes the host). */
@@ -2062,6 +2088,7 @@ function closeActiveTab(): void {
  *  webContents can no longer be read). */
 function onFloorClosed(wc: Electron.WebContents, ownerId: number): void {
   floorViews.delete(ownerId);
+  unloadingFloors.delete(ownerId);
   if (tabs.hostOf(ownerId) !== null) tabs.removeTab(ownerId);
   const isFloor = isolatedFloors.delete(ownerId);
   // Unbind the repo; drop it from openFloors only on a deliberate close — a
@@ -2087,7 +2114,7 @@ function onFloorClosed(wc: Electron.WebContents, ownerId: number): void {
   if (!appQuitting && !allowQuit && !lastWindowQuits) {
     void harnesses.detach(ownerId).catch((e) => console.error('[hive] detach:', e));
   }
-  const live = [...floorViews.values()].map((v) => v.webContents).filter((w) => !w.isDestroyed());
+  const live = liveFloors();
   if (activeFloor === wc) activeFloor = live[0] ?? null;
   if (primaryFloor === wc) {
     primaryFloor = null;
@@ -2263,12 +2290,13 @@ function openTab(hostId?: number): Electron.WebContents | null {
 function installAppMenu(): void {
   const isMac = process.platform === 'darwin';
   const fileItems: Electron.MenuItemConstructorOptions[] = [
-    { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: () => { openTab(); } },
+    // Off macOS, plain Ctrl+T / Ctrl+W belong to the floors' terminals.
+    { label: 'New Tab', accelerator: isMac ? 'CmdOrCtrl+T' : 'Ctrl+Shift+T', click: () => { openTab(); } },
     { label: 'New Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => { openFloor(); } },
     { type: 'separator' },
     // The focused HOST's active tab — not the focused webContents, which may be
     // the tab bar.
-    { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => { closeActiveTab(); } }
+    { label: 'Close Tab', accelerator: isMac ? 'CmdOrCtrl+W' : 'Ctrl+Shift+W', click: () => { closeActiveTab(); } }
   ];
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: 'appMenu' as const }] : []),

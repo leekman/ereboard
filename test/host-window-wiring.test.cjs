@@ -121,9 +121,10 @@ test('activate reopens a floor when no host window is left', () => {
 
 test('the app menu has New Tab / New Window / Close Tab and no close role', () => {
   const menu = between(main(), 'function installAppMenu(', '\n}\n');
-  assert.match(menu, /accelerator: 'CmdOrCtrl\+T'/);
+  // Off macOS plain Ctrl+T / Ctrl+W stay with the floors' terminals.
+  assert.match(menu, /accelerator: isMac \? 'CmdOrCtrl\+T' : 'Ctrl\+Shift\+T'/);
   assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+N'/);
-  assert.match(menu, /accelerator: 'CmdOrCtrl\+W'/);
+  assert.match(menu, /accelerator: isMac \? 'CmdOrCtrl\+W' : 'Ctrl\+Shift\+W'/);
   assert.doesNotMatch(menu, /role: 'close'/);
   assert.match(menu, /openTab\(\)/);
   assert.match(menu, /openFloor\(\)/);
@@ -201,4 +202,28 @@ test('pushTabs builds the bar state from the tab model', () => {
   assert.match(body, /tabLabel\(floors\.repoOf\(id\)\)/);
   assert.match(body, /\.setTabs\(/);
   assert.match(between(main(), 'function refreshHost(', '\n}\n'), /pushTabs\(hostId\)/);
+});
+
+test('closeTab hands the primary role over at once and marks the floor as unloading', () => {
+  const src = main();
+  const body = between(src, 'function closeTab(', '\n}\n');
+  const detach = body.indexOf('host.detach(view)');
+  const mark = body.indexOf('unloadingFloors.add(floorId)');
+  const primary = body.indexOf('if (primaryFloor === wc) {');
+  const unload = body.indexOf('closeFloorContents(wc, floorId)');
+  assert.ok(detach >= 0 && mark > detach && primary > mark && unload > primary, 'detach → mark → primary → unload');
+  assert.match(body, /for \(const w of liveFloors\(\)\) \{ primaryFloor = w; ptyManager\.attachWebContents\(w\); break; \}/);
+  // A non-active tab closed from the bar: the active floor gets the focus back.
+  assert.match(body, /nextWc\.focus\(\)/);
+  assert.match(between(src, 'function liveFloors(', '\n}\n'), /!unloadingFloors\.has\(id\)/);
+  assert.match(between(src, 'function onFloorClosed(', '\n}\n'), /unloadingFloors\.delete\(ownerId\)/);
+  // Unloading floors are not "elsewhere" for the host dialog.
+  assert.match(between(src, 'function confirmHostClose(', '\n}\n'), /!unloadingFloors\.has\(id\)/);
+});
+
+test('both close dialogs count a hive\'s live terminals through hiveLiveCount', () => {
+  const src = main();
+  assert.match(src, /function hiveLiveCount\(home: string\): number/);
+  assert.match(between(src, 'function confirmFloorClose(', '\n}\n'), /hiveLiveCount\(rt\.home\)/);
+  assert.match(between(src, 'function confirmHostClose(', '\n}\n'), /hiveLiveCount\(rt\.home\)/);
 });

@@ -28,8 +28,9 @@ test('the last floor of a hive with live agents (god only included) warns the hi
 
 test('the close handler feeds the hive state to floorCloseWarning', () => {
   const src = readFileSync('src/main/index.ts', 'utf8');
-  assert.match(src, /harnesses\.floorsOf\(rt\.home\)\.every\(\(id\) => id === ownerId\)/);
-  assert.match(src, /hiveLive: lastOfHive && rt \? ptyManager\.list\(\)\.filter\(\(p\) => ptyHive\.get\(p\.id\) === rt\.home\)\.length : 0/);
+  assert.match(src, /harnesses\.floorsOf\(rt\.home\)\.every\(\(id\) => id === ownerId \|\| unloadingFloors\.has\(id\)\)/);
+  assert.match(src, /hiveLive: lastOfHive && rt \? hiveLiveCount\(rt\.home\) : 0/);
+  assert.match(src, /function hiveLiveCount\(home: string\): number \{\s*return ptyManager\.list\(\)\.filter\(\(p\) => ptyHive\.get\(p\.id\) === home\)\.length;/);
   assert.match(src, /owned: ptyManager\.countByOwner\(wc\)/);
 });
 
