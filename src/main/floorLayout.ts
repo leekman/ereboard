@@ -107,5 +107,6 @@ export function planRestore(
     windows.push({ repos, active: clamp(active, repos.length) });
   });
   for (const r of openFloors) if (take(r)) windows.push({ repos: [r], active: 0 });
-  return windows.length === 0 ? { ...EMPTY } : { windows, primary };
+  if (windows.length === 0) return { ...EMPTY };
+  return { windows, primary: primary ?? { window: 0, tab: 0 } };
 }

@@ -60,3 +60,16 @@ test('planRestore invalid layout falls back', () => {
   assert.equal(planRestore({ windows: 'x' }, [A], all).windows.length, 1);
   assert.equal(parseLayout({ windows: [{ repos: ['rel'], active: 0 }], primary: null }), null);
 });
+test('planRestore: vanished primary repo falls back to {0,0}', () => {
+  const layout = { windows: [{ repos: [A], active: 0 }, { repos: [B], active: 0 }], primary: { window: 0, tab: 0 } };
+  assert.deepEqual(planRestore(layout, [], (p) => p !== A).primary, { window: 0, tab: 0 });
+});
+test('planRestore: empty layout plus openFloors gives primary {0,0}', () => {
+  const r = planRestore({ windows: [], primary: null }, [A], all);
+  assert.deepEqual(r, { windows: [{ repos: [A], active: 0 }], primary: { window: 0, tab: 0 } });
+});
+test('planRestore: active and primary shift after filtering', () => {
+  const layout = { windows: [{ repos: [A, B, C], active: 2 }], primary: { window: 0, tab: 2 } };
+  const r = planRestore(layout, [], (p) => p !== A);
+  assert.deepEqual(r, { windows: [{ repos: [B, C], active: 1 }], primary: { window: 0, tab: 1 } });
+});

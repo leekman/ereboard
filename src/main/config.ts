@@ -1,6 +1,5 @@
 import { app } from 'electron';
-import type { FloorLayout } from './floorLayout';
-import { parseLayout } from './floorLayout';
+import { parseLayout, type FloorLayout } from './floorLayout';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { homedir } from 'node:os';
