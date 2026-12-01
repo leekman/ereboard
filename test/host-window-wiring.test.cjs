@@ -290,3 +290,53 @@ test('ask-me badge: floor reports its count, main stores it per floor and pushes
   assert.match(between(main(), 'function onFloorClosed', '\n}\n'), /askCounts\.delete\(/);
   assert.match(between(main(), 'function pushTabs', '\n}\n'), /askCounts\.get\(id\)/);
 });
+
+// ─── Task 9: restore the tab layout at relaunch ─────────────────────────────
+
+test('persistOpenFloors writes openFloors and the serialized tab layout', () => {
+  const body = between(main(), 'function persistOpenFloors(', '\n}\n');
+  assert.match(body, /floors\.openRepos\(\)/);
+  assert.match(body, /serializeLayout\(/);
+  assert.match(body, /tabs\.hosts\(\)/);
+  // Hosts and floors on their way out are not part of the layout.
+  assert.match(body, /closingHosts\.has\(/);
+  assert.match(body, /unloadingFloors\.has\(/);
+  assert.match(body, /primaryFloor/);
+  assert.match(body, /writeConfig\(\{ openFloors: next, floorLayout: layout \}\)/);
+  // Skipped when nothing changed.
+  assert.match(body, /JSON\.stringify\(/);
+});
+
+test('moving, activating and closing a tab persist the layout (never while quitting)', () => {
+  const src = main();
+  for (const body of [
+    between(src, 'function moveFloor(', '\n}\n'),
+    between(src, 'function closeTab(', '\n}\n'),
+    between(src, "ipcMain.on('tabs:activate'", '\n});')
+  ]) {
+    assert.match(body, /persistLayout\(\)/);
+  }
+  const helper = between(src, 'function persistLayout(', '\n}\n');
+  assert.match(helper, /appQuitting/);
+  assert.match(helper, /allowQuit/);
+  assert.match(helper, /persistOpenFloors\(\)/);
+});
+
+test('boot restores the tab layout grouped by window through planRestore', () => {
+  const src = main();
+  const boot = src.slice(src.indexOf('app.whenReady().then('));
+  assert.match(boot, /planRestore\(cfg\.floorLayout, cfg\.openFloors \?\? \[\], existsSync\)/);
+  assert.match(boot, /restoreLayout\(plan\)/);
+  assert.match(boot, /createFloor\(\{\}\)/);
+  const restore = between(src, 'function restoreLayout(', '\n}\n');
+  // The primary floor keeps the default session; every other floor its own partition.
+  assert.match(restore, /isPrimary \? \{\} : \{ floor: true \}/);
+  // The first floor of a window opens its host; the others join it.
+  assert.match(restore, /host: hostId/);
+  assert.match(restore, /'new'/);
+  assert.match(restore, /savedBounds/);
+  // Each host shows its saved active tab; the focus ends on the primary's host.
+  assert.match(restore, /tabs\.activate\(/);
+  assert.match(restore, /\.show\(/);
+  assert.match(restore, /focusFloor\(/);
+});

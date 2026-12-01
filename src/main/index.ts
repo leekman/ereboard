@@ -39,6 +39,7 @@ import { moveTargetTaken, mergeLastRun } from './hiveMove';
 import { floorCloseWarning, hostCloseWarning } from './floorClose';
 import { HostWindow, MIN_WIN } from './hostWindow';
 import { TabModel } from './tabModel';
+import { serializeLayout, planRestore, type FloorLayout } from './floorLayout';
 import { tabLabel, isOutside } from '../shared/tabs';
 import { missionTargets, planLastRunMigration } from './missionTargets';
 import type { BreakerInput } from './breaker';
@@ -2067,6 +2068,9 @@ function closeTab(floorId: number): void {
     // A click on the bar took the focus: give it back to the active floor.
     if (nextWc && !nextWc.isDestroyed() && host.win.isVisible()) nextWc.focus();
   }
+  // The tab is gone from the layout now (its repo leaves openFloors once it
+  // has unloaded — onFloorClosed — a no-op rewrite skipped then).
+  persistLayout();
 }
 
 /** Every open floor's webContents, floors unloading after a tab close excluded. */
@@ -2110,12 +2114,13 @@ function moveFloor(floorId: number, to: number | 'new', at?: { x: number; y: num
   target.attach(view);
   // Active + shown in its new host, title + bar, activeFloor, host focused.
   focusFloor(wc);
-  if (moved.fromEmpty) { from.win.close(); return; }
+  if (moved.fromEmpty) { from.win.close(); persistLayout(); return; }
   // The source shows its next tab (its bar hides at one tab).
   const next = tabs.activeOf(from.id);
   const nextView = next === null ? undefined : floorViews.get(next);
   if (nextView) from.show(nextView);
   refreshHost(from.id);
+  persistLayout();
 }
 
 /** ⌘W: the active tab of the focused host (its only tab closes the host). */
@@ -2177,15 +2182,19 @@ function onFloorClosed(wc: Electron.WebContents, ownerId: number): void {
  * (agents/queues/selection) from every other floor — its new host cascades,
  * and on close it stops only its OWN terminals while the app keeps running.
  * `host`: an existing host id, or 'new' (default) for a host of its own.
+ * `savedBounds`: a new host takes the saved `window.bounds` even for a
+ * non-primary floor (restoring the primary's host, see restoreLayout).
  */
-function createFloor(opts: { floor?: boolean; repoRoot?: string; host?: number | 'new' } = {}): Electron.WebContents {
+function createFloor(opts: { floor?: boolean; repoRoot?: string; host?: number | 'new'; savedBounds?: boolean } = {}): Electron.WebContents {
   const isFloor = opts.floor === true;
 
-  // Primary restores saved geometry; floors cascade off the focused host.
+  // Primary restores saved geometry; floors cascade off the focused host. A
+  // restored host that will hold the primary (`savedBounds`) restores it too,
+  // even when its first tab is not the primary.
   let geom: WindowBounds | null = null;
   const existing = typeof opts.host === 'number' ? hosts.get(opts.host) : undefined;
   if (!existing) {
-    if (isFloor) geom = floorCascade();
+    if (isFloor && !opts.savedBounds) geom = floorCascade();
     else { try { geom = clampBounds(persist.getKv('window.bounds')); } catch { geom = null; } }
   }
 
@@ -2305,6 +2314,68 @@ function createFloor(opts: { floor?: boolean; repoRoot?: string; host?: number |
   }
 
   return wc;
+}
+
+/** Reopen the floors of the last session, grouped in their host windows as
+ *  they were (`plan` from planRestore). Each window's first floor opens its
+ *  host, the others join it as tabs, in order. The primary floor keeps the
+ *  default session; every other floor gets its own partition. The primary's
+ *  host restores the saved bounds, the others cascade. Each host then shows
+ *  its saved active tab, and once every floor has loaded the focus ends on
+ *  the primary's host. */
+function restoreLayout(plan: FloorLayout): void {
+  const created: Electron.WebContents[] = [];
+  const activeOfHost: Electron.WebContents[] = [];
+  let primaryActive: Electron.WebContents | null = null;
+  plan.windows.forEach((w, wi) => {
+    const holdsPrimary = plan.primary?.window === wi;
+    let hostId: number | 'new' = 'new';
+    const here: Electron.WebContents[] = [];
+    w.repos.forEach((repoRoot, ti) => {
+      const isPrimary = holdsPrimary && plan.primary?.tab === ti;
+      const wc = createFloor({
+        ...(isPrimary ? {} : { floor: true }),
+        repoRoot,
+        host: hostId,
+        ...(hostId === 'new' && holdsPrimary ? { savedBounds: true } : {})
+      });
+      here.push(wc);
+      created.push(wc);
+      if (hostId === 'new') hostId = tabs.hostOf(wc.id) ?? 'new';
+    });
+    const active = here[w.active] ?? here[0];
+    const view = active ? floorViews.get(active.id) : undefined;
+    const host = typeof hostId === 'number' ? hosts.get(hostId) : undefined;
+    if (!active || !view || !host || host.win.isDestroyed()) return;
+    tabs.activate(active.id);
+    host.show(view);
+    refreshHost(host.id);
+    activeOfHost.push(active);
+    if (holdsPrimary) primaryActive = active;
+  });
+  // Global events follow the primary's host at boot.
+  const target: Electron.WebContents | null = primaryActive ?? activeOfHost[0] ?? null;
+  if (!target) return;
+  activeFloor = target;
+  // Every host reveals itself (and takes the focus) once its first floor has
+  // loaded: hand the focus back to the primary's host after the last one.
+  let pending = created.length;
+  const settle = (): void => {
+    if (--pending > 0) return;
+    if (!target.isDestroyed() && floorViews.has(target.id) && !unloadingFloors.has(target.id)) focusFloor(target);
+  };
+  for (const wc of created) {
+    let done = false;
+    const once = (): void => {
+      if (done) return;
+      done = true;
+      wc.off('did-finish-load', once);
+      wc.off('did-fail-load', once);
+      settle();
+    };
+    wc.once('did-finish-load', once);
+    wc.once('did-fail-load', once);
+  }
 }
 
 /** Open a new floor in a host of its own — gated by the multiWindow flag.
@@ -3623,13 +3694,40 @@ const floorWritesBlocked = new Set<number>();
 function floorTitle(repoRoot: string): string {
   return `${basename(repoRoot)} — Ereboard`;
 }
+/** Persist the open floors: the flat `openFloors` list and the tab layout
+ *  (`floorLayout`: which repos in which host, their order, the active tab and
+ *  the primary). Hosts closing and floors unloading are on their way out: not
+ *  part of the layout. No write when neither changed. */
 function persistOpenFloors(): void {
   try {
     const next = floors.openRepos();
-    const cur = readConfig().openFloors ?? [];
-    if (cur.length === next.length && cur.every((r, i) => r === next[i])) return;
-    writeConfig({ openFloors: next });
+    const snapshots = tabs.hosts()
+      .filter((hostId) => !closingHosts.has(hostId))
+      .map((hostId) => {
+        const ids = tabs.tabsOf(hostId).filter((id) => !unloadingFloors.has(id));
+        const primaryId = primaryFloor && !primaryFloor.isDestroyed() ? primaryFloor.id : null;
+        const primaryIndex = primaryId === null ? -1 : ids.indexOf(primaryId);
+        const active = tabs.activeOf(hostId);
+        return {
+          repos: ids.map((id) => floors.repoOf(id)),
+          activeIndex: active === null ? 0 : Math.max(0, ids.indexOf(active)),
+          hasPrimary: primaryIndex >= 0,
+          primaryIndex
+        };
+      });
+    const layout = serializeLayout(snapshots);
+    const cfg = readConfig();
+    const unchanged = JSON.stringify(cfg.openFloors ?? []) === JSON.stringify(next)
+      && JSON.stringify(cfg.floorLayout ?? null) === JSON.stringify(layout);
+    if (unchanged) return;
+    writeConfig({ openFloors: next, floorLayout: layout });
   } catch (e) { console.error('[floors] persist openFloors:', e); }
+}
+/** Persist the tab layout after a user change (tab moved, activated, closed);
+ *  never while the app quits — the layout at the quit must reopen next launch. */
+function persistLayout(): void {
+  if (appQuitting || allowQuit) return;
+  persistOpenFloors();
 }
 function focusOwner(ownerId: number): void {
   const wc = webContents.fromId(ownerId);
@@ -4432,7 +4530,9 @@ ipcMain.on('tabs:activate', (evt, id: unknown) => {
   const host = hostOfBar(evt.sender);
   if (!host || typeof id !== 'number' || tabs.hostOf(id) !== host.id) return;
   const wc = floorViews.get(id)?.webContents;
-  if (wc && !wc.isDestroyed()) focusFloor(wc);
+  if (!wc || wc.isDestroyed()) return;
+  focusFloor(wc);
+  persistLayout();
 });
 ipcMain.on('tabs:close', (evt, id: unknown) => {
   const host = hostOfBar(evt.sender);
@@ -5660,17 +5760,18 @@ app.whenReady().then(async () => {
   // BEFORE any window reads its roster. Never blocks startup.
   await migrateLegacyRosterOfHome();
   // Reopen the floors that were open at the last quit (folders that still
-  // exist), each in its own hive (createFloor attaches it to its repo's
-  // hive); the first is the primary window. None → one unbound primary window,
-  // which shows the repo picker and runs no hive.
-  let restored: string[] = [];
+  // exist), grouped in their windows as tabs (floorLayout; openFloors left
+  // out of it open in windows of their own), each in its own hive (createFloor
+  // attaches it to its repo's hive). None → one unbound primary window, which
+  // shows the repo picker and runs no hive.
+  let plan: FloorLayout = { windows: [], primary: null };
   try {
     const cfg = readConfig();
-    restored = (cfg.openFloors ?? []).filter((r) => existsSync(r));
+    plan = planRestore(cfg.floorLayout, cfg.openFloors ?? [], existsSync);
   }
   catch (e) { console.error('[floors] read openFloors:', e); }
-  if (restored.length === 0) createFloor();
-  else restored.forEach((repoRoot, i) => { createFloor(i === 0 ? { repoRoot } : { floor: true, repoRoot }); });
+  if (plan.windows.length === 0) createFloor({});
+  else restoreLayout(plan);
   persistOpenFloors();
   app.on('activate', () => {
     if (BaseWindow.getAllWindows().length === 0) createFloor({});
