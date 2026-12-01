@@ -227,3 +227,53 @@ test('both close dialogs count a hive\'s live terminals through hiveLiveCount', 
   assert.match(between(src, 'function confirmFloorClose(', '\n}\n'), /hiveLiveCount\(rt\.home\)/);
   assert.match(between(src, 'function confirmHostClose(', '\n}\n'), /hiveLiveCount\(rt\.home\)/);
 });
+
+// ─── Task 7: detach / move a tab ────────────────────────────────────────────
+
+test('moveFloor moves the view between hosts and never reloads the floor', () => {
+  const body = between(main(), 'function moveFloor(', '\n}\n');
+  assert.match(body, /floorId: number, to: number \| 'new', at\?: \{ x: number; y: number \}/);
+  assert.doesNotMatch(body, /loadURL|loadFile|reload/);
+  assert.match(body, /\.detach\(view\)/);
+  assert.match(body, /\.attach\(view\)/);
+  assert.match(body, /tabs\.move\(floorId, /);
+  // Refused while either host closes or the floor unloads.
+  assert.match(body, /closingHosts\.has\(/);
+  assert.match(body, /unloadingFloors\.has\(floorId\)/);
+  // The moved floor becomes active + focused in its new host (title, bar, activeFloor).
+  assert.match(body, /focusFloor\(wc\)/);
+  // The source keeps a visible active tab and its bar, or closes once empty.
+  assert.match(body, /fromEmpty/);
+  assert.match(body, /from\.win\.close\(\)/);
+  assert.match(body, /refreshHost\(from\.id\)/);
+  // A new host: at the drop point (clamped), sized like the source; else cascade.
+  assert.match(body, /createHost\(/);
+  assert.match(body, /clampBounds\(/);
+  assert.match(body, /floorCascade\(/);
+});
+
+test('tabs:dragEnd detaches only when dropped outside a host with >= 2 tabs', () => {
+  const handler = between(main(), "ipcMain.on('tabs:dragEnd'", '\n});');
+  assert.match(handler, /hostOfBar\(evt\.sender\)/);
+  assert.match(handler, /tabs\.hostOf\(id\) !== host\.id/);
+  assert.match(handler, /isOutside\(/);
+  assert.match(handler, /host\.win\.getBounds\(\)/);
+  assert.match(handler, /tabs\.tabsOf\(host\.id\)\.length < 2/);
+  assert.match(handler, /moveFloor\(id, 'new', \{ x: screenX, y: screenY \}\)/);
+});
+
+test('tabs:contextMenu offers detach, move to window and close tab', () => {
+  const handler = between(main(), "ipcMain.on('tabs:contextMenu'", '\n});');
+  assert.match(handler, /hostOfBar\(evt\.sender\)/);
+  assert.match(handler, /tabs\.hostOf\(id\) !== host\.id/);
+  assert.match(handler, /'Detach to New Window'/);
+  assert.match(handler, /moveFloor\(id, 'new'\)/);
+  assert.match(handler, /'Move to Window'/);
+  assert.match(handler, /moveFloor\(id, h\.id\)/);
+  assert.match(handler, /closingHosts\.has\(h\.id\)/);
+  assert.match(handler, /h\.win\.getTitle\(\)/);
+  assert.match(handler, /'Close Tab'/);
+  assert.match(handler, /closeTab\(id\)/);
+  assert.match(handler, /Menu\.buildFromTemplate\(/);
+  assert.match(handler, /\.popup\(\{ window: host\.win \}\)/);
+});

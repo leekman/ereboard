@@ -39,7 +39,7 @@ import { moveTargetTaken, mergeLastRun } from './hiveMove';
 import { floorCloseWarning, hostCloseWarning } from './floorClose';
 import { HostWindow, MIN_WIN } from './hostWindow';
 import { TabModel } from './tabModel';
-import { tabLabel } from '../shared/tabs';
+import { tabLabel, isOutside } from '../shared/tabs';
 import { missionTargets, planLastRunMigration } from './missionTargets';
 import type { BreakerInput } from './breaker';
 import { CumulativeSampleGate, type UsageProvider } from './usage';
@@ -1668,10 +1668,12 @@ function debounce(fn: () => void, ms: number): () => void {
   return () => { if (t) clearTimeout(t); t = setTimeout(() => { t = null; fn(); }, ms); };
 }
 
-/** Cascade a new floor off the focused window so it doesn't stack exactly on
- *  top, clamped on-screen (clampBounds drops an off-display position). */
-function floorCascade(): WindowBounds | null {
-  const base = (activeFloor && hostWindowOf(activeFloor))
+/** Cascade a new floor off `from` (default: the focused window) so it doesn't
+ *  stack exactly on top, clamped on-screen (clampBounds drops an off-display
+ *  position). */
+function floorCascade(from?: Electron.BaseWindow): WindowBounds | null {
+  const base = from
+    ?? (activeFloor && hostWindowOf(activeFloor))
     ?? [...hosts.values()].map((h) => h.win).find((w) => !w.isDestroyed());
   if (!base) return null;
   const b = base.getBounds();
@@ -2071,6 +2073,47 @@ function liveFloors(): Electron.WebContents[] {
     .filter(([id]) => !unloadingFloors.has(id))
     .map(([, v]) => v.webContents)
     .filter((w) => !w.isDestroyed());
+}
+
+/** Move a floor to another host (`to`), or to a new one (`'new'`: at the drop
+ *  point `at` when given, sized like its current host, else cascaded off it).
+ *  The floor's view changes host; its page is never reloaded, so its
+ *  webContents.id (its identity for hives and terminals) stays the same. It
+ *  becomes the active, focused tab of its new host. A host left empty closes
+ *  without a dialog (it holds no floor to confirm). Refused while either host
+ *  closes or the floor unloads. */
+function moveFloor(floorId: number, to: number | 'new', at?: { x: number; y: number }): void {
+  const fromId = tabs.hostOf(floorId);
+  const from = fromId === null ? undefined : hosts.get(fromId);
+  const view = floorViews.get(floorId);
+  if (!from || from.win.isDestroyed() || closingHosts.has(from.id) || !view || unloadingFloors.has(floorId)) return;
+  const wc = view.webContents;
+  if (wc.isDestroyed()) return;
+  let target: HostWindow | undefined;
+  if (to === 'new') {
+    // A new host only makes sense when the source keeps a tab.
+    if (tabs.tabsOf(from.id).length < 2) return;
+    const size = from.win.getBounds();
+    const geom = at
+      ? clampBounds({ x: at.x - 40, y: at.y - 12, width: size.width, height: size.height })
+      : floorCascade(from.win);
+    target = createHost(geom);
+  } else {
+    target = hosts.get(to);
+    if (!target || target.win.isDestroyed() || closingHosts.has(target.id) || target.id === from.id) return;
+  }
+  const moved = tabs.move(floorId, target.id);
+  if (!moved) return;
+  from.detach(view);
+  target.attach(view);
+  // Active + shown in its new host, title + bar, activeFloor, host focused.
+  focusFloor(wc);
+  if (moved.fromEmpty) { from.win.close(); return; }
+  // The source shows its next tab (its bar hides at one tab).
+  const next = tabs.activeOf(from.id);
+  const nextView = next === null ? undefined : floorViews.get(next);
+  if (nextView) from.show(nextView);
+  refreshHost(from.id);
 }
 
 /** ⌘W: the active tab of the focused host (its only tab closes the host). */
@@ -4386,6 +4429,34 @@ ipcMain.on('tabs:new', (evt) => {
   const host = hostOfBar(evt.sender);
   if (!host) return;
   openTab(host.id);
+});
+ipcMain.on('tabs:contextMenu', (evt, id: unknown) => {
+  const host = hostOfBar(evt.sender);
+  if (!host || typeof id !== 'number' || tabs.hostOf(id) !== host.id) return;
+  const others = [...hosts.values()]
+    .filter((h) => h.id !== host.id && !h.win.isDestroyed() && !closingHosts.has(h.id));
+  const items: Electron.MenuItemConstructorOptions[] = [];
+  if (tabs.tabsOf(host.id).length > 1) {
+    items.push({ label: 'Detach to New Window', click: () => moveFloor(id, 'new') });
+  }
+  if (others.length > 0) {
+    items.push({
+      label: 'Move to Window',
+      submenu: others.map((h) => ({ label: h.win.getTitle(), click: () => moveFloor(id, h.id) }))
+    });
+  }
+  if (items.length > 0) items.push({ type: 'separator' });
+  items.push({ label: 'Close Tab', click: () => closeTab(id) });
+  Menu.buildFromTemplate(items).popup({ window: host.win });
+});
+// A tab dropped outside its host's window leaves it for a new window there.
+ipcMain.on('tabs:dragEnd', (evt, id: unknown, screenX: unknown, screenY: unknown) => {
+  const host = hostOfBar(evt.sender);
+  if (!host || typeof id !== 'number' || tabs.hostOf(id) !== host.id) return;
+  if (typeof screenX !== 'number' || typeof screenY !== 'number' || !Number.isFinite(screenX) || !Number.isFinite(screenY)) return;
+  if (tabs.tabsOf(host.id).length < 2) return;
+  if (!isOutside({ x: screenX, y: screenY }, host.win.getBounds())) return;
+  moveFloor(id, 'new', { x: screenX, y: screenY });
 });
 
 // ─── IPC: closing time (graceful, data-loss-free shutdown) ──────────────────
