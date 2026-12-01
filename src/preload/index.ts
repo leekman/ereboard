@@ -882,6 +882,8 @@ const api = {
   /** Open a new floor as a tab of this window. No-op when the multiWindow flag
    *  is off. Resolves { ok } indicating whether a tab opened. */
   newTab: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:newTab'),
+  /** Report this floor's pending « ask me » count (badge on its tab). */
+  reportAskCount: (n: number): void => ipcRenderer.send('floor:askCount', n),
 
   // ─── Closing time (graceful shutdown via the hive) ─────────────────────────
   /** Start the closing-time protocol: the god broadcasts shutdown, every worker

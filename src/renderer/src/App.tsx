@@ -21,6 +21,7 @@ import { loadFloorScope } from '@/store/scopeActions';
 import { MichaelBooting } from '@/components/MichaelBooting';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { HivePicker } from '@/components/HivePicker';
+import { useOpenQuestionCount } from '@/components/ConversationView';
 import { FloorRepoPicker } from '@/components/FloorRepoPicker';
 import { QuitWarningModal, type ClosingTimeState } from '@/components/QuitWarningModal';
 import { useAppTheme, toggleAppTheme } from '@/design/theme';
@@ -225,6 +226,13 @@ export function App() {
   // An unbound window (no floor repo yet) boots nothing: it only shows the
   // repo picker, and god belongs to a floor.
   useHive(floorRepo !== null ? config : null);
+
+  // Pending « ask me » questions of this floor, shown as a badge on its tab.
+  const askCount = useOpenQuestionCount(floorRepo !== null);
+  useEffect(() => {
+    if (floorRepo === null) return;
+    window.cth.reportAskCount(askCount);
+  }, [askCount]);
 
   // Pre-warm a persistent terminal for every live agent so its output is
   // buffered from spawn. Switching agents then re-attaches an already-rendered

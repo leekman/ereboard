@@ -547,6 +547,8 @@ const hosts = new Map<number, HostWindow>();
  *  not a single handle, so multi-floor lifecycle (focus tracking, quit fan-out)
  *  is correct. */
 const floorViews = new Map<number, Electron.WebContentsView>();
+/** Pending « ask me » count per floor, keyed by the floor's webContents id. */
+const askCounts = new Map<number, number>();
 /** The sink for process-global events (missions, breaker, hires): the active
  *  floor of the most-recently-focused host, so global events follow the user. */
 let activeFloor: Electron.WebContents | null = null;
@@ -1814,7 +1816,7 @@ function pushTabs(hostId: number): void {
   if (!host || host.win.isDestroyed()) return;
   const active = tabs.activeOf(hostId);
   host.setTabs({
-    tabs: tabs.tabsOf(hostId).map((id) => ({ id, label: tabLabel(floors.repoOf(id)), askCount: 0, active: id === active }))
+    tabs: tabs.tabsOf(hostId).map((id) => ({ id, label: tabLabel(floors.repoOf(id)), askCount: askCounts.get(id) ?? 0, active: id === active }))
   });
 }
 
@@ -2131,6 +2133,7 @@ function closeActiveTab(): void {
  *  webContents can no longer be read). */
 function onFloorClosed(wc: Electron.WebContents, ownerId: number): void {
   floorViews.delete(ownerId);
+  askCounts.delete(ownerId);
   unloadingFloors.delete(ownerId);
   if (tabs.hostOf(ownerId) !== null) tabs.removeTab(ownerId);
   const isFloor = isolatedFloors.delete(ownerId);
@@ -4410,6 +4413,17 @@ ipcMain.handle('window:newFloor', () => {
 ipcMain.handle('window:newTab', (evt) => {
   const floor = openTab(tabs.hostOf(evt.sender.id) ?? undefined);
   return { ok: floor != null };
+});
+
+// A floor reports its pending « ask me » count: badge on its tab.
+ipcMain.on('floor:askCount', (evt, n: unknown) => {
+  const id = evt.sender.id;
+  if (!floorViews.has(id)) return;
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 9999) return;
+  if ((askCounts.get(id) ?? 0) === n) return;
+  askCounts.set(id, n);
+  const hostId = tabs.hostOf(id);
+  if (hostId !== null) pushTabs(hostId);
 });
 
 // The tab bar of a host. The host is always the SENDING bar's: a floor id is

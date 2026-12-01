@@ -277,3 +277,16 @@ test('tabs:contextMenu offers detach, move to window and close tab', () => {
   assert.match(handler, /Menu\.buildFromTemplate\(/);
   assert.match(handler, /\.popup\(\{ window: host\.win \}\)/);
 });
+
+test('ask-me badge: floor reports its count, main stores it per floor and pushes tabs', () => {
+  const app = stripComments(fs.readFileSync('src/renderer/src/App.tsx', 'utf8'));
+  assert.match(app, /useOpenQuestionCount\(/);
+  assert.match(app, /reportAskCount\(/);
+  const handler = between(main(), "ipcMain.on('floor:askCount'", '\n});');
+  assert.match(handler, /floorViews\.has\(/);
+  assert.match(handler, /askCounts\.set\(id/);
+  assert.match(handler, /evt\.sender\.id/);
+  assert.match(handler, /pushTabs\(/);
+  assert.match(between(main(), 'function onFloorClosed', '\n}\n'), /askCounts\.delete\(/);
+  assert.match(between(main(), 'function pushTabs', '\n}\n'), /askCounts\.get\(id\)/);
+});
