@@ -64,6 +64,8 @@ export interface HarnessConfig {
   /** Recently-opened hive home folders (most-recent first) for the launch picker.
    *  Mirrors src/main/config.ts. */
   recentHives?: string[];
+  /** Settings → Storage: purge the safe worktrees two minutes after launch. Off when absent. */
+  autoPurgeWorktrees?: boolean;
   registeredRepos: string[];
   autoMode: boolean;
   /** May the orchestrator ("Durin") spin up agents on its own? Default FALSE,

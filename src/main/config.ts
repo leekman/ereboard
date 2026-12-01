@@ -190,6 +190,8 @@ export interface HarnessConfig {
   openFloors?: string[];
   /** Repo root → the harness home it works in (see main/repoHarness.ts). */
   repoHarnesses?: Record<string, string>;
+  /** Settings → Storage: purge the safe worktrees two minutes after launch. Off when absent. */
+  autoPurgeWorktrees?: boolean;
   /** When true, new agents are spawned with --permission-mode bypassPermissions. */
   autoMode: boolean;
   /** May the orchestrator ("Durin") spin up agents on its own?

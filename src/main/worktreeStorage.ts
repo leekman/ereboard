@@ -202,7 +202,15 @@ export async function scanStorage(homes: string[], liveCwds: string[]): Promise<
       sizeBytes: await dirSizeBytes(p)
     }));
     worktrees.sort((a, b) => b.sizeBytes - a.sizeBytes);
-    harnesses.push({ home, name: basename(home), sizeBytes: await dirSizeBytes(home), worktrees });
+    // The worktrees are already measured: only the rest of the home is walked.
+    let rest = 0;
+    try {
+      for (const e of readdirSync(home)) {
+        if (e !== 'worktrees') rest += await dirSizeBytes(join(home, e));
+      }
+    } catch { /* unreadable home: its worktrees still count */ }
+    const sizeBytes = rest + worktrees.reduce((s, w) => s + w.sizeBytes, 0);
+    harnesses.push({ home, name: basename(home), sizeBytes, worktrees });
   }
   harnesses.sort((a, b) => b.sizeBytes - a.sizeBytes);
   return { totalBytes: harnesses.reduce((s, h) => s + h.sizeBytes, 0), harnesses };
@@ -245,9 +253,31 @@ export async function removeWorktrees(
     }
     if (e.repo) await git(e.repo, ['worktree', 'remove', '--force', '--force', p]);
     if (existsSync(p)) { try { await rm(p, { recursive: true, force: true }); } catch { /* reported below */ } }
-    if (e.repo) await git(e.repo, ['worktree', 'prune']);
+    if (e.repo) {
+      // A locked entry survives `prune`: unlock it so a folder removed by rm
+      // doesn't leave its branch "checked out" by a worktree that no longer exists.
+      await git(e.repo, ['worktree', 'unlock', p]);
+      await git(e.repo, ['worktree', 'prune']);
+    }
     if (existsSync(p)) result.refused.push({ path: p, reason: 'failed' });
     else result.removed.push(p);
   }
   return result;
+}
+
+/**
+ * The startup purge (Settings → Storage, opt-in): scan, then remove what is
+ * `safe` or `orphan` — never anything needing confirmation. `removeWorktrees`
+ * re-checks each one, so an agent started meanwhile is still spared.
+ */
+export async function autoPurge(
+  homes: string[], liveCwds: () => string[]
+): Promise<{ removed: string[]; freedBytes: number }> {
+  const scan = await scanStorage(homes, liveCwds());
+  const targets = scan.harnesses.flatMap((h) => h.worktrees)
+    .filter((w) => w.state === 'safe' || w.state === 'orphan');
+  const r = await removeWorktrees(targets.map((w) => w.path), { homes, confirmed: [], liveCwds });
+  const gone = new Set(r.removed);
+  const freedBytes = targets.filter((w) => gone.has(w.path)).reduce((s, w) => s + w.sizeBytes, 0);
+  return { removed: r.removed, freedBytes };
 }

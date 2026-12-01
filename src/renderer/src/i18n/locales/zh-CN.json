@@ -422,9 +422,8 @@
     "unsavedWarning": "你有未保存的设置。仍要关闭并放弃这些更改吗？",
     "storage": {
       "title": "磁盘占用",
-      "intro": "每个智能体都在自己的仓库副本（worktree）中工作。它们会不断累积：这里显示它们的大小，以及哪些可以删除。",
+      "intro": "每个智能体都在自己的仓库副本（worktree）中工作。它们会不断累积：这里显示它们的大小，以及哪些可以删除。删除时也会删除其中被忽略的文件（.env、构建产物）；分支会保留在仓库中，智能体重启时会在该分支上获得新的 worktree。",
       "measuring": "正在测量…",
-      "total": "总计",
       "refresh": "刷新",
       "purgeSafe": "清理 {{count}} 个安全的 worktree（{{size}}）",
       "nothingToPurge": "没有可安全清理的内容",
@@ -450,7 +449,15 @@
       },
       "result": "已删除 {{removed}} 个，保留 {{refused}} 个",
       "lossDetached": "{{count}} 个提交将丢失（没有分支保留它们）",
-      "lossUnknown": "Git 无法读取此文件夹：其中的所有内容都将丢失"
+      "lossUnknown": "Git 无法读取此文件夹：其中的所有内容都将丢失",
+      "totalSize": "总计：{{size}}",
+      "purgeSafe_one": "清理 1 个安全的 worktree（{{size}}）",
+      "lossDirty_one": "1 项未提交的更改将丢失",
+      "lossUnmerged_one": "1 个提交保留在分支 {{branch}} 上",
+      "lossDetached_one": "1 个提交将丢失（没有分支保留它）",
+      "autoPurge": "启动时清理安全的 worktree",
+      "autoPurgeDesc": "启动两分钟后，删除干净且已合并的 worktree。任何有风险的内容都不会被触碰。",
+      "autoPurgeLast": "上次自动清理：已删除 {{count}} 个（{{size}}）"
     }
   },
   "commandCenter": {

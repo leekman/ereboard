@@ -208,6 +208,8 @@ export interface HarnessConfig {
   harnessHome: string | null;
   /** Recently-opened hive home folders (most-recent first). Mirrors src/main/config.ts. */
   recentHives?: string[];
+  /** Settings → Storage: purge the safe worktrees two minutes after launch. Off when absent. */
+  autoPurgeWorktrees?: boolean;
   registeredRepos: string[];
   autoMode: boolean;
   defaultCommand: string;
@@ -660,6 +662,9 @@ const api = {
   /** Remove worktrees; `confirmed` lists the at-risk ones the user accepted. */
   storageRemove: (paths: string[], confirmed: string[]) =>
     ipcRenderer.invoke('storage:remove', paths, confirmed) as Promise<RemoveResult | { error: string }>,
+  /** The last startup purge of this session, or null if none ran. */
+  storageLastAutoPurge: () =>
+    ipcRenderer.invoke('storage:lastAutoPurge') as Promise<{ at: number; count: number; freedBytes: number } | null>,
   gitCheckout: (cwd: string, ref: string, detach?: boolean) =>
     ipcRenderer.invoke('git:checkout', cwd, ref, detach === true) as Promise<
       { ok: true; detached: boolean } | { ok: false; error: string }

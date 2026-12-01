@@ -916,7 +916,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                   )}
 
                   {/* STORAGE */}
-                  {activeSection === 'Storage' && <StorageSettings />}
+                  {activeSection === 'Storage' && <StorageSettings config={config} />}
 
                   {/* MEMORY & KNOWLEDGE */}
                   {activeSection === 'Memory & Knowledge' && (

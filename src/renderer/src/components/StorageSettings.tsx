@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PixelButton } from './PixelButton';
 import { formatBytes } from '@shared/formatBytes';
+import type { HarnessConfig } from '@/store/config';
 
 /** Settings → Storage: the weight of every harness and of its agents' worktrees,
  *  with a purge of the safe ones and a confirmed removal of the others. Sizes
@@ -28,7 +29,7 @@ const small: CSSProperties = { fontSize: 12, lineHeight: '16px', color: 'var(--c
 
 const purgeable = (e: Entry) => e.state === 'safe' || e.state === 'orphan';
 
-export function StorageSettings() {
+export function StorageSettings({ config }: { config: HarnessConfig }) {
   const { t } = useTranslation();
   const [scan, setScan] = useState<ScanOk | null>(null);
   const [error, setError] = useState('');
@@ -37,6 +38,19 @@ export function StorageSettings() {
   /** The at-risk row whose delete button currently reads "confirm". */
   const [arming, setArming] = useState<string | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [autoOn, setAutoOn] = useState(config.autoPurgeWorktrees === true);
+  const [lastAuto, setLastAuto] = useState<{ count: number; freedBytes: number } | null>(null);
+
+  useEffect(() => { setAutoOn(config.autoPurgeWorktrees === true); }, [config.autoPurgeWorktrees]);
+  useEffect(() => {
+    void window.cth.storageLastAutoPurge().then(setLastAuto).catch(() => { /* none this session */ });
+  }, []);
+  const toggleAuto = async () => {
+    const next = !autoOn;
+    setAutoOn(next);
+    try { await window.cth.updateConfig({ autoPurgeWorktrees: next }); }
+    catch { setAutoOn(!next); }
+  };
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -57,7 +71,7 @@ export function StorageSettings() {
     try {
       const r = await window.cth.storageRemove(paths, confirmed);
       if ('error' in r) { setNote(r.error); return; }
-      const reasons = r.refused.map((x) => `${x.path.split('/').pop()}: ${t(`settings.storage.refused.${
+      const reasons = r.refused.map((x) => `${x.path.split(/[\\/]/).pop()}: ${t(`settings.storage.refused.${
         x.reason === 'needs-confirmation' ? 'needsConfirmation' : x.reason === 'outside-harness' ? 'outsideHarness' : x.reason}`)}`);
       setNote([t('settings.storage.result', { removed: r.removed.length, refused: r.refused.length }), ...reasons].join(' · '));
     } finally {
@@ -87,7 +101,7 @@ export function StorageSettings() {
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 13, color: 'var(--cth-ink-900)' }}>
-          {t('settings.storage.total')} : <strong>{scan ? formatBytes(scan.totalBytes) : '…'}</strong>
+          <strong>{t('settings.storage.totalSize', { size: scan ? formatBytes(scan.totalBytes) : '…' })}</strong>
         </span>
         <span style={{ flex: 1 }} />
         <PixelButton variant="secondary" size="sm" disabled={busy} onClick={() => { void load(); }}>
@@ -98,6 +112,19 @@ export function StorageSettings() {
           {safe.length === 0
             ? t('settings.storage.nothingToPurge')
             : t('settings.storage.purgeSafe', { count: safe.length, size: formatBytes(safeBytes) })}
+        </PixelButton>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>{t('settings.storage.autoPurge')}</span>
+          <span style={small}>{t('settings.storage.autoPurgeDesc')}</span>
+          {lastAuto && (
+            <span style={small}>{t('settings.storage.autoPurgeLast', { count: lastAuto.count, size: formatBytes(lastAuto.freedBytes) })}</span>
+          )}
+        </div>
+        <PixelButton variant={autoOn ? 'primary' : 'secondary'} size="sm" onClick={() => { void toggleAuto(); }}>
+          {autoOn ? t('common.on') : t('common.off')}
         </PixelButton>
       </div>
 

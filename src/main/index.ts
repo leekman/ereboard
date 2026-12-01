@@ -87,7 +87,7 @@ import { detectNodeVersion, nodeIsUsable, resolveNodeInstaller } from './nodeIns
 import { toolCatalog, type ToolStatus } from '../shared/toolCatalog';
 import { listLocalSkills, loadCatalog, installSkill, uninstallSkill, type LocalSkill } from './skills';
 import { resolveRepoHarness } from './repoHarness';
-import { harnessHomes, scanStorage, removeWorktrees } from './worktreeStorage';
+import { harnessHomes, scanStorage, removeWorktrees, autoPurge } from './worktreeStorage';
 
 /** Where new harnesses are created, and where the Storage tab looks for them. */
 const HARNESS_PARENT = join(homedir(), 'ereboard');
@@ -3715,6 +3715,22 @@ function storageHomes(): string[] {
 function liveCwds(): string[] {
   return ptyManager.list().map((p) => p.cwd).filter((c): c is string => typeof c === 'string' && c.length > 0);
 }
+/** Startup purge (opt-in): late enough for restored agents to be running, so
+ *  their worktrees read as active. The result is shown in the Storage tab. */
+const AUTO_PURGE_DELAY_MS = 2 * 60_000;
+let lastAutoPurge: { at: number; count: number; freedBytes: number } | null = null;
+function scheduleAutoPurge(): void {
+  setTimeout(() => {
+    if (appQuitting || readConfig().autoPurgeWorktrees !== true) return;
+    void autoPurge(storageHomes(), liveCwds)
+      .then((r) => {
+        lastAutoPurge = { at: Date.now(), count: r.removed.length, freedBytes: r.freedBytes };
+        console.log(`[storage] auto-purge: ${r.removed.length} worktree(s) removed, ${r.freedBytes} bytes freed`);
+      })
+      .catch((e) => console.error('[storage] auto-purge failed:', e));
+  }, AUTO_PURGE_DELAY_MS).unref?.();
+}
+ipcMain.handle('storage:lastAutoPurge', () => lastAutoPurge);
 ipcMain.handle('storage:scan', async () => {
   try { return await scanStorage(storageHomes(), liveCwds()); }
   catch (e) { return { error: String(e) }; }
@@ -5897,6 +5913,7 @@ app.whenReady().then(async () => {
   if (plan.windows.length === 0) createFloor({});
   else restoreLayout(plan);
   persistOpenFloors();
+  scheduleAutoPurge();
   app.on('activate', () => {
     if (BaseWindow.getAllWindows().length === 0) createFloor({});
   });

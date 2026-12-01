@@ -422,9 +422,8 @@
     "unsavedWarning": "You have unsaved settings. Close anyway and lose them?",
     "storage": {
       "title": "Disk usage",
-      "intro": "Each agent works in its own copy of the repo (a worktree). They add up: here is what they weigh, and which ones can go.",
+      "intro": "Each agent works in its own copy of the repo (a worktree). They add up: here is what they weigh, and which ones can go. Removing one also deletes its ignored files (.env, build output); its branch stays in the repo, and the agent gets a fresh worktree on that branch when it restarts.",
       "measuring": "Measuring…",
-      "total": "Total",
       "refresh": "refresh",
       "purgeSafe": "purge {{count}} safe worktrees ({{size}})",
       "nothingToPurge": "nothing safe to purge",
@@ -450,7 +449,15 @@
       },
       "result": "{{removed}} removed, {{refused}} kept",
       "lossDetached": "{{count}} commits will be lost (no branch keeps them)",
-      "lossUnknown": "Git could not read this folder: anything in it will be lost"
+      "lossUnknown": "Git could not read this folder: anything in it will be lost",
+      "totalSize": "Total: {{size}}",
+      "purgeSafe_one": "purge 1 safe worktree ({{size}})",
+      "lossDirty_one": "1 uncommitted change will be lost",
+      "lossUnmerged_one": "1 commit stays on branch {{branch}}",
+      "lossDetached_one": "1 commit will be lost (no branch keeps it)",
+      "autoPurge": "Purge safe worktrees at startup",
+      "autoPurgeDesc": "Two minutes after launch, removes the worktrees that are clean and already merged. Nothing at risk is ever touched.",
+      "autoPurgeLast": "Last automatic purge: {{count}} removed ({{size}})"
     }
   },
   "commandCenter": {

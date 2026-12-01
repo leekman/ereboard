@@ -8,7 +8,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const loadTs = require('./load-ts.cjs');
 
-const { classifyWorktree, harnessHomes, scanStorage, removeWorktrees } = loadTs('src/main/worktreeStorage.ts');
+const { classifyWorktree, harnessHomes, scanStorage, removeWorktrees, autoPurge } = loadTs('src/main/worktreeStorage.ts');
 
 const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const tmp = (p) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p)));
@@ -264,4 +264,26 @@ test('dirtyCount counts files, not untracked folders', async () => {
   const e = await classifyWorktree(wt, []);
   assert.equal(e.state, 'dirty');
   assert.equal(e.dirtyCount, 2);
+});
+
+test('autoPurge removes only safe and orphan worktrees, and reports what it freed', async () => {
+  const { home, add } = setup();
+  const safe = add('s1');
+  fs.writeFileSync(path.join(safe, 'big.bin'), Buffer.alloc(256 * 1024));
+  g(safe, 'add', '.');
+  g(safe, '-c', 'user.email=t@t.t', '-c', 'user.name=t', 'commit', '-q', '-m', 'big');
+  const dirty = add('d1');
+  fs.writeFileSync(path.join(dirty, 'x.txt'), 'x');
+  const unmerged = add('u1');
+  commitIn(unmerged, 'y.txt');
+  const active = add('a1');
+  const plain = path.join(home, 'worktrees', 'plain');
+  fs.mkdirSync(plain);
+  // s1 has a commit not on main → unmerged; merge it so it becomes safe.
+  const repo = (await classifyWorktree(safe, [])).repo;
+  g(repo, 'merge', '-q', 's1');
+  const r = await autoPurge([home], () => [active]);
+  assert.deepEqual(r.removed, [safe]);
+  assert.ok(r.freedBytes >= 256 * 1024, `freed ${r.freedBytes}`);
+  for (const kept of [dirty, unmerged, active, plain]) assert.ok(fs.existsSync(kept), `${kept} kept`);
 });
