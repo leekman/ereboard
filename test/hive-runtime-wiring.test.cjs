@@ -18,8 +18,8 @@ function activeSource() {
     .replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
 }
 
-const SERVICES = ['HiveManager', 'HookServer', 'MemoryReflector', 'ControlRegistry', 'CircuitBreaker', 'WorkerWakeWatchdog', 'CostLedgerTotals'];
-const SINGLETONS = ['hive', 'hookServer', 'reflector', 'control', 'breaker', 'workerWake', 'costTotals'];
+const SERVICES = ['HiveManager', 'HookServer', 'MemoryReflector', 'ControlRegistry', 'WorkerWakeWatchdog'];
+const SINGLETONS = ['hive', 'hookServer', 'reflector', 'control', 'workerWake'];
 const MAPS = ['ptyToAgent', 'worktreePaths', 'worktreeOrigins', 'worktreeSubdirs', 'liveWorkers', 'preservedWorktrees'];
 
 test('index.ts constructs no per-hive service (the runtime owns them)', () => {
@@ -78,11 +78,6 @@ test('per-hive timers are registered on the runtime', () => {
     assert.ok(at > 0, `${fn}(rt) exists`);
     assert.match(src.slice(at, src.indexOf('\n}\n', at)), /rt\.addTimer\(/);
   }
-});
-
-test('spawn env carries the hive key in OTEL resource attributes', () => {
-  const src = activeSource();
-  assert.match(src, /hive\.key=\$\{rt\.key\}/);
 });
 
 test('quit and closing time go through every runtime', () => {
@@ -160,9 +155,8 @@ const SENDER_SCOPED = [
   'hive:registry', 'hive:renameAgent', 'hive:setAgentHold', 'hive:tasks',
   'hive:memory', 'hive:inbox', 'hive:inboxMessages', 'hive:send', 'hive:patchTask',
   'hive:deleteTask', 'hive:patchAgentRole',
-  'hive:agentUsage', 'hive:agentContext', 'hive:agentConversation', 'hive:textSearch',
-  'telemetry:usage', 'telemetry:spans', 'telemetry:snapshot',
-  'control:setBreakerState', 'control:pause', 'control:autoDelivery', 'control:resume',
+  'hive:agentContext', 'hive:agentConversation', 'hive:textSearch',
+  'control:pause', 'control:autoDelivery', 'control:resume',
   'control:steer', 'control:halt', 'control:snapshot',
   'workers:list', 'workers:stop',
   'pty:write', 'pty:resize', 'pty:redraw', 'pty:kill', 'pty:park', 'pty:list',
@@ -223,13 +217,6 @@ test('config:get shows the floor\'s own home as harnessHome', () => {
   // config:update still reads the GLOBAL harnessHome for the onboarding
   // transition (null → set), but answers with the floor-scoped view.
   assert.match(ipcBody(src, 'config:update'), /return configForSender\(evt\.sender\)/);
-});
-
-test('control:setBreakerState echoes to the sender\'s hive only', () => {
-  const src = fs.readFileSync('src/main/index.ts', 'utf8');
-  const body = ipcBody(src, 'control:setBreakerState');
-  assert.match(body, /rt\.emit\('control:breakerState'/);
-  assert.doesNotMatch(body, /liveWebContents\(/);
 });
 
 test('config:changed pushes each floor its own view, never the raw global home', () => {

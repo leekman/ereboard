@@ -44,8 +44,8 @@ export interface ScheduledMission {
   lastFiredAt?: number;
   /** Mission flavor. Absent ⇒ 'dispatch' (the classic interval-dispatch mission,
    *  e.g. the ops standup). 'heartbeat' (Lane A #1) is a context-aware beat: it
-   *  observes live floor state, re-engages a quiet god, and ticks the circuit
-   *  breaker — armed with an adaptive cadence, not a fixed setInterval. */
+   *  observes live floor state and re-engages a quiet god — armed with an
+   *  adaptive cadence, not a fixed setInterval. */
   kind?: 'dispatch' | 'heartbeat' | 'compact';
   /** Heartbeat only: a floor is "quiet" when no tracked signal (log.jsonl mtime,
    *  inbox/outbox mtimes, any PTY output) has moved in this many ms. Default
@@ -82,7 +82,7 @@ export const OPS_STANDUP_MISSION: ScheduledMission = {
 /** The built-in heartbeat (Lane A #1). A context-aware beat that, each tick,
  *  observes live floor state and — only when the floor has gone quiet — drops a
  *  digest into god's inbox and (if god's PTY is genuinely idle) nudges it to
- *  re-engage anyone stalled. The same beat ticks the circuit breaker.
+ *  re-engage anyone stalled.
  *
  *  Shipped DISABLED by default (opt-in): unlike the standup, which only sends a
  *  hive message, the heartbeat types into god's PTY, so the user turns it on
@@ -137,28 +137,10 @@ const LEGACY_COMPACT_MAINTENANCE_INTERVAL_MS = 3_600_000;
 /** Keys of removed features: spending caps (subscription-only switch), the
  *  voice features (Free Flow, Realtime), the office themes, the
  *  Organisation trigger, MemPalace semantic memory, the Knowledge Graph, the
- *  REST integrations registry and the per-engine BYOK base URL / default model. */
+ *  REST integrations registry, the per-engine BYOK base URL / default model and
+ *  the circuit breaker. */
 const REMOVED_CONFIG_KEY =
-  /^(?:costCap\w*|agentToken\w*|defaultWorkerTokenCap|freeflow\w*|groqApiKey|realtime\w*|tvShowOffices|officeTheme|orgTrigger|semanticMemory|embeddingModel|knowledgeGraph|kgCliPath|integrations|providerBaseUrls|providerDefaultModels)$/;
-
-/** Circuit-breaker thresholds (Lane A #6.6b). The breaker runs inside the
- *  heartbeat beat, so it only ticks when the heartbeat is enabled. Trip
- *  conditions are purely behavioral (no dollar or token budgets). Defaults
- *  are deliberately conservative and steer-first — `hardStop` is OFF unless the
- *  user opts in, so the breaker never auto-kills a healthy long-runner. */
-export interface CircuitBreakerConfig {
-  /** Master switch for breaker evaluation within the beat. Default true. */
-  enabled?: boolean;
-  /** Allow the top of the ladder (kill PTY + archive). Default false = the
-   *  breaker may steer/constrain but never hard-stops until the user opts in. */
-  hardStop?: boolean;
-  /** Consecutive identical tool calls (same name+input) before tripping. */
-  repeatedToolLimit?: number;
-  /** Consecutive api_error / retry events before tripping. */
-  errorStormLimit?: number;
-  /** Output-token velocity (tokens/min, diffed across beats) before tripping. */
-  tokenVelocityPerMin?: number;
-}
+  /^(?:costCap\w*|agentToken\w*|defaultWorkerTokenCap|freeflow\w*|groqApiKey|realtime\w*|tvShowOffices|officeTheme|orgTrigger|semanticMemory|embeddingModel|knowledgeGraph|kgCliPath|integrations|providerBaseUrls|providerDefaultModels|circuitBreaker)$/;
 
 export interface HarnessConfig {
   /** Has the user completed the first-run onboarding? */
@@ -227,7 +209,7 @@ export interface HarnessConfig {
    *  hive-qualified (`<hive key>:<agent id>`, see agentKeys.ts). */
   autoDeliveryPausedAgents?: string[];
   /** Passed to every spawned agent as `--max-turns <n>` when set; unset = no cap
-   *  (Claude Code's default). A coarse runaway guard independent of the breaker. */
+   *  (Claude Code's default). A coarse runaway guard. */
   maxTurns?: number;
   /** Max concurrent god-triggered ephemeral workers; extra spawn-requests
    *  wait in the queue (natural backpressure, a resource backstop). Default 4. */
@@ -236,8 +218,6 @@ export interface HarnessConfig {
    *  — idle-based, never wall-clock, so an actively-working worker is never reaped.
    *  Default 20. */
   workerIdleTimeoutMinutes?: number;
-  /** Circuit-breaker thresholds (Lane A #6.6b). Unset = conservative defaults. */
-  circuitBreaker?: CircuitBreakerConfig;
   /** Fire native desktop notifications on agent lifecycle events (idle finish / waiting for input). */
   notifications?: boolean;
   /** Opt-in "strong keep-alive": while ≥1 agent PTY is live, escalate the power

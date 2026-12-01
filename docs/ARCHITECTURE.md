@@ -56,7 +56,6 @@ src/
     teamComposer.ts          "Compose the team" and hire manifests
     worktreeStorage.ts       Settings → Storage: disk usage + worktree purge
     reflect.ts               memory.md condensation (Haiku)
-    telemetry.ts · usage.ts · breaker.ts   usage telemetry and circuit breaker
     config.ts · db.ts        config.json persistence, SQLite kv store
     github.ts · git.ts · fs.ts   gh issues, git and filesystem bridges
   preload/                   contextBridge → typed window.cth (index.ts), tab bar API (tabs.ts)

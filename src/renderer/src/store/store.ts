@@ -149,9 +149,9 @@ export interface QueuedMessage {
 }
 
 // 'files' retired in v0.3.4 (the per-agent IDE button superseded it) — a
-// persisted 'files' selection falls back to 'terminal' on load. 'git' retired
-// too (the IDE's git panes cover it) — same fallback.
-export type SidebarTab = 'terminal' | 'messages' | 'traces';
+// persisted 'files' selection falls back to 'terminal' on load. 'git' and
+// 'traces' retired too (the IDE's git panes cover git) — same fallback.
+export type SidebarTab = 'terminal' | 'messages';
 
 /** Lifecycle of the god agent ("Durin") bootstrap on launch.
  *  'booting' until his PTY is confirmed live, then 'ready' (or 'failed' if the
@@ -629,7 +629,7 @@ const initialSidebarWidth = (() => {
 const initialSidebarTab: SidebarTab = (() => {
   try {
     const v = window.localStorage.getItem(LS_SIDEBAR_TAB);
-    if (v === 'terminal' || v === 'messages' || v === 'traces') return v;
+    if (v === 'terminal' || v === 'messages') return v;
   } catch { /* noop */ }
   return 'terminal';
 })();

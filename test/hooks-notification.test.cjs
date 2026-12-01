@@ -44,7 +44,7 @@ async function floor(t) {
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const hive = new HiveManager(() => home);
   await hive.ensureAgent({ id: 'balin-1', name: 'Balin', provider: 'claude', cwd: home });
-  const server = new HookServer(hive, () => {}, () => CONFIG, undefined, undefined);
+  const server = new HookServer(hive, () => {}, () => CONFIG, undefined);
   const fire = (payload) => server.handle({ agent_id: 'balin-1', session_id: 's1', ...payload });
   notifications.length = 0;
   return { home, hive, server, fire };
@@ -106,7 +106,7 @@ test('notifications setting off suppresses the OS toast but the hook still resol
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const hive = new HiveManager(() => home);
   await hive.ensureAgent({ id: 'balin-1', name: 'Balin', provider: 'claude', cwd: home });
-  const server = new HookServer(hive, () => {}, () => ({ notifications: false }), undefined, undefined);
+  const server = new HookServer(hive, () => {}, () => ({ notifications: false }), undefined);
   notifications.length = 0;
   const res = await server.handle({ agent_id: 'balin-1', session_id: 's1', hook_event_name: 'Stop' });
   assert.equal(notifications.length, 0, 'notifications:false must suppress the OS toast');

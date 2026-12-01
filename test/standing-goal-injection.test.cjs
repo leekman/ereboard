@@ -27,7 +27,6 @@ function harness(initialGoal = 'Ship the release safely.') {
     () => {},
     () => ({ notifications: false }),
     undefined,
-    undefined,
     () => goal
   );
   const fire = (event, sessionId = 'session-1', agentId = 'balin-1') => server.handle({

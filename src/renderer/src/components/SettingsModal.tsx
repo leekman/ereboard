@@ -40,13 +40,6 @@ const inputStyle: CSSProperties = {
   borderRadius: 'var(--cth-radius-sm)'
 };
 
-const labelStyle: CSSProperties = {
-  fontFamily: 'var(--cth-font-display)',
-  fontSize: 11,
-  lineHeight: '16px',
-  color: 'var(--cth-ink-700)'
-};
-
 /** Clear every renderer-side persisted key so a relaunch starts truly empty. */
 function clearLocalState(): void {
   try {
@@ -72,15 +65,15 @@ const sectionHead = {
 /** Same heading with no bottom margin at all. */
 const sectionHeadFlush = { ...sectionHead, marginBottom: 0 } as const;
 
-export type Section = 'General' | 'Prerequisites' | 'Agents & Models' | 'Autonomy & Budgets' | 'Connections' | 'Storage';
-const NAV_SECTIONS: Section[] = ['General', 'Prerequisites', 'Agents & Models', 'Autonomy & Budgets', 'Connections', 'Storage'];
+export type Section = 'General' | 'Prerequisites' | 'Agents & Models' | 'Autonomy' | 'Connections' | 'Storage';
+const NAV_SECTIONS: Section[] = ['General', 'Prerequisites', 'Agents & Models', 'Autonomy', 'Connections', 'Storage'];
 /** i18n key for each nav section's label — the Section values themselves stay
  *  as stable identifiers (tab state, deep links). */
 const NAV_SECTION_KEYS: Record<Section, string> = {
   'General': 'settings.nav.general',
   'Prerequisites': 'settings.nav.prerequisites',
   'Agents & Models': 'settings.nav.agentsModels',
-  'Autonomy & Budgets': 'settings.nav.autonomyBudgets',
+  'Autonomy': 'settings.nav.autonomy',
   'Connections': 'settings.nav.connections',
   'Storage': 'settings.nav.storage'
 };
@@ -187,34 +180,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     return { maxTurns: Number.isFinite(n as number) && (n as number) > 0 ? Math.round(n as number) : undefined } as Partial<HarnessConfig>;
   };
 
-  // --- circuit-breaker config (Lane A #6 canonical fields, widened view) ---
-  // Drives Balin's real breaker: output-token velocity ceiling
-  // (circuitBreaker.tokenVelocityPerMin) + the behavioural limits.
-  type BreakerCfgView = HarnessConfig & {
-    circuitBreaker?: { tokenVelocityPerMin?: number; enabled?: boolean; hardStop?: boolean; repeatedToolLimit?: number; errorStormLimit?: number };
-  };
-  const breakerCfg = config as BreakerCfgView;
-  const [velocityCeiling, setVelocityCeiling] = useState(breakerCfg.circuitBreaker?.tokenVelocityPerMin != null ? String(breakerCfg.circuitBreaker.tokenVelocityPerMin) : '');
-  // v0.3.4: the four previously UI-less breaker fields get controls.
-  const [brkEnabled, setBrkEnabled] = useState<boolean>(breakerCfg.circuitBreaker?.enabled !== false);
-  const [brkHardStop, setBrkHardStop] = useState<boolean>(breakerCfg.circuitBreaker?.hardStop === true);
-  const [brkRepeated, setBrkRepeated] = useState(breakerCfg.circuitBreaker?.repeatedToolLimit != null ? String(breakerCfg.circuitBreaker.repeatedToolLimit) : '');
-  const [brkErrStorm, setBrkErrStorm] = useState(breakerCfg.circuitBreaker?.errorStormLimit != null ? String(breakerCfg.circuitBreaker.errorStormLimit) : '');
-  const budgetPatch = (): Partial<HarnessConfig> => {
-    const vel = velocityCeiling.trim() === '' ? undefined : Number(velocityCeiling);
-    const rep = brkRepeated.trim() === '' ? undefined : Number(brkRepeated);
-    const storm = brkErrStorm.trim() === '' ? undefined : Number(brkErrStorm);
-    return {
-      circuitBreaker: {
-        ...(breakerCfg.circuitBreaker ?? {}),
-        enabled: brkEnabled,
-        hardStop: brkHardStop,
-        tokenVelocityPerMin: Number.isFinite(vel as number) ? (vel as number) : undefined,
-        repeatedToolLimit: Number.isFinite(rep as number) ? Math.round(rep as number) : undefined,
-        errorStormLimit: Number.isFinite(storm as number) ? Math.round(storm as number) : undefined
-      }
-    } as Partial<HarnessConfig>;
-  };
   /** The one writer. Commits what the form currently shows, in a single
    *  updateConfig, so a half-applied save is not a state the app can reach. */
   const saveAll = async (): Promise<void> => {
@@ -222,7 +187,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     try {
       const patch: Partial<HarnessConfig> = {
         ...maxTurnsPatch(),
-        ...budgetPatch(),
         ...pending
       };
       await window.cth.updateConfig(patch);
@@ -243,14 +207,12 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
 
   // Re-seed every editable field from the on-disk config when the modal opens.
   // App's `config` prop is loaded once and never refreshed after a save, so
-  // without this the saved budget / velocity values show blank on reopen.
+  // without this the saved values show blank on reopen.
   useEffect(() => {
     let alive = true;
     window.cth.getConfig().then((c) => {
       if (!alive) return;
-      const cc = c as BreakerCfgView;
-      setNotifications(cc.notifications === true);
-      setVelocityCeiling(cc.circuitBreaker?.tokenVelocityPerMin != null ? String(cc.circuitBreaker.tokenVelocityPerMin) : '');
+      setNotifications(c.notifications === true);
     }).catch(() => { /* keep prop-seeded values */ });
     return () => { alive = false; };
   }, []);
@@ -647,8 +609,8 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                     </>
                   )}
 
-                  {/* AUTONOMY & BUDGETS — the safety tab */}
-                  {activeSection === 'Autonomy & Budgets' && (
+                  {/* AUTONOMY — the safety tab */}
+                  {activeSection === 'Autonomy' && (
                     <>
                       <div>
                         <div style={sectionHead}>
@@ -686,67 +648,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                           <PixelButton variant={orchSpawnOn ? 'primary' : 'secondary'} size="sm" onClick={toggleOrchSpawn}>
                             {orchSpawnOn ? `me and ${godName}` : 'only me'}
                           </PixelButton>
-                        </div>
-                      </div>
-
-                      <div style={{ height: 1, background: 'var(--cth-ink-300)' }} />
-
-                      {/* Circuit breaker — the FULL unit (v0.3.4: all fields have UI) */}
-                      <div>
-                        <div style={sectionHead}>
-                          {t('settings.autonomy.breaker')}
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                            <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                              {t('settings.autonomy.breakerDesc')}
-                            </span>
-                            <PixelButton variant={brkEnabled ? 'primary' : 'secondary'} size="sm"
-                              onClick={() => { setBrkEnabled(!brkEnabled); }}>
-                              {brkEnabled ? t('common.on') : t('common.off')}
-                            </PixelButton>
-                          </div>
-                          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...labelStyle }}>
-                              {t('settings.autonomy.velocity')}
-                              <input
-                                type="number" min="0" step="1000" value={velocityCeiling}
-                                onChange={(e) => setVelocityCeiling(e.target.value)}
-                                placeholder={t('settings.autonomy.velocityPlaceholder')}
-                                style={{ ...inputStyle, width: 180 }}
-                              />
-                            </label>
-                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...labelStyle }}>
-                              {t('settings.autonomy.repeatedLimit')}
-                              <input
-                                type="number" min="0" step="5" value={brkRepeated}
-                                onChange={(e) => setBrkRepeated(e.target.value)}
-                                placeholder={t('settings.autonomy.defaultPlaceholder')}
-                                style={{ ...inputStyle, width: 140 }}
-                              />
-                            </label>
-                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, ...labelStyle }}>
-                              {t('settings.autonomy.errorStormLimit')}
-                              <input
-                                type="number" min="0" step="5" value={brkErrStorm}
-                                onChange={(e) => setBrkErrStorm(e.target.value)}
-                                placeholder={t('settings.autonomy.defaultPlaceholder')}
-                                style={{ ...inputStyle, width: 140 }}
-                              />
-                            </label>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>{t('settings.autonomy.hardStop')}</span>
-                              <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                                {t('settings.autonomy.hardStopDesc')}
-                              </span>
-                            </div>
-                            <PixelButton variant={brkHardStop ? 'destructive' : 'secondary'} size="sm"
-                              onClick={() => { setBrkHardStop(!brkHardStop); }}>
-                              {brkHardStop ? t('settings.autonomy.killOnTrip') : t('settings.autonomy.steerFirst')}
-                            </PixelButton>
-                          </div>
                         </div>
                       </div>
                     </>

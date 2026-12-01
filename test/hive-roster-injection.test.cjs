@@ -46,7 +46,7 @@ async function floor(t, { steer } = {}) {
   const control = steer
     ? { takeSteer: (id) => (id === 'god-1' ? steer : null), shouldHalt: () => false, toolDecision: () => ({ deny: false }) }
     : undefined;
-  const server = new HookServer(hive, () => {}, () => CONFIG, control, undefined);
+  const server = new HookServer(hive, () => {}, () => CONFIG, control);
   const fire = (agent_id, hook_event_name, extra = {}) => server.handle({ agent_id, hook_event_name, session_id: 's1', ...extra });
   return { home, hive, server, fire };
 }
@@ -55,9 +55,9 @@ function snapshot(hive) {
   hive.writeFleetSnapshot({
     ts: Date.now() - 4000,
     agents: [
-      { id: 'god-1', name: 'Durin', role: 'orchestrator', isGod: true, breaker: 'ok', tokens: 812_400, usd: 4.2199, lastActiveSecAgo: 6, inboxBacklog: 2 },
-      { id: 'balin-1', name: 'Balin', role: 'agent', breaker: 'warn', tokens: 120_401, usd: 1.0231, lastActiveSecAgo: 240, inboxBacklog: 0 },
-      { id: 'dwalin-1', name: 'Dwalin', role: 'agent', breaker: 'ok', tokens: 0, usd: 0, lastActiveSecAgo: null, inboxBacklog: 0 }
+      { id: 'god-1', name: 'Durin', role: 'orchestrator', isGod: true, lastActiveSecAgo: 6, inboxBacklog: 2 },
+      { id: 'balin-1', name: 'Balin', role: 'agent', lastActiveSecAgo: 240, inboxBacklog: 0 },
+      { id: 'dwalin-1', name: 'Dwalin', role: 'agent', lastActiveSecAgo: null, inboxBacklog: 0 }
     ]
   });
 }
@@ -73,10 +73,8 @@ test('the roster line carries the whole floor and its state', async (t) => {
 
   assert.ok(!line.includes('\n'), 'must stay a single compact line');
   for (const id of ['god-1', 'balin-1', 'dwalin-1']) assert.ok(line.includes(id), `missing ${id}`);
-  assert.match(line, /812k tok/);
-  assert.match(line, /\$4\.22/);
   assert.match(line, /inbox 2/);
-  assert.match(line, /breaker warn/);
+  assert.match(line, /balin-1[^;]*active 4m ago/);
   assert.match(line, /god-1[^;]*you/, 'god has to be able to spot itself');
   assert.match(line, /no activity yet/, 'an agent that never ran must not read as "active never"');
   assert.match(line, /SUPERSEDES/, 'the point is to override what god remembers');

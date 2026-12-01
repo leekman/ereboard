@@ -47,7 +47,7 @@ async function floor(t) {
   const hive = new HiveManager(() => home);
   await hive.ensureAgent({ id: 'balin-1', name: 'Balin', provider: 'claude', cwd: home });
   const servers = [];
-  const make = () => { const s = new HookServer(hive, () => {}, () => CONFIG, undefined, undefined); servers.push(s); return s; };
+  const make = () => { const s = new HookServer(hive, () => {}, () => CONFIG, undefined); servers.push(s); return s; };
   t.after(() => { for (const s of servers) { try { s.stop(); } catch { /* noop */ } } fs.rmSync(home, { recursive: true, force: true }); });
   toasts.length = 0;
   return { home, hive, make, sock: hive.sockPath() };
@@ -102,7 +102,7 @@ test('a failed bind is loud and retried, and toasts once the back-off is spent',
   const logs = [];
   // A hive whose socket path cannot be bound (its directory does not exist).
   const hive = { sockPath: () => path.join(home, 'nope', 'hooks.sock'), appendLog: (e) => logs.push(e) };
-  const a = new HookServer(hive, () => {}, () => CONFIG, undefined, undefined);
+  const a = new HookServer(hive, () => {}, () => CONFIG, undefined);
   t.after(() => a.stop());
   const h = await a.ensureListening();
   assert.equal(h.listening, false);
@@ -180,7 +180,7 @@ test('a hive with no root yet is not silent, and binds once the root appears', a
   const logs = [];
   let root = null;
   const hive = { sockPath: () => (root ? path.join(root, 'hooks.sock') : null), appendLog: (e) => logs.push(e) };
-  const a = new HookServer(hive, () => {}, () => CONFIG, undefined, undefined);
+  const a = new HookServer(hive, () => {}, () => CONFIG, undefined);
   t.after(() => a.stop());
   const h = await a.ensureListening();
   assert.equal(h.listening, false);

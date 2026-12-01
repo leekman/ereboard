@@ -36,15 +36,6 @@ export interface ScheduledMission {
   quietThresholdMs?: number;
 }
 
-/** Circuit-breaker thresholds (mirrors src/main/config.ts CircuitBreakerConfig). */
-export interface CircuitBreakerConfig {
-  enabled?: boolean;
-  hardStop?: boolean;
-  repeatedToolLimit?: number;
-  errorStormLimit?: number;
-  tokenVelocityPerMin?: number;
-}
-
 export interface HarnessConfig {
   onboardingComplete: boolean;
   /** Self-identified audience from the first onboarding screen ('technical' vs
@@ -83,7 +74,6 @@ export interface HarnessConfig {
   strongKeepalive?: boolean;
   autoDeliveryPausedAgents?: string[];
   maxTurns?: number;
-  circuitBreaker?: CircuitBreakerConfig;
   /** Auto-compaction / auto-clearing of agent terminal context. Main deep-fills
    *  both halves on read, so the renderer can treat the sub-keys as present
    *  (mirrors src/main/config.ts). */

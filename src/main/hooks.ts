@@ -17,7 +17,6 @@ import { Notification } from 'electron';
 import type { HiveManager } from './hive';
 import type { HarnessConfig } from './config';
 import type { ControlRegistry } from './control';
-import type { CircuitBreaker } from './breaker';
 import { validateHookEvent } from '../shared/hookEvents';
 
 /** Maximum JSON payload bytes in one newline-delimited hook frame. */
@@ -47,9 +46,8 @@ interface HookPayload {
 /** Live health of the hook socket — the ONE endpoint every lifecycle hook
  *  travels through. When nothing accepts on
  *  it the shims' connect() fails and they exit 0 with empty stdout, which the
- *  CLI reads as "allow": the breaker is inert, fleet.json never appears, no cost
- *  is recorded — and until #277 nothing said so. The beat writes this into
- *  fleet.json so an operator (or god) can see it without a debugger. */
+ *  CLI reads as "allow": fleet.json never appears — and until #277 nothing
+ *  said so. The beat writes this into fleet.json so an operator (or god) can see it without a debugger. */
 export interface HookSocketHealth {
   /** HIVE_SOCK — where the shims connect. null while the hive has no root. */
   path: string | null;
@@ -134,9 +132,6 @@ export class HookServer {
     private getConfig: () => HarnessConfig,
     /** #7C — operator control state. Optional so tests can omit it. */
     private control?: ControlRegistry,
-    /** Circuit breaker (Lane A #6.6b) — fed the hook-derived signals (session id,
-     *  repeated identical tool calls). Optional so the server still runs without it. */
-    private breaker?: CircuitBreaker,
     /** Standing goal text for an agent (from the durable roster). Optional so
      *  tests can omit it; when set, injected at session start and when changed. */
     private getStandingGoal?: (agentId: string) => string | null,
@@ -391,7 +386,7 @@ export class HookServer {
     // exposes). Forward to the renderer for the agent-card context gauge.
     // Handled FIRST and returned early: this is pure telemetry from the
     // statusLine shim, not a real hook boundary — it must never trip the
-    // HALT gate or feed the breaker's loop detector below. The early return
+    // HALT gate below. The early return
     // also (deliberately) skips recordSession for status ticks: a statusLine
     // payload's session_id adds nothing the real hooks don't already record,
     // and telemetry should never write to the registry. transcript_path IS
@@ -424,34 +419,9 @@ export class HookServer {
       return { continue: false, stopReason: 'Halted by the operator from the floor.' };
     }
 
-    // Capture the Claude Code session id for idempotent --resume + cost dedup
+    // Capture the Claude Code session id for idempotent --resume
     // (Lane A #6.6a). Cheap: recordSession writes only when it changes.
     if (agentId && p.session_id) this.hive.recordSession(agentId, p.session_id);
-
-    // Feed the breaker its hook-derived loop signal: a tool that actually ran.
-    // A repeated identical (name+input) PostToolUse is the runaway-loop tell.
-    if (event === 'PostToolUse' && agentId) {
-      this.breaker?.recordToolUse(agentId, p.tool_name, p.tool_input);
-    }
-
-    // A human just spoke to this agent (issue #376): stamp the third progress
-    // clock the no-progress arm reads. A conversation is prose in, prose out —
-    // no hive file changes, no tool spans — which the arm otherwise reads as
-    // "generating tokens without coordinating". A runaway loop is ONE prompt
-    // followed by many tool calls, so this clock goes stale exactly when it
-    // should and blinds nothing.
-    if (event === 'UserPromptSubmit' && agentId) {
-      this.breaker?.recordUserPrompt(agentId);
-    }
-
-    // Compaction exemption (issue #109): PreCompact opens it so the compaction
-    // token burst can't trip the Δoutput arms; PostCompact — or any SessionStart,
-    // since a fresh session makes in-flight compaction state moot — closes it
-    // down to the trailing grace (a no-op when nothing was compacting).
-    if (event === 'PreCompact' && agentId) this.breaker?.recordCompactStart(agentId);
-    if ((event === 'PostCompact' || event === 'SessionStart') && agentId) {
-      this.breaker?.recordCompactEnd(agentId);
-    }
 
     if ((event === 'Stop' || event === 'SubagentStop') && agentId) {
       // Respect any upstream Stop hook that already re-entered this boundary.
