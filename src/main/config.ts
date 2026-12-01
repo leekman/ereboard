@@ -1,4 +1,6 @@
 import { app } from 'electron';
+import type { FloorLayout } from './floorLayout';
+import { parseLayout } from './floorLayout';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -188,6 +190,8 @@ export interface HarnessConfig {
   registeredRepos: string[];
   /** Repo roots that had a floor window open at last quit (reopened at launch). */
   openFloors?: string[];
+  /** Tab layout of floors across host windows (absent = one window per openFloors entry). */
+  floorLayout?: FloorLayout;
   /** Repo root → the harness home it works in (see main/repoHarness.ts). */
   repoHarnesses?: Record<string, string>;
   /** When true, new agents are spawned with --permission-mode bypassPermissions. */
@@ -575,6 +579,10 @@ export function writeConfig(patch: Partial<HarnessConfig>): HarnessConfig {
     next.openFloors = patch.openFloors.filter(
       (r): r is string => typeof r === 'string' && isAbsolute(r) && !seen.has(r) && (seen.add(r), true)
     );
+  }
+  if ('floorLayout' in patch) {
+    const layout = parseLayout(patch.floorLayout);
+    if (layout) next.floorLayout = layout;
   }
   // The HIVE HOME needs the exact same treatment as registeredRepos above, and for
   // years it did not get it (#140). Onboarding SUGGESTS `~/HarnessAgents` and the
