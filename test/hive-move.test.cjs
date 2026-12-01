@@ -67,6 +67,5 @@ test("'move' re-keys the hive's per-agent state before the floors re-attach ('fr
   assert.ok(body.indexOf('rekeyHiveState(') < body.lastIndexOf('reattachAndReload(floorIds, newHome)'));
   const rekey = between(src, 'function rekeyHiveState(', '\n}\n');
   assert.match(rekey, /rekeyPausedAgents\(paused, oldKey, newKey\)/);
-  assert.match(rekey, /persist\.rekeyHistory\(oldKey, newKey\)/);
   assert.match(rekey, /persist\.setKv\(`\$\{CONTEXT_LAST_RUN_KV_KEY\}\.\$\{newKey\}`, merged\)/);
 });

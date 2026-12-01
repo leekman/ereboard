@@ -1,6 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { TRIGGER_MODES, type TriggerMode } from '@shared/triggers';
 import {
   WEEKDAY_INITIALS, WEEKDAY_LABELS, formatMinute, normalizeWeekly,
   type WeeklySchedule
@@ -239,22 +238,6 @@ export function SubHeader({ open, onToggle, title, sub, right }: {
   );
 }
 
-/* ──────────────────────────── trigger mode ───────────────────────────────── */
-
-/** The shared `strict / allow-all / communication-only` gate. Labels and blurbs
- *  come from `TRIGGER_MODES` so every trigger type can never drift apart. */
-export function ModePicker({ value, onChange }: { value: TriggerMode; onChange: (m: TriggerMode) => void }) {
-  const current = TRIGGER_MODES.find((m) => m.value === value) ?? TRIGGER_MODES[0];
-  return (
-    <>
-      <Select value={value} onChange={(v) => onChange(v as TriggerMode)} style={{ width: '100%' }}>
-        {TRIGGER_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-      </Select>
-      <Hint>{current.blurb}</Hint>
-    </>
-  );
-}
-
 /* ──────────────────────────── interval picker ────────────────────────────── */
 
 const MINUTE = 60_000;
@@ -361,39 +344,6 @@ export function PctField({ value, onChange }: { value: number; onChange: (pct: n
       }}>
         <div style={{ width: `${pct}%`, height: '100%', background: pct === 0 ? 'var(--cth-ink-300)' : 'var(--cth-lemon)' }} />
       </div>
-    </div>
-  );
-}
-
-/* ────────────────────────────── secret field ─────────────────────────────── */
-
-/** Masked by default; reveals only on demand. The value never lands in a
- *  `title`/tooltip — those leak into screenshots and accessibility trees. */
-export function SecretField({ value, revealed, onReveal, onCopy, copied, placeholder, onChange, onBlur }: {
-  value: string;
-  revealed: boolean;
-  onReveal: () => void;
-  onCopy?: () => void;
-  copied?: boolean;
-  placeholder?: string;
-  onChange?: (v: string) => void;
-  onBlur?: () => void;
-}) {
-  const { t } = useTranslation();
-  const readOnly = !onChange;
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <input
-        type={revealed ? 'text' : 'password'}
-        value={value}
-        readOnly={readOnly}
-        placeholder={placeholder}
-        onChange={(e) => onChange?.(e.target.value)}
-        onBlur={onBlur}
-        style={{ ...monoInputStyle, flex: 1, minWidth: 0, padding: '4px 6px' }}
-      />
-      <MiniButton onClick={onReveal}>{revealed ? t('common.hide') : t('common.show')}</MiniButton>
-      {onCopy && <MiniButton onClick={onCopy} tone={copied ? 'good' : 'plain'}>{copied ? `${t('common.copy')} ✓` : t('common.copy')}</MiniButton>}
     </div>
   );
 }

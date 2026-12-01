@@ -158,17 +158,17 @@ const SENDER_RESOLUTION = new RegExp(`\\b(runtimeForSender|runtimeForSenderReady
 
 const SENDER_SCOPED = [
   'hive:registry', 'hive:renameAgent', 'hive:setAgentHold', 'hive:board', 'hive:tasks', 'hive:log',
-  'hive:memory', 'hive:inbox', 'hive:inboxMessages', 'hive:send', 'hive:addTask', 'hive:patchTask',
-  'hive:deleteTask', 'hive:setArchived', 'hive:patchAgentRole',
+  'hive:memory', 'hive:inbox', 'hive:inboxMessages', 'hive:send', 'hive:patchTask',
+  'hive:deleteTask', 'hive:patchAgentRole',
   'hive:memoryStatus', 'hive:searchMemory', 'hive:memoryWakeUp', 'hive:mineNow', 'memory:reflectNow',
   'hive:agentUsage', 'hive:agentContext', 'hive:agentConversation', 'hive:textSearch', 'tools:status',
   'telemetry:usage', 'telemetry:spans', 'telemetry:snapshot',
-  'control:setBreakerState', 'control:pause', 'control:autoDelivery', 'control:resume', 'control:gateTool',
+  'control:setBreakerState', 'control:pause', 'control:autoDelivery', 'control:resume',
   'control:steer', 'control:halt', 'control:snapshot',
   'workers:list', 'workers:stop',
   'pty:write', 'pty:resize', 'pty:redraw', 'pty:kill', 'pty:park', 'pty:list',
   'config:homeSync', 'config:get', 'floor:harnessInfo', 'floor:hiveKeySync',
-  'roster:readSync', 'roster:read', 'roster:write',
+  'roster:readSync', 'roster:write',
   'scope:get', 'scope:set', 'teams:list', 'teams:save', 'teams:touch', 'teams:forget',
   'team:draftAgent', 'team:write', 'team:openFolder'
 ];

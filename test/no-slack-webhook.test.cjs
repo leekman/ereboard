@@ -21,7 +21,7 @@ const { readConfig, writeConfig } = loadTs('src/main/config.ts');
 test.after(() => fs.rmSync(userData, { recursive: true, force: true }));
 
 test('slack is gone from main, preload and build', () => {
-  for (const f of ['src/main/index.ts', 'src/preload/index.ts', 'electron-builder.yml', 'tools/copy-main-assets.cjs']) {
+  for (const f of ['src/main/index.ts', 'src/preload/index.ts', 'electron-builder.yml', 'electron.vite.config.ts']) {
     assert.doesNotMatch(fs.readFileSync(path.join(root, f), 'utf8'), /slack/i, f);
   }
   for (const f of ['src/main/slack.ts', 'src/main/slack-trigger.cjs', 'resources/md-slack-reply.cjs']) {

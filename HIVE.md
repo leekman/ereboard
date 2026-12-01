@@ -5,8 +5,7 @@
 > a shared blackboard, and a "god" orchestrator that runs the floor.
 
 This document is the design source of truth for the agent-collaboration layer. It
-sits alongside [`SPEC.md`](./SPEC.md) (terminal/event plane) and
-[`DESIGN.md`](./DESIGN.md) (visual system). Code is the source of truth for what's
+sits alongside [`DESIGN.md`](./DESIGN.md) (visual system). Code is the source of truth for what's
 *built*; this is the source of truth for what we're *building toward*.
 
 ---
@@ -141,8 +140,8 @@ agent C finishes its current turn → Stop hook fires
 agent C keeps working: reads the messages, acts, replies via its own outbox
 ```
 
-The same hook socket drives the avatars: `PreToolUse`/`PostToolUse` payloads move
-an agent to the right station (replacing today's `mockEvents.ts` / PTY-scraping).
+The same hook socket drives the agent cards: `PreToolUse`/`PostToolUse` payloads
+set each agent's live status and action line.
 
 ---
 

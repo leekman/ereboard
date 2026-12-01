@@ -8,10 +8,7 @@ import {
   type AgentProvider,
   type AgentProviderPreset
 } from '@shared/agentProvider';
-import type {
-  ContextTriggerConfig,
-  OrgTriggerConfig
-} from '@shared/triggers';
+import type { ContextTriggerConfig } from '@shared/triggers';
 import { isNewer } from '@shared/semver';
 import { effortArg, type EffortLevel } from '@shared/effort';
 import modelCatalog from '@shared/modelCatalog.json';
@@ -92,21 +89,11 @@ export interface HarnessConfig {
    *  while away (battery cost; best on AC). Default off = survive + catch up on
    *  resume. Mirrors the main-process field (src/main/config.ts). */
   strongKeepalive?: boolean;
-  /** Legacy voice fields (Free Flow + Realtime voice removed in this fork); kept
-   *  optional so configs written by older builds still load. */
-  freeflowEnabled?: boolean;
-  groqApiKey?: string;
-  freeflowModel?: string;
-  realtimeIdleDisconnectMs?: number;
   autoDeliveryPausedAgents?: string[];
   maxTurns?: number;
   circuitBreaker?: CircuitBreakerConfig;
   /** Enterprise Knowledge Graph (multimodal context for agents). Default OFF. */
   knowledgeGraph?: KnowledgeGraphConfig;
-  /** Legacy (office scene removed): kept optional so older configs still load. */
-  tvShowOffices?: boolean;
-  /** Legacy (office scene removed): kept optional so older configs still load. */
-  officeTheme?: 'office' | 'friends' | 'brooklyn99' | 'siliconvalley' | 'got' | 'hogwarts';
   /** Per-CLI-provider local/self-hosted base URL (Ollama/LM Studio/vLLM, …) for the
    *  OpenCode/Crush/pi/qwen engines; applied at spawn. API KEYS are NOT stored here —
    *  they live write-only in the secret broker. */
@@ -117,8 +104,6 @@ export interface HarnessConfig {
    *  both halves on read, so the renderer can treat the sub-keys as present
    *  (mirrors src/main/config.ts). */
   contextTrigger?: ContextTriggerConfig;
-  /** Peer messaging between teammates' clone nodes (persistence + UI only). */
-  orgTrigger?: OrgTriggerConfig;
   /** One-time guard for the main-process triggers migration; read-only here. */
   triggersMigratedV1?: boolean;
 }

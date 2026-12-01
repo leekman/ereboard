@@ -80,9 +80,9 @@ const TABS: { key: CCTab; labelKey: string; icon: Parameters<typeof Icon>[0]['na
 export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent; fullscreen?: boolean }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<CCTab>('terminal');
-  // External tab requests (the office task board → 'tasks', the boss-room
-  // calendar → 'triggers'). seq-keyed so clicking again re-opens the tab even
-  // if it was already requested.
+  // External tab requests (e.g. the task detail or the setup panel → 'floor').
+  // seq-keyed so clicking again re-opens the tab even if it was already
+  // requested.
   const ccTabRequest = useStore((s) => s.ccTabRequest);
   useEffect(() => {
     if (!ccTabRequest) return;
@@ -200,27 +200,8 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
         </div>
       </div>
 
-      {/* Tab bar — ONE row, tabs at their natural width, scrolling only if the
-          panel is genuinely too narrow for all of them.
-
-          This was an auto-fit grid of equal-width cells, which had a failure mode
-          the equal widths caused: every column is sized to the WIDEST tab, so the
-          track count is set by the longest label rather than by the total width
-          the labels actually need. Adding a 12th tab tipped it over at fullscreen
-          width and dropped `setup` onto a second row with most of the first row's
-          space still unused — the tabs need ~1320px of content and had ~1610px.
-
-          Content-sized tabs fit all twelve on one line with room to spare, and the
-          `.cth-tabbar` rules in global.css (scrollbar-width: none, ::-webkit-
-          scrollbar { height: 0 }) already exist for exactly this: a single row that
-          scrolls with the scrollbar hidden. The grid never scrolled, so those rules
-          have been dead code since it landed.
-
-          Trade-off, deliberate: in the NARROW docked panel the far-right tabs now
-          scroll out of view instead of wrapping to a visible second row. One row
-          that sometimes needs a scroll beats two rows where one is nearly empty —
-          and the grid's own reason for existing (keeping wrapped rows aligned)
-          stops applying the moment there is only ever one row. */}
+      {/* Tab bar — tabs at their natural width (content-sized, not an
+          equal-width grid sized to the widest label). */}
       <div className="cth-tabbar" style={{
         display: 'flex', gap: 4,
         // Docked in the sidebar the panel is narrow, so tabs WRAP: a second row
@@ -287,7 +268,6 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
                     if (t.trim().toLowerCase() === '/clear') {
                       updateAgent(agent.id, { contextTokens: 0, contextLimit: undefined, progress: 0 });
                     }
-                    void window.cth.historyAdd({ agentId: agent.id, cwd: agent.cwd, text: t });
                   }}
                   onToggleFullscreen={() => setFullscreen(fullscreen ? null : agent.id)}
                   fullscreen={fullscreen}

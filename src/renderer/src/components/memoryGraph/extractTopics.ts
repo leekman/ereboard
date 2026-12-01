@@ -4,7 +4,7 @@
 // section headers, `**bold**` key terms, bullet lists. We pull candidate topic
 // phrases from headings + bold spans, normalise them, and keep only the ones
 // mentioned by >= 2 distinct agents (shared knowledge is the interesting signal;
-// an agent's solo notes aren't a hive-wide "topic"). See MEMORY_GRAPH_SPEC.md §5.
+// an agent's solo notes aren't a hive-wide "topic").
 //
 // This is deliberately heuristic, not semantic — MemPalace (searchMemory) owns
 // the semantic side and returns ranked snippets per query, not an enumerable set.

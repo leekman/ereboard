@@ -1,25 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { useStore, type ToolKind, type StationKind } from '@/store/store';
+import { useStore } from '@/store/store';
 import { createAnsiStripper } from '@/components/ansiText';
 
-// Tool call lines look like: `● Read SPEC.md`, `● Bash npm test`, `● Edit src/foo.ts`
+// Tool call lines look like: `● Read README.md`, `● Bash npm test`, `● Edit src/foo.ts`
 const TOOL_RE = /●\s+([A-Za-z][A-Za-z_]*)(?:\s+(.+))?/g;
-
-const TOOL_TO_STATION: Record<string, StationKind> = {
-  Read: 'shelf', Edit: 'shelf', Write: 'shelf', MultiEdit: 'shelf',
-  Grep: 'shelf', Glob: 'shelf',
-  Bash: 'terminal', BashOutput: 'terminal',
-  WebFetch: 'web', WebSearch: 'web',
-  TodoWrite: 'board', TaskCreate: 'board', TaskUpdate: 'board'
-};
-
-const TOOLKIND_BY_NAME: Record<string, ToolKind> = {
-  Read: 'Read', Edit: 'Edit', Write: 'Write',
-  Bash: 'Bash',
-  WebFetch: 'WebFetch', WebSearch: 'WebSearch',
-  Grep: 'Grep', Glob: 'Glob',
-  TodoWrite: 'TodoWrite'
-};
 
 // "Blocked" = Claude is genuinely waiting on the user. Match only real prompts
 // (the approval menu / a yes-no question). Do NOT match the bare word
@@ -43,7 +27,7 @@ const CONTEXT_LIMIT_RE = /[\d.,]+k\s*\/\s*([\d.]+)([km])\s+tokens/i;
 /**
  * Subscribe to a pty stream and update the agent's avatar state based on what
  * scrolls past. This is a stopgap until we wire real Claude Code hooks — it
- * inspects the visible terminal output and infers status / station / carrying.
+ * inspects the visible terminal output and infers status / action.
  *
  * Returns a function suitable for `<PtyTerminalView onStreamData={...} />`.
  */
@@ -62,9 +46,7 @@ export function usePtyParser(agentId: string) {
       // No new tool calls for ~4 s → assume the model went idle
       updateAgent(agentId, {
         status: 'idle',
-        action: 'awaiting',
-        carrying: undefined,
-        currentStation: 'desk'
+        action: 'awaiting'
       });
     }, 4000) as unknown as number;
   }, [agentId, updateAgent]);
@@ -115,8 +97,6 @@ export function usePtyParser(agentId: string) {
     }
 
     if (lastTool) {
-      const station = TOOL_TO_STATION[lastTool] ?? 'desk';
-      const carrying = TOOLKIND_BY_NAME[lastTool] ?? undefined;
       // Collapse space runs: translated cursor-forwards (see ansiText) can
       // stand for several columns, and the bubble shouldn't show the gaps.
       const summary = (lastArg ? `${lastTool.toLowerCase()} ${lastArg}` : lastTool.toLowerCase())
@@ -125,9 +105,7 @@ export function usePtyParser(agentId: string) {
       // (filled by the useHive context poll), not a per-task meter.
       updateAgent(agentId, {
         status: 'working',
-        action: summary,
-        currentStation: station,
-        carrying
+        action: summary
       });
       // Mirror into the in-app feed so the mock terminal view shows it too if
       // ever toggled — harmless for real ptys.
@@ -156,7 +134,6 @@ export function usePtyParser(agentId: string) {
         updateAgent(agentId, {
           status: 'blocked',
           action: 'waiting on you',
-          currentStation: 'mailbox',
           blockReason: {
             summary: 'Waiting for your reply',
             detail: 'Claude is waiting for input. Check the terminal for the exact prompt.',
@@ -170,7 +147,6 @@ export function usePtyParser(agentId: string) {
         updateAgent(agentId, {
           status: 'waiting',
           action: 'waiting on god',
-          currentStation: 'desk',
           blockReason: undefined
         });
       }

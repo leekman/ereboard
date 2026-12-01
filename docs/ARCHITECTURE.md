@@ -1,84 +1,88 @@
-# Architecture, project structure and design system
+# Architecture and project structure
 
-_Moved out of the README so that document can do its job of explaining the product._
-_This is the contributor's map. Start here before your first pull request._
+_The contributor's map. Start here before your first pull request._
 
 ## Architecture
 
-Two data planes feed one renderer:
+One window per host, one **floor** per repo. A host is a native `BaseWindow` holding a tab bar
+and one `WebContentsView` per floor (`src/main/hostWindow.ts`); each floor is a React renderer
+bound to one repo and to that repo's hive. Two data planes feed each floor:
 
 ```
-┌───────────────────────────────────────────────────────────────┐
-│                     Electron Renderer (React)                  │
-│   ┌──────────────────┐    ┌──────────────────────────────┐    │
-│   │ Office Floor      │    │ Terminal + Command Bar       │    │
-│   │ (Pixi.js)        │    │ Files + Git tabs (xterm.js)  │    │
-│   └─────────▲────────┘    └────────────▲─────────────────┘    │
-│             │ avatar state             │ pty bytes / fs / git  │
-└─────────────┼──────────────────────────┼───────────────────────┘
-              │ IPC (contextBridge: window.cth)
-       ┌──────┴──────────┐        ┌──────┴─────────────┐
-       │  Event Plane    │        │  Terminal Plane    │
-       │  hooks / hive   │        │  node-pty PTYs     │
-       │  router + GOD   │        │  + fs + git        │
-       └────────▲────────┘        └──────▲─────────────┘
-                │ hook payloads          │ stdin / stdout
-                └─────────┬──────────────┘
-                   ┌──────┴──────────────┐
-                   │ claude / agy / codex│
-                   └─────────────────────┘
+┌──────────────────────────────────────────────────────────────────┐
+│ Host window (BaseWindow) — tab bar (src/renderer/tabs)            │
+│ ┌──────────────────────────────────────────────────────────────┐ │
+│ │ Floor (WebContentsView, React)                               │ │
+│ │  agent column │ agent panel: terminal (xterm.js) + Command   │ │
+│ │  (AgentStrip) │ Center tabs, IDE / git panes, settings       │ │
+│ └───────▲──────────────────────────────▲───────────────────────┘ │
+└─────────┼ hook events / hive state     ┼ pty bytes / fs / git ────┘
+          │ IPC (contextBridge: window.cth)
+   ┌──────┴──────────┐            ┌──────┴─────────────┐
+   │  Event plane    │            │  Terminal plane    │
+   │  hooks / hive   │            │  node-pty PTYs     │
+   │  router + god   │            │  + fs + git        │
+   └──────▲──────────┘            └──────▲─────────────┘
+          │ hook payloads                │ stdin / stdout
+          └──────────┬───────────────────┘
+              ┌──────┴────────────────────┐
+              │ claude / codex / agy / …  │
+              └───────────────────────────┘
 ```
 
-- **Terminal plane.** The main process owns a `PtyManager` that spawns each agent as a `node-pty`
-  process and streams output over per-id IPC (`pty:data:<id>`). The renderer talks only through a
-  typed `window.cth` bridge ([`src/preload/index.ts`](../src/preload/index.ts)), which also exposes
-  sandboxed filesystem and git helpers.
-- **Hive / event plane.** `hive.ts` is the on-disk multi-agent layer; `hooks.ts` runs the hook
-  server that provider bridges POST lifecycle payloads to (`cth-hook` for Claude Code, `agy-hook`
-  for Antigravity). `memory.ts` wraps the semantic memory CLI. The router delivers messages, drains
-  provider outboxes, the GOD agent adjudicates, and idle/inbox wakeups keep workers draining mail.
+- **Terminal plane.** The main process owns a `PtyManager` (`pty.ts`) that spawns each agent as a
+  `node-pty` process and streams its output to the floor that owns it. The renderer talks only
+  through the typed `window.cth` bridge ([`src/preload/index.ts`](../src/preload/index.ts)), which
+  also exposes sandboxed filesystem and git helpers.
+- **Event plane.** `hive.ts` is the on-disk multi-agent layer (registry, mailboxes, tasks, memory
+  files, router); `hooks.ts` runs the hook server that provider bridges POST lifecycle payloads to
+  (`cth-hook` for Claude Code, `agy-hook` for Antigravity). The god agent orchestrates the floor;
+  idle/inbox wakeups keep workers draining their mail.
+- **Hives in parallel.** `harnessRegistry.ts` / `harnessRuntime.ts` run one runtime per hive home;
+  every hive-bound IPC handler resolves the sending floor's hive (`runtimeForSender`).
 
 ## Project structure
 
 ```
 src/
   main/                      Electron main process (Node)
-    index.ts                 window, IPC handlers, quit guard
-    pty.ts                   node-pty manager (spawn/write/resize/kill/stream)
-    hive.ts                  on-disk multi-agent layer (memory, mailboxes, router)
-    hooks.ts                 hook server + provider hook shims (`cth-hook`, `agy-hook`)
-    memory.ts                semantic memory layer (CLI wrapper, degrade-to-noop)
-    config.ts                harness config persistence + home setup
-    transcript.ts            reads ~/.claude/projects/ JSONL transcripts for real token/cost telemetry
-    telemetry.ts             live OTel collector + usage/cost feed for observability
-    usage.ts / pricing.ts    UsageProvider seam + per-model cost attribution
-    breaker.ts / control.ts  cost/runaway circuit breaker (steer/constrain/stop) + HITL gate / steer / stop
-    reflect.ts               MemoryReflector — memory condensation
-    db.ts                    SQLite durable store (window bounds + history) + durable cost ledger
-    github.ts                GitHub issue + CI run ingestion via the gh CLI
-    shellEnv.ts              resolve PATH and shell env for child processes
-    fs.ts / git.ts           sandboxed filesystem + git bridges
-  preload/                   contextBridge → typed window.cth API
-  renderer/src/
-    App.tsx                  top-level layout + wiring
-    design/                  tokens.css / tokens.ts / global.css (design source of truth)
-    components/              PixelPanel, AgentDetailPanel, CommandBar, ApprovalsPanel, MemoryPanel, …
-    CommandCenterPanel,      the orchestrator's control surface (Terminal/Floor/Memory/Activity/Tasks/Triggers/Handbook tabs)
-    ToolWaterfall,           per-agent tool-span waterfall for the observability view
-    TasksKanban,             dependency-aware kanban board (Tasks tab)
-    ThreadsPanel,            hive message conversation viewer (Messages tab)
-    MessageQueueComposer,    park messages for a busy agent
-    scene/office/            Pixi office floor: OfficeFloor, Character, Camera, cast, pathfinding, …
-    store/ · hooks/          zustand store, event loop, PTY parser, typewriter
-    assets/                  tilesets, maps, character sheets (see ATTRIBUTION.md)
+    index.ts                 app lifecycle, menus, IPC handlers, quit guard
+    hostWindow.ts · floors.ts · tabModel.ts   host windows, floor ↔ repo binding, tabs
+    harnessRegistry.ts · harnessRuntime.ts    one runtime per hive home
+    pty.ts · ptyRouting.ts   node-pty manager, PTY → floor routing
+    hive.ts                  on-disk multi-agent layer (registry, mailboxes, tasks, router)
+    hooks.ts · control.ts    hook server + provider shims; pause / steer / halt
+    roster.ts · teamStore.ts floor rosters and saved teams
+    teamComposer.ts · hire.ts  "Compose the team" and hire manifests
+    worktreeStorage.ts       Settings → Storage: disk usage + worktree purge
+    memory.ts · reflect.ts   semantic memory CLI wrapper, memory condensation
+    knowledge.ts · kg-core.cjs   knowledge graph
+    telemetry.ts · usage.ts · breaker.ts   usage telemetry and circuit breaker
+    config.ts · db.ts        config.json persistence, SQLite kv store
+    github.ts · git.ts · fs.ts   gh issues, git and filesystem bridges
+  preload/                   contextBridge → typed window.cth (index.ts), tab bar API (tabs.ts)
+  shared/                    pure modules shared by main, preload and renderer
+  renderer/
+    index.html · tabs.html   floor page, tab-bar page
+    src/
+      App.tsx                floor layout + wiring
+      design/                tokens.css · tokens.ts · global.css · theme.ts
+      components/            AgentStrip, AgentDetailPanel, CommandCenterPanel, SettingsModal, …
+      components/triggers/   Triggers tab (schedules, context)
+      ide/ · components/git/ Monaco editor / diff, file tree, commit graph
+      terminal/              Arabic shaping for xterm
+      store/ · hooks/        zustand store, hive event loop, PTY parser
+      i18n/                  react-i18next setup + locales (en, zh-CN, ar)
+      tabs/                  tab bar renderer
+      assets/                fonts/ (Geist, JetBrains Mono) + brand/logo.png
 docs/                        architecture, design notes, specs and plans (docs/superpowers/)
-HIVE.md · SPEC.md · DESIGN.md   multi-agent · terminal/event · visual design
+HIVE.md · DESIGN.md          multi-agent design · visual design
 docs/message-queue.md        who may type into an agent's terminal, and when
 ```
 
 ## Design system
 
-The aesthetic is **Animal Crossing × Earthbound × SNES menu UI** — pixel-snapped, chunky, friendly.
-[`DESIGN.md`](../DESIGN.md) is canonical; every component derives from its tokens. The Ereboard
-brand layers a **maroon** (`#6E1423`) and **gold** (`#F4D35E`) on top for logo and chrome.
-
+The UI uses a sober Geist hairline style (dark theme by default); agents are shown as
+monograms. Colours, type and spacing come from the tokens in `src/renderer/src/design/`.
+[`DESIGN.md`](../DESIGN.md) documents the tokens; its pixel-art / SNES parts are historical (see
+[`docs/superpowers/specs/2026-11-05-ui-perso-design.md`](superpowers/specs/2026-11-05-ui-perso-design.md)).

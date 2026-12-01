@@ -14,9 +14,7 @@ import { expandTilde, normalizeHiveHome } from './fs';
 import type { IntegrationRecord } from '../shared/integrations';
 import {
   DEFAULT_CONTEXT_TRIGGER,
-  DEFAULT_ORG_TRIGGER,
-  type ContextTriggerConfig,
-  type OrgTriggerConfig
+  type ContextTriggerConfig
 } from '../shared/triggers';
 
 /** A recurring auto-dispatched mission fired on an interval by the scheduler. */
@@ -136,8 +134,11 @@ export const COMPACT_MAINTENANCE_MISSION: ScheduledMission = {
  *  so an interval the user tuned by hand is left exactly where they put it. */
 const LEGACY_COMPACT_MAINTENANCE_INTERVAL_MS = 3_600_000;
 
-/** Spending-cap keys removed with the subscription-only switch. */
-const REMOVED_CONFIG_KEY = /^(?:costCap\w*|agentToken\w*|defaultWorkerTokenCap)$/;
+/** Keys of removed features: spending caps (subscription-only switch), the
+ *  voice features (Free Flow, Realtime), the office themes and the
+ *  Organisation trigger. */
+const REMOVED_CONFIG_KEY =
+  /^(?:costCap\w*|agentToken\w*|defaultWorkerTokenCap|freeflow\w*|groqApiKey|realtime\w*|tvShowOffices|officeTheme|orgTrigger)$/;
 
 /** Circuit-breaker thresholds (Lane A #6.6b). The breaker runs inside the
  *  heartbeat beat, so it only ticks when the heartbeat is enabled. Trip
@@ -281,14 +282,6 @@ export interface HarnessConfig {
    *  ("theme" key) at spawn so the TUI's truecolor palette matches. Scoped to
    *  harness agents only; the user's global Claude theme is never touched. */
   terminalTheme?: 'light' | 'dark';
-  /** Master flag for the TV-show office themes feature (Settings theme picker +
-   *  destructive switch flow). Default false = the picker is hidden and the
-   *  office renders as today (zero behavior change). */
-  tvShowOffices?: boolean;
-  /** Which office map/cast theme the pixel office renders. Only honored when
-   *  `tvShowOffices` is on; otherwise the office theme is used. Unbuilt show
-   *  themes fall back to 'office' in the loader. */
-  officeTheme?: 'office' | 'friends' | 'brooklyn99' | 'siliconvalley' | 'got' | 'hogwarts';
   /** Per-CLI-provider local/self-hosted base URL (Ollama/LM Studio/vLLM, …) for the
    *  OpenCode/Crush/pi/qwen engines; applied at spawn (config-injection or proxy
    *  upstream). API KEYS are NOT stored here — they live write-only in the secret
@@ -297,25 +290,12 @@ export interface HarnessConfig {
   /** Per-CLI-provider default model slug, used to pre-fill the model picker. */
   providerDefaultModels?: Partial<Record<AgentProvider, string>>;
 
-  // ─── Legacy voice fields ───────────────────────────────────────────────────
-  /** Free Flow dictation + Realtime voice were removed in this fork. These stay
-   *  optional (no defaults, nothing reads them) so configs written by older
-   *  builds still load and round-trip unchanged. */
-  freeflowEnabled?: boolean;
-  groqApiKey?: string;
-  freeflowModel?: string;
-  realtimeVoiceEnabled?: boolean;
-  realtimeIdleDisconnectMs?: number;
-
   // ─── Triggers (src/shared/triggers.ts owns every type here) ────────────────
   /** Auto-compaction / auto-clearing of agent terminal context. Both halves ship
    *  in DEFAULT_CONTEXT_TRIGGER; `readConfig` deep-fills them, because the
    *  top-level merge below is one level deep and a half-written sub-object would
    *  otherwise reach consumers with `undefined` thresholds. */
   contextTrigger?: ContextTriggerConfig;
-  /** Peer messaging between teammates' clone nodes. Persistence + UI only today —
-   *  no transport service reads `apiKey` yet. */
-  orgTrigger?: OrgTriggerConfig;
   /** One-time guard for `migrateTriggersV1` (1h → 2h compact cadence). Set once the migration has run to completion. */
   triggersMigratedV1?: boolean;
 
@@ -363,13 +343,10 @@ const DEFAULTS: HarnessConfig = {
   notifications: false,
   strongKeepalive: false,
   multiWindow: true,
-  tvShowOffices: false,
-  officeTheme: 'office',
   // Triggers. These two are the ONLY object/array defaults that get handed
   // straight back out of `readConfig` for a config that never persisted them, so
   // `withTriggerDefaults` re-copies them on every read — see the note there.
   contextTrigger: DEFAULT_CONTEXT_TRIGGER,
-  orgTrigger: DEFAULT_ORG_TRIGGER,
   triggersMigratedV1: false,
   // Memory reflection — preventive; nobody is over threshold today, so it sits
   // dark until an agent's memory crosses one of these (the verify gate is the
@@ -399,7 +376,7 @@ function configPath(): string {
  * patched only `compact`) arrives missing sub-keys that DEFAULTS would have
  * supplied — the consumer then reads `undefined` where it expects a number and
  * the rule never fires. Second, that same shallow merge hands the literal
- * DEFAULT_CONTEXT_TRIGGER / DEFAULT_ORG_TRIGGER instances to every config that
+ * DEFAULT_CONTEXT_TRIGGER instance to every config that
  * didn't persist them, so one caller mutating what it read would rewrite the
  * defaults for the whole process — and for every config read afterwards.
  *
@@ -412,8 +389,7 @@ function withTriggerDefaults(cfg: HarnessConfig): HarnessConfig {
     contextTrigger: {
       compact: { ...DEFAULT_CONTEXT_TRIGGER.compact, ...cfg.contextTrigger?.compact },
       clear: { ...DEFAULT_CONTEXT_TRIGGER.clear, ...cfg.contextTrigger?.clear }
-    },
-    orgTrigger: { ...DEFAULT_ORG_TRIGGER, ...cfg.orgTrigger }
+    }
   };
 }
 
@@ -475,8 +451,8 @@ export function readConfig(): HarnessConfig {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return withTriggerDefaults({ ...DEFAULTS });
     }
-    // Keys of removed features (Slack, webhooks, spending caps) are dropped on
-    // read, so the next write no longer carries them.
+    // Keys of removed features (Slack, webhooks, see REMOVED_CONFIG_KEY) are
+    // dropped on read, so the next write no longer carries them.
     for (const k of Object.keys(parsed)) {
       if (k.startsWith('slack') || k.startsWith('webhook') || REMOVED_CONFIG_KEY.test(k)) delete parsed[k];
     }
@@ -511,7 +487,7 @@ function normalizeStoredHomes(cfg: HarnessConfig): HarnessConfig {
 
 /** Announces every saved setting, so a screen showing one can update.
  *
- *  Settings, voice and notifications each save by their own route, and
+ *  Settings and notifications each save by their own route, and
  *  all of them end up writing the file below — so one subscription here covers
  *  every setting rather than the ones anybody remembered to wire up. */
 type ConfigWriteListener = (next: HarnessConfig) => void;

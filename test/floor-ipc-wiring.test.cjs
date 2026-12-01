@@ -20,8 +20,6 @@ test('roster IPC routes by the sending window (evt.sender.id)', () => {
   assert.doesNotMatch(write, /\broster\.write\(/, 'roster:write never reaches the legacy roster.json store');
   const readSync = handlerBody(source, "ipcMain.on('roster:readSync'");
   assert.doesNotMatch(readSync, /\broster\.read\(/);
-  const read = handlerBody(source, "ipcMain.handle('roster:read'");
-  assert.doesNotMatch(read, /\broster\.read\(/);
 });
 
 test('migrateLegacyRoster is awaited before the first createFloor( in whenReady', () => {

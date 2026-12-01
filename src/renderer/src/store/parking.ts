@@ -25,9 +25,7 @@ export function parkEntries(
       ...a,
       ptyId: undefined,
       status: 'idle' as const,
-      action: 'parked',
-      carrying: undefined,
-      currentStation: undefined
+      action: 'parked'
     }))
   );
   const parkedQueues: Record<string, unknown[]> = {};

@@ -88,18 +88,7 @@
     "effortUnsupported": "This provider does not take an effort level"
   },
   "commandBar": {
-    "free": "free",
-    "skill": "/skill",
-    "quick": "quick",
-    "placeholder": "Type a command",
-    "placeholderBusy": "Ada is working...",
-    "placeholderBlocked": "Ada needs you...",
-    "send": "send",
-    "busyNote": "Ada is mid-tool. Queue or hit pause.",
-    "blockedNote": "Approval needed."
-  },
-  "blockedBanner": {
-    "needsYou": "needs you"
+    "send": "send"
   },
   "costHud": {
     "tok": "tok"
@@ -292,23 +281,6 @@
     "ide": "IDE",
     "openTerminalAria": "Open a system terminal in this agent's folder"
   },
-  "settingsHero": {
-    "sponsoredBy": "Sponsored by",
-    "visit": "visit",
-    "whatsNew": "what's new",
-    "whatsNewTitle": "Show the release notes for the update you were last told about",
-    "starOnGitHub": "star on GitHub",
-    "reportProblem": "report a problem",
-    "fullChangelog": "full changelog →",
-    "announcement": "Announcement",
-    "proLaunch": "v0.5.0 launches with Ereboard Pro.",
-    "proCommunityFree": "Community stays free, stays open, and keeps getting updates.",
-    "proParagraph": "Pro ships with new features and integrations, with more posted throughout the year, and it stays ahead of Community, for power users who want the full potential of coding agents and agent harnesses. The Pro roadmap also includes a mobile app.",
-    "foundersWallTitle": "On the Founders' Wall?",
-    "foundersWallBody": "A month of Ereboard Pro free, then 50% off the annual plan. For the first 100 people on the wall.",
-    "seeTheWall": "see the wall",
-    "joinDiscord": "join Discord"
-  },
   "settings": {
     "title": "Settings",
     "changeHomeTitle": "Change home folder",
@@ -349,9 +321,6 @@
       "notifications": "Notifications",
       "desktopNotifications": "Desktop notifications",
       "desktopNotificationsDesc": "Native toasts when an agent finishes or needs your input.",
-      "maintenance": "Maintenance",
-      "autoCompact": "Scheduled auto-compact",
-      "autoCompactDesc": "Queue /compact for every agent on a schedule (hourly by default; interval in the Triggers tab). Off by default — long-running agents may overflow their context without it.",
       "autoUpdate": "Auto-update",
       "autoUpdateDesc": "Check GitHub releases and download updates in the background; you choose when to restart. Never restarts on its own.",
       "telemetry": "Anonymous usage stats",
@@ -406,15 +375,6 @@
       "addFiles": "add files…",
       "docCount": "{{count}} document indexed",
       "docCountPlural": "{{count}} documents indexed"
-    },
-    "connections": {
-      "mode": "Mode",
-      "organisation": "Organisation",
-      "orgKey": "Organisation key",
-      "orgKeyDesc": "How a teammate's install addresses yours.",
-      "apiKey": "API key",
-      "orgKeyPlaceholder": "paste your organisation key",
-      "orgConfigOnly": "Configuration only for now. The organisation messaging service does not exist yet, so a key here starts no transport — it is saved, shown in the Triggers tab, and waits."
     },
     "saved": "Saved",
     "saving": "Saving…",
@@ -850,51 +810,12 @@
       "secretNote": "These servers require an API key or credentials. Off by default — add your credentials and enable after consent."
     }
   },
-  "updatesSection": {
-    "title": "Updates",
-    "onVersion": "You're on v{{v}}",
-    "checkingDetail": "Checking for a newer release…",
-    "availableHeadline": "v{{version}} is available",
-    "availableDetail": "You're on v{{v}}. Download it now — you'll be asked to restart once it's ready.",
-    "downloadBtn": "Download v{{version}}",
-    "downloadingHeadline": "Downloading v{{version}}",
-    "downloadingDetail": "{{percent}}% done. You can keep working; the restart is yours to trigger.",
-    "downloadedHeadline": "v{{version}} is ready to install",
-    "downloadedDetail": "Restart Ereboard to finish updating from v{{v}}.",
-    "restartBtn": "Restart to update",
-    "manualDetail": "This install can't update itself — download it from the release page.",
-    "manualDetailReason": "This install can't update itself ({{reason}}) — download it from the release page.",
-    "openReleaseBtn": "Open release page",
-    "errorHeadline": "Update check failed",
-    "errorDetail": "{{message}} (you're on v{{v}}).",
-    "retryBtn": "Try again",
-    "latestHeadline": "v{{v}} is the latest version",
-    "latestDetail": "You're already up to date — nothing to install.",
-    "checkAgainBtn": "Check again",
-    "idleDetail": "Updates are checked automatically every 6 hours. Check now if you want to be sure.",
-    "checkBtn": "Check for updates",
-    "downloadManually": "download manually",
-    "downloadManuallyTitle": "Download the v{{version}} installer and replace the app yourself",
-    "manualDownloadingTitle": "<b>v{{version}} is downloading in your browser.</b>",
-    "manualDownloadingBody": "When it lands, quit this app, install the new version over the current one, open it and pick the same project. On {{os}}:"
-  },
   "triggersTab": {
     "intro": "Everything that can start work without you typing.",
     "schedules": "Schedules",
     "schedulesBlurb": "Run a prompt on a repeating clock.",
     "context": "Context",
-    "contextBlurb": "Compact or clear an agent as its context fills.",
-    "organisation": "Organisation",
-    "organisationBlurb": "Let a teammate's Ereboard message yours."
-  },
-  "orgSection": {
-    "acceptMessages": "Accept messages from your organisation",
-    "key": "Organisation key",
-    "keyPlaceholder": "paste your key",
-    "trust": "Trust",
-    "settingsOnly": "Settings only, for now. The org messaging service does not exist yet, so a key here starts no connection and nothing is sent or received. It is stored ready for when it does.",
-    "noKeyWarning": "This is switched on with no key set, so no teammate can reach you yet.",
-    "noKey": "no key"
+    "contextBlurb": "Compact or clear an agent as its context fills."
   },
   "contextSection": {
     "loading": "One sec…",
@@ -956,16 +877,6 @@
   "fileTree": {
     "loading": "loading…",
     "copyPathTitle": "Copy path to clipboard"
-  },
-  "fileEditor": {
-    "file": "File",
-    "edit": "edit",
-    "preview": "preview",
-    "editTitle": "Edit the source",
-    "previewTitle": "Rendered preview (of the saved file)",
-    "openInIde": "open in IDE",
-    "openInIdeTitle": "Open this file in the full IDE",
-    "closeTitle": "Close (Esc)"
   },
   "gitTab": {
     "notARepo": "Not a git repo.",

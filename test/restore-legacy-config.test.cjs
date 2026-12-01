@@ -1,10 +1,9 @@
 'use strict';
 
 /**
- * Fork perso (Task 2) — the office scene and its TV-show themes are gone, but
- * configs and saved teams written by older builds must still load: a config
- * carrying `tvShowOffices` / `officeTheme` reads without throwing, and every
- * cast `character` a saved agent may carry is still a known name.
+ * The office scene, its TV-show themes and the voice features are gone, but
+ * configs written by older builds must still load: a config carrying their keys
+ * reads without throwing, and the retired keys are dropped.
  */
 
 const test = require('node:test');
@@ -23,28 +22,28 @@ require.cache[electron] = {
   exports: { app: { getPath: () => userData } }
 };
 
-const { CAST, DEFAULT_CHARACTER } = loadTs('src/renderer/src/agents/cast.ts');
 const { readConfig } = loadTs('src/main/config.ts');
 
 test.after(() => { fs.rmSync(userData, { recursive: true, force: true }); });
 
-test('the cast roster: the default character is part of it', () => {
-  for (const name of ['durin', 'balin', 'ori', 'gimli']) {
-    assert.ok(CAST.some((c) => c.name === name), name);
-  }
-  assert.equal(DEFAULT_CHARACTER, 'balin');
-  assert.ok(CAST.some((c) => c.name === DEFAULT_CHARACTER));
-});
-
-test('a config persisted with tvShowOffices/officeTheme still loads', () => {
+test('a config persisted with office/voice/org keys still loads and drops them', () => {
   fs.writeFileSync(path.join(userData, 'config.json'), JSON.stringify({
     tvShowOffices: true,
     officeTheme: 'dunder',
+    freeflowEnabled: true,
+    freeflowModel: 'whisper',
+    groqApiKey: 'gsk_x',
+    realtimeVoiceEnabled: true,
+    realtimeIdleDisconnectMs: 1000,
+    orgTrigger: { enabled: true },
     triggersMigratedV1: true,
     defaultModel: 'legacy-model'
   }));
   let cfg;
   assert.doesNotThrow(() => { cfg = readConfig(); });
   assert.equal(cfg.defaultModel, 'legacy-model');
-  assert.equal(cfg.tvShowOffices, true);
+  for (const k of ['tvShowOffices', 'officeTheme', 'freeflowEnabled', 'freeflowModel', 'groqApiKey',
+    'realtimeVoiceEnabled', 'realtimeIdleDisconnectMs', 'orgTrigger']) {
+    assert.equal(k in cfg, false, k);
+  }
 });

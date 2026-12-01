@@ -16,7 +16,7 @@ import { forceLayout, type Positions } from './memoryGraph/forceLayout';
 
 /** The memory-graph tab: hive agents as nodes, messages as edges, an optional
  *  topic layer from each agent's memory file. SVG-rendered; colours and type
- *  come from the design tokens (tokens.css). See MEMORY_GRAPH_SPEC.md.
+ *  come from the design tokens (tokens.css).
  *
  *  All data comes from the existing preload bridge: store.agents + hiveLog +
  *  hiveMemory. No new IPC. Click an agent to jump to its memory; hover to peek. */
@@ -478,8 +478,7 @@ function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; labe
 
 const MARKER_ACTS: MessageAct[] = ['request', 'inform', 'propose', 'query', 'agree', 'refuse', 'done'];
 
-/** Speech-act → colour. Mirrors ACT_COLOR in MessageEnvelope.ts so the graph
- *  speaks the same visual language as the floor's flying envelopes. */
+/** Speech-act → colour, so each message edge shows its intent at a glance. */
 function actColor(act?: MessageAct): string {
   switch (act) {
     case 'request': return 'var(--cth-sky)';

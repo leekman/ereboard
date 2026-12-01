@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { floorRepo, useStore, type Agent, type QueuedMessage, type StationKind, type ToolKind } from '@/store/store';
+import { floorRepo, useStore, type Agent, type QueuedMessage } from '@/store/store';
 import {
   buildSpawnCommand,
   ASSISTANT_MODEL,
@@ -23,11 +23,10 @@ import { resolveGodName } from '../../../shared/godIdentity';
 import { resolveRestoreCwd, respawnTarget } from '@/store/respawn';
 import { acquireTerminal, resetTerminal, isTerminalAutomationSafe } from '@/components/terminalPool';
 import { canDeliverToAgent, deliverWithAcknowledgement, checkPrecondition } from './queueDelivery';
-import { CAST, DEFAULT_CHARACTER } from '@/agents/cast';
 import { GOD_ID, godPtyIdFor, isGodPtyId } from '@shared/ptyIds';
 import { floorHiveKey } from '@/store/floorPty';
 
-/** Accent palette for MAIN-spawned (voice-hired) agents — picked deterministically
+/** Accent palette for MAIN-spawned (god-hired) agents — picked deterministically
  *  from the agent id so the same agent always gets the same colour. Mirrors the
  *  AddAgentModal palette. */
 const SPAWN_ACCENTS = ['coral', 'mint', 'sky', 'lemon', 'lilac', 'peach'] as const;
@@ -46,7 +45,6 @@ function buildGodAgent(
   return {
     id: GOD_ID,
     name: godName,
-    character: 'durin',
     accent: 'lemon',
     description: 'god — runs the floor, triages requests, escalates only critical calls to you',
     project: 'hive',
@@ -55,7 +53,6 @@ function buildGodAgent(
     status: 'idle',
     action: 'running the floor',
     progress: 0,
-    currentStation: 'desk',
     ptyId: godPty,
     command: command.trim(),
     provider: godProvider,
@@ -225,38 +222,6 @@ function terminalWorkOrderPrompt(msg: {
     '- Work in your current cwd.',
     '- When done, report changes, validation, blockers, and next step in this terminal.'
   ].join('\n');
-}
-
-/** Tool name → where the avatar walks + what it carries. */
-const TOOL_STATION: Record<string, { station: StationKind; carry?: ToolKind }> = {
-  Read: { station: 'shelf', carry: 'Read' },
-  Edit: { station: 'desk', carry: 'Edit' },
-  Write: { station: 'desk', carry: 'Write' },
-  Bash: { station: 'terminal', carry: 'Bash' },
-  Grep: { station: 'shelf', carry: 'Grep' },
-  Glob: { station: 'shelf', carry: 'Glob' },
-  WebFetch: { station: 'web', carry: 'WebFetch' },
-  WebSearch: { station: 'web', carry: 'WebSearch' },
-  TodoWrite: { station: 'board', carry: 'TodoWrite' },
-  // #5A — delegating to a sub-agent reads as "handing off at the outbox".
-  Task: { station: 'mailbox', carry: 'TodoWrite' }
-};
-
-/** Resolve a tool name to its station/glyph. Falls back: any `mcp__*` tool →
- *  the MCP station (previously these silently sat at the desk, #5A gap); anything
- *  else → the desk. */
-function stationForTool(tool: string): { station: StationKind; carry?: ToolKind } {
-  if (TOOL_STATION[tool]) return TOOL_STATION[tool];
-  if (tool.startsWith('mcp__')) return { station: 'mcp', carry: 'MCP' };
-  // Heuristic fallback for non-Claude tool names (Antigravity sends run_command,
-  // ListDir, write_file, … — its hook names differ from Claude's exact tags).
-  // Match write/edit BEFORE read so "write_file" → desk, not shelf.
-  const t = tool.toLowerCase();
-  if (/command|bash|shell|exec|terminal|run_/.test(t)) return { station: 'terminal', carry: 'Bash' };
-  if (/web|fetch|browser|http|url/.test(t)) return { station: 'web', carry: 'WebFetch' };
-  if (/write|edit|create|patch|replace|apply/.test(t)) return { station: 'desk', carry: 'Write' };
-  if (/read|list|view|dir|glob|grep|search|find|file|cat|\bls\b/.test(t)) return { station: 'shelf', carry: 'Read' };
-  return { station: 'desk' };
 }
 
 /** At/above this window size an agent counts as "large context" and is judged
@@ -522,15 +487,14 @@ export function useHive(config: HarnessConfig | null): void {
       const blevel = breakerLevel.current[e.agentId];
       const breakerArmed = blevel === 'constrained' || blevel === 'stopped';
       // Hook events are the authoritative status source for real agents (the
-      // pty-stream parser only refines the on-floor action/station).
+      // pty-stream parser only refines the action line).
       if (e.event === 'PreCompact') {
         // #5C — agent entered /compact; show it's boxing up context, not frozen.
-        if (!breakerArmed) updateAgent(e.agentId, { status: 'compacting', action: 'compacting context', carrying: undefined });
+        if (!breakerArmed) updateAgent(e.agentId, { status: 'compacting', action: 'compacting context' });
       } else if (e.event === 'PostCompact') {
-        if (!breakerArmed) updateAgent(e.agentId, { status: 'working', action: 'resumed', carrying: undefined });
+        if (!breakerArmed) updateAgent(e.agentId, { status: 'working', action: 'resumed' });
       } else if (e.event === 'PreToolUse' && e.tool) {
-        const m = stationForTool(e.tool);
-        if (!breakerArmed) updateAgent(e.agentId, { status: 'working', currentStation: m.station, carrying: m.carry, action: `using ${e.tool}` });
+        if (!breakerArmed) updateAgent(e.agentId, { status: 'working', action: `using ${e.tool}` });
         useStore.getState().bumpToolCount(e.agentId); // usage proxy for the command center
       } else if (e.event === 'PostToolUse' || e.event === 'UserPromptSubmit') {
         // A turn is in progress (prompt submitted / tool just finished) — keep
@@ -544,16 +508,16 @@ export function useHive(config: HarnessConfig | null): void {
         // EXIT, so without this an agy worker would never register as idle and the
         // inbox-wake nudge (idle-only) could never reach it — its mail would sit
         // undrained. Treat it as idle; a follow-up tool/turn re-sets working.
-        if (!breakerArmed) updateAgent(e.agentId, { status: 'idle', action: 'idle', carrying: undefined });
+        if (!breakerArmed) updateAgent(e.agentId, { status: 'idle', action: 'idle' });
       } else if (e.event === 'Stop' || e.event === 'SubagentStop') {
         // A blocked Stop means the agent is being re-engaged to process its
         // inbox — it's NOT idle, so keep it working until it genuinely stops.
         if (e.blocked) {
-          if (!breakerArmed) updateAgent(e.agentId, { status: 'working', action: 'reading inbox', carrying: undefined });
+          if (!breakerArmed) updateAgent(e.agentId, { status: 'working', action: 'reading inbox' });
         } else {
           // A genuine stop clears any breaker override — the run is over.
           breakerLevel.current[e.agentId] = 'healthy';
-          updateAgent(e.agentId, { status: 'idle', action: 'idle', carrying: undefined });
+          updateAgent(e.agentId, { status: 'idle', action: 'idle' });
         }
       } else if (e.event === 'Notification' && !breakerArmed) {
         // Claude Code fires Notification for two very different situations:
@@ -578,7 +542,7 @@ export function useHive(config: HarnessConfig | null): void {
           updateAgent(e.agentId, { status: self.isGod ? 'blocked' : 'waiting' });
         } else {
           // Idle notification — responded, nothing to do. Linger, don't flag.
-          updateAgent(e.agentId, { status: 'idle', action: 'idle', carrying: undefined });
+          updateAgent(e.agentId, { status: 'idle', action: 'idle' });
         }
       }
     });
@@ -594,7 +558,7 @@ export function useHive(config: HarnessConfig | null): void {
       const { updateAgent, agents } = useStore.getState();
       if (!agents.some((a) => a.id === s.agentId)) return;
       if (s.level === 'constrained' || s.level === 'stopped') {
-        updateAgent(s.agentId, { status: 'looping', action: s.reason || 'breaker armed', carrying: undefined });
+        updateAgent(s.agentId, { status: 'looping', action: s.reason || 'breaker armed' });
       }
       // 'healthy'/'steering' clear the pin; the next hook event refreshes status.
     });
@@ -704,7 +668,7 @@ export function useHive(config: HarnessConfig | null): void {
         if ((bootGraceUntil.current[a.id] ?? 0) > now) continue;
         const last = lastOut[a.ptyId];
         if (typeof last === 'number' && last > 0 && now - last > QUIESCE_IDLE_MS) {
-          updateAgent(a.id, { status: 'idle', action: 'idle', carrying: undefined });
+          updateAgent(a.id, { status: 'idle', action: 'idle' });
         }
       }
     }, QUIESCE_POLL_MS);
@@ -956,22 +920,9 @@ export function useHive(config: HarnessConfig | null): void {
     return () => { unsub(); if (debounce) clearTimeout(debounce); clearInterval(iv); };
   }, [config?.onboardingComplete]);
 
-  // 5b) Pipe hive tasks addressed to non-Claude agents (e.g. Codex) into their
-  //     terminal queues. When main routes a message to a non-claude provider it
-  //     emits 'hive:enqueueToAgent' instead of bouncing; we enqueue the raw
-  //     task text here so effect #4 types it into the REPL when the agent idles.
-  //     No inbox nudge, no /compact — just the verbatim subject+body text.
-  useEffect(() => {
-    if (!config?.onboardingComplete) return;
-    return window.cth.onHiveEnqueue?.((msg) => {
-      if (!msg?.targetId || !msg?.text?.trim()) return;
-      useStore.getState().enqueueMessage(msg.targetId, msg.text.trim());
-    });
-  }, [config?.onboardingComplete]);
-
-  // 5b) MAIN-initiated roster changes (rt-5 voice spawn/kill). The renderer store is
-  //     only mutated by renderer-initiated hires (AddAgentModal); a voice hire/kill
-  //     runs in MAIN (spawnAgentCore / teardownPty, owner=null) and would otherwise
+  // 5b) MAIN-initiated roster changes (god-hired workers, spawn/kill). The renderer
+  //     store is only mutated by renderer-initiated hires (AddAgentModal); a main-side
+  //     hire/kill runs in MAIN (spawnAgentCore / teardownPty, owner=null) and would otherwise
   //     be invisible on the floor. Main broadcasts; we build/archive the card here.
   useEffect(() => {
     if (!config?.onboardingComplete) return;
@@ -979,18 +930,6 @@ export function useHive(config: HarnessConfig | null): void {
       if (!rec?.id) return;
       // addAgent is idempotent, but bail early if the renderer already carded it.
       if (useStore.getState().agents.some((a) => a.id === rec.id)) return;
-      // An explicit character wins; otherwise infer it from the name, which is
-      // what makes "spawn one called Ori" land on the Ori avatar with
-      // nothing else asked for. The explicit field covers what inference cannot
-      // express: an agent named something else that should still look like a
-      // particular character. Unknown values fall through to the inference rather
-      // than breaking the card.
-      const castMember = (q?: string) =>
-        q ? CAST.find((m) => m.name === q || m.displayName.toLowerCase() === q)?.name : undefined;
-      const character =
-        castMember(rec.character?.trim().toLowerCase()) ??
-        castMember((rec.name || rec.id).toLowerCase()) ??
-        DEFAULT_CHARACTER;
       // Accent is otherwise hashed from the worker id, which is stable but not
       // choosable. An unrecognised accent keeps the hash.
       const askedAccent = SPAWN_ACCENTS.find((a) => a === rec.accent?.trim().toLowerCase());
@@ -1000,7 +939,6 @@ export function useHive(config: HarnessConfig | null): void {
       const agent: Agent = {
         id: rec.id,
         name: rec.name || rec.id,
-        character,
         accent: askedAccent ?? SPAWN_ACCENTS[h],
         description: rec.role || 'a fresh harness',
         project,
@@ -1009,7 +947,6 @@ export function useHive(config: HarnessConfig | null): void {
         status: 'idle',
         action: 'starting up',
         progress: 0,
-        currentStation: 'desk',
         ptyId: rec.ptyId ?? rec.id,
         command: rec.command,
         provider: rec.provider as Agent['provider'],

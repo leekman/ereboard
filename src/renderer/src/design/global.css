@@ -84,11 +84,8 @@ input, textarea, [contenteditable='true'] {
 ::-webkit-scrollbar-thumb:hover { background: var(--cth-ink-500); background-clip: padding-box; }
 ::-webkit-scrollbar-corner { background: transparent; }
 
-/* commit-graph (open-source git visualiser) */
-/* Commit history. The `* { font-family: … !important }` blanket that used to live
-   here existed to reach inside the third-party commit-graph widget; the rows are
-   ours now, so fonts are set per element and the override would only fight the
-   monospace on hashes and timestamps. */
+/* Commit history (git/CommitGraph.tsx). Fonts are set per element so the
+   monospace on hashes and timestamps is not overridden. */
 .cth-commit-graph {
   background: var(--cth-paper-100);
   font-family: var(--cth-font-ui);

@@ -1,4 +1,4 @@
-// Design tokens — single source of truth. Mirrors tokens.css for non-styled consumers (Pixi).
+// Design tokens — single source of truth. Mirrors tokens.css for non-styled consumers.
 // Any change here must also update tokens.css.
 
 export const colors = {
@@ -62,28 +62,8 @@ export const type = {
   mono: '"SF Mono", ui-monospace, SFMono-Regular, Menlo, "JetBrains Mono", Consolas, "PingFang SC", "Microsoft YaHei", "Noto Sans Mono CJK SC", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", monospace'
 } as const;
 
-export const tileSize = 32; // px — the world is built from 32×32 tiles
-
 export type AccentColorName =
   | 'coral' | 'mint' | 'sky' | 'lemon' | 'lilac' | 'peach';
-
-export const accentByName: Record<AccentColorName, number> = {
-  coral: colors.accent.coral,
-  mint:  colors.accent.mint,
-  sky:   colors.accent.sky,
-  lemon: colors.accent.lemon,
-  lilac: colors.accent.lilac,
-  peach: colors.accent.peach
-};
-
-export const accentLightByName: Record<AccentColorName, number> = {
-  coral: colors.accent.coralLight,
-  mint:  colors.accent.mintLight,
-  sky:   colors.accent.skyLight,
-  lemon: colors.accent.lemonLight,
-  lilac: colors.accent.lilacLight,
-  peach: colors.accent.peachLight
-};
 
 // Convert 0xRRGGBB to "#RRGGBB"
 export function hex(c: number): string {

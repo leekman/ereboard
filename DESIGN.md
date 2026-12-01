@@ -1,6 +1,6 @@
 # Ereboard — Design System
 
-> **Fork perso :** ce document décrit le design upstream ; le fork suit `docs/superpowers/specs/2026-11-05-ui-perso-design.md` (chantier 4).
+> **Fork perso :** ce document décrit le design upstream. Les parties pixel art / SNES (personnages, scène de bureau, bordures pixel) sont historiques : l'UI actuelle suit le style sobre Geist à filets fins (hairline) décrit dans `docs/superpowers/specs/2026-11-05-ui-perso-design.md`. Les tokens restent la source de vérité (section 16).
 
 > The aesthetic is **Animal Crossing × Earthbound × SNES menu UI**. Pixel-snapped, chunky, friendly. Every UI element should feel like it could appear in a Nintendo game from 1995–2005. This document is canonical: any new component must derive from these tokens.
 
@@ -696,8 +696,8 @@ Min window: 1280 × 800. Right panel collapses below 1024 to bottom drawer.
 
 All tokens live in two synced files:
 
-- `src/renderer/design/tokens.css` — CSS custom properties for use in any styled element.
-- `src/renderer/design/tokens.ts` — TypeScript objects for use in Pixi.js and inline styles.
+- `src/renderer/src/design/tokens.css` — CSS custom properties for use in any styled element.
+- `src/renderer/src/design/tokens.ts` — TypeScript objects for use in inline styles.
 
 Both files import from a single source-of-truth `tokens.json` at build time (future work). For MVP, hand-keep them in sync.
 

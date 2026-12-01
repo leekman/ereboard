@@ -2,12 +2,6 @@ import { useState, useEffect, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { agentModels, type HarnessConfig } from '@/store/config';
 import { useStore } from '@/store/store';
-import {
-  CLONE_NODE_BLURB,
-  TRIGGER_MODES,
-  type OrgTriggerConfig,
-  type TriggerMode
-} from '@shared/triggers';
 import { PixelPanel } from './PixelPanel';
 import { PixelButton } from './PixelButton';
 import { SetupPanel } from './SetupPanel';
@@ -33,19 +27,6 @@ export interface SettingsModalProps {
    *  the tab that actually holds the field, rather than making the user hunt. */
   initialSection?: Section;
 }
-
-/**
- * The triggers IPC surface. `src/preload/index.ts` is owned by another lane and
- * these methods are landing there in parallel, so `CthApi` doesn't declare them
- * yet — read them off a narrow local view instead of widening the preload
- * contract from the renderer. Every call site wraps them in try/catch, which also
- * covers the window in which a method is still missing at runtime.
- */
-interface TriggersApi {
-  getOrgTrigger: () => Promise<OrgTriggerConfig>;
-  setOrgTrigger: (cfg: OrgTriggerConfig) => Promise<{ ok: boolean; error?: string }>;
-}
-const triggersApi = (): TriggersApi => window.cth as unknown as TriggersApi;
 
 /** Pixel-aesthetic text input, mirroring AddAgentModal's inputStyle. */
 const inputStyle: CSSProperties = {
@@ -90,12 +71,8 @@ const sectionHead = {
   fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '16px',
   color: 'var(--cth-ink-500)', marginBottom: 10
 } as const;
-/** Same heading, tight under a section that supplies its own spacing. */
-const sectionHeadTight = { ...sectionHead, marginBottom: 2 } as const;
 /** Same heading with no bottom margin at all. */
 const sectionHeadFlush = { ...sectionHead, marginBottom: 0 } as const;
-/** The 2px rule between Settings sections. */
-const sectionRule = { height: 2, background: 'var(--cth-ink-300)' } as const;
 
 export type Section = 'General' | 'Prerequisites' | 'Agents & Models' | 'Autonomy & Budgets' | 'Connections' | 'Memory & Knowledge' | 'Storage';
 const NAV_SECTIONS: Section[] = ['General', 'Prerequisites', 'Agents & Models', 'Autonomy & Budgets', 'Connections', 'Memory & Knowledge', 'Storage'];
@@ -154,21 +131,16 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
    * Now every setting that goes through `updateConfig` is STAGED here and
    * written by the footer Save, in a single call.
    *
-   * Two things stay immediate, on purpose, and they are not settings:
-   *   - API keys, which go to the write-only secret broker. Nothing can read
-   *     one back to diff it, so there is no staged value to hold.
-   *   - Free Flow, which arms a global hotkey in main. Staging that would leave
-   *     the hotkey and the checkbox disagreeing until you pressed Save.
+   * API keys stay immediate, on purpose: they go to the write-only secret
+   * broker. Nothing can read one back to diff it, so there is no staged value
+   * to hold.
    */
   const [pending, setPending] = useState<Partial<HarnessConfig>>({});
-  /** Auto-compact lives inside the missions array, so it is resolved at save
-   *  time against the config on disk rather than staged as a whole array. */
-  const [autoCompactPending, setAutoCompactPending] = useState<boolean | null>(null);
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveNote, setSaveNote] = useState('');
   /** True once a control that USED to persist on click has been changed. Only
    *  those need the close guard: the text fields always needed a Save. */
-  const dirty = Object.keys(pending).length > 0 || autoCompactPending !== null;
+  const dirty = Object.keys(pending).length > 0;
   const stage = (patch: Partial<HarnessConfig>): void =>
     setPending((prev) => ({ ...prev, ...patch }));
 
@@ -266,17 +238,8 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
         ...budgetPatch(),
         ...pending
       };
-      if (autoCompactPending !== null) {
-        // Read-modify-write against disk, not against a stale copy: another
-        // window (or main) may have edited a different mission meanwhile.
-        const cfg = await window.cth.getConfig();
-        patch.missions = (cfg.missions ?? []).map((m) =>
-          m.id === 'compact-maintenance' ? { ...m, enabled: autoCompactPending } : m
-        );
-      }
       await window.cth.updateConfig(patch);
       setPending({});
-      setAutoCompactPending(null);
       setSaveNote(t('settings.saved'));
       setTimeout(() => setSaveNote(''), 1800);
     } catch (e) {
@@ -290,13 +253,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     if (dirty && !window.confirm(t('settings.unsavedWarning'))) return;
     onClose();
   };
-
-  // --- Organisation trigger (peer messaging; configuration only for now) ------
-  const orgTrigger = useStore((s) => s.orgTrigger);
-  const setOrgTriggerStore = useStore((s) => s.setOrgTrigger);
-  const [showOrgKey, setShowOrgKey] = useState(false);
-  const [orgBusy, setOrgBusy] = useState(false);
-  const [orgNote, setOrgNote] = useState('');
 
   // ─── Knowledge Graph (enterprise multimodal context for agents) ───────────
   const [kgEnabled, setKgEnabled] = useState<boolean>(
@@ -333,18 +289,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     finally { setKgBusy(false); }
   };
 
-  // ─── Scheduled auto-compact — the compact-maintenance mission's enabled flag.
-  // The mission itself stays the single source of truth (the Triggers tab edits
-  // the same field); this is just a General-section shortcut. Default OFF (v0.3.4).
-  const [autoCompactOn, setAutoCompactOn] = useState<boolean>(
-    (config.missions ?? []).some((m) => m.id === 'compact-maintenance' && m.enabled)
-  );
-  const toggleAutoCompact = async () => {
-    const next = !autoCompactOn;
-    setAutoCompactOn(next);
-    setAutoCompactPending(next);
-  };
-
   // Re-seed every editable field from the on-disk config when the modal opens.
   // App's `config` prop is loaded once and never refreshed after a save, so
   // without this the saved budget / velocity values show blank on reopen.
@@ -360,34 +304,8 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     }).catch(() => { /* keep prop-seeded values */ });
     window.cth.kgStatus().then((s) => { if (alive) setKgDocCount(s.docCount); })
       .catch(() => { /* status unavailable */ });
-    // Triggers: re-read main and push the result into the shared mirror. App
-    // already seeded it at launch; this catches anything the Triggers tab (or
-    // another window) changed since, and is the ONLY place Settings reads them —
-    // every render below comes off the store.
-    void (async () => {
-      try {
-        const org = await triggersApi().getOrgTrigger();
-        if (alive && org) useStore.getState().setOrgTrigger(org);
-      } catch { /* ditto */ }
-    })();
     return () => { alive = false; };
   }, []);
-
-  // --- Organisation trigger handlers ---
-  /** Mirror first (so the Triggers tab is live), then persist. Keystroke edits pass `persist: false` and commit on blur. */
-  const applyOrg = async (next: OrgTriggerConfig, persist = true) => {
-    setOrgTriggerStore(next);
-    if (!persist) return;
-    setOrgBusy(true); setOrgNote('');
-    try {
-      const res = await triggersApi().setOrgTrigger(next);
-      if (res && res.ok === false) { setOrgNote(res.error ?? 'could not save'); return; }
-      setOrgNote('saved');
-      setTimeout(() => setOrgNote(''), 1500);
-    } catch (e) {
-      setOrgNote(e instanceof Error ? e.message : String(e));
-    } finally { setOrgBusy(false); }
-  };
 
   const reset = async () => {
     setBusy(true);
@@ -723,35 +641,10 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                         </div>
                       </div>
 
-                      <div style={{ height: 1, background: 'var(--cth-ink-300)' }} />
-
-                      {/* Scheduled auto-compact (compact-maintenance mission) */}
-                      <div>
-                        <div style={sectionHead}>
-                          {t('settings.general.maintenance')}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
-                              {t('settings.general.autoCompact')}
-                            </span>
-                            <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                              {t('settings.general.autoCompactDesc')}
-                            </span>
-                          </div>
-                          <PixelButton
-                            variant={autoCompactOn ? 'primary' : 'secondary'}
-                            size="sm"
-                            onClick={toggleAutoCompact}
-                          >
-                            {autoCompactOn ? t('common.on') : t('common.off')}
-                          </PixelButton>
-                        </div>
-                      </div>
                     </>
                   )}
 
-                  {/* AGENTS & MODELS — what powers the office */}
+                  {/* AGENTS & MODELS — what powers the agents */}
                   {/* PREREQUISITES — the external tools the app leans on and
                       whether this machine has them. It was a Command Center tab,
                       which was the wrong home: it is machine-wide state, not
@@ -992,89 +885,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                       {/* Connected-services registry (generic, registry-driven).
                           Leads the section. */}
                       <IntegrationsRegistry />
-
-                      <div style={sectionRule} />
-
-                      {/* Organisation trigger — teammates messaging this clone node.
-                          Persisted + mirrored; no transport reads the key yet. */}
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                        <div style={sectionHeadTight}>
-                          {t('settings.connections.organisation')}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
-                              {t('settings.connections.orgKey')}
-                            </span>
-                            <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                              {t('settings.connections.orgKeyDesc')}
-                            </span>
-                          </div>
-                          <PixelButton
-                            variant={orgTrigger.enabled ? 'primary' : 'secondary'}
-                            size="sm"
-                            onClick={() => { void applyOrg({ ...orgTrigger, enabled: !orgTrigger.enabled }); }}
-                            disabled={orgBusy}
-                          >
-                            {orgTrigger.enabled ? t('common.on') : t('common.off')}
-                          </PixelButton>
-                        </div>
-
-                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <span style={labelStyle}>{t('settings.connections.apiKey')}</span>
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <input
-                              type={showOrgKey ? 'text' : 'password'}
-                              value={orgTrigger.apiKey}
-                              onChange={(e) => { void applyOrg({ ...orgTrigger, apiKey: e.target.value }, false); }}
-                              onBlur={() => { void applyOrg(orgTrigger); }}
-                              placeholder={t('settings.connections.orgKeyPlaceholder')}
-                              style={{ ...inputStyle, fontFamily: 'var(--cth-font-mono)' }}
-                            />
-                            <PixelButton
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => setShowOrgKey((v) => !v)}
-                              disabled={!orgTrigger.apiKey}
-                            >
-                              {showOrgKey ? t('common.hide') : t('common.show')}
-                            </PixelButton>
-                          </div>
-                        </label>
-
-                        <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                          {CLONE_NODE_BLURB}
-                        </span>
-
-                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, width: 200 }}>
-                          <span style={labelStyle}>{t('settings.connections.mode')}</span>
-                          <select
-                            value={orgTrigger.mode}
-                            onChange={(e) => { void applyOrg({ ...orgTrigger, mode: e.target.value as TriggerMode }); }}
-                            style={inputStyle}
-                          >
-                            {TRIGGER_MODES.map((m) => (
-                              <option key={m.value} value={m.value}>{m.label}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                          {TRIGGER_MODES.find((m) => m.value === orgTrigger.mode)?.blurb ?? ''}
-                        </span>
-
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                          <PixelButton variant="ghost" size="sm" onClick={() => { void applyOrg(orgTrigger); }} disabled={orgBusy}>
-                            {t('common.save')}
-                          </PixelButton>
-                          {orgNote && (
-                            <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>{orgNote}</span>
-                          )}
-                        </div>
-
-                        <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                          {t('settings.connections.orgConfigOnly')}
-                        </span>
-                      </div>
 
                     </>
                   )}

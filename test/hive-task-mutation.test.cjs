@@ -52,7 +52,7 @@ test('patching a stale UI card preserves a concurrently appended webhook card', 
   const webhook = card('webhook-1', {
     webhook: { tokenHash: 'a'.repeat(64) }
   });
-  assert.equal(hive.addTask(webhook), true);
+  hive.writeTasks([...tasks(hive), webhook]);
 
   staleQuestion.humanQA[0].a = 'Option B';
   staleQuestion.humanQA[0].answeredAt = '2026-08-15T08:00:01.000Z';
@@ -63,12 +63,10 @@ test('patching a stale UI card preserves a concurrently appended webhook card', 
   assert.equal(tasks(hive)[1].webhook.tokenHash, 'a'.repeat(64));
 });
 
-test('atomic add is idempotent and delete removes only the named card', (t) => {
+test('delete removes only the named card', (t) => {
   const hive = floor(t);
-  hive.writeTasks([card('existing')]);
+  hive.writeTasks([card('existing'), card('new')]);
 
-  assert.equal(hive.addTask(card('new')), true);
-  assert.equal(hive.addTask(card('new', { title: 'duplicate' })), false);
   assert.equal(hive.deleteTask('existing'), true);
   assert.equal(hive.deleteTask('missing'), false);
 

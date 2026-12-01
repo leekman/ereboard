@@ -77,13 +77,9 @@ test('the section heading is defined once, not written out seventeen times', () 
   assert.equal(inline.length, 1, `${inline.length} inline copies remain — only the const should define it`);
 });
 
-test('the divider between Connections sections is defined once too', () => {
-  assert.match(MODAL, /const sectionRule = \{/);
-  const inline = MODAL.match(/\{\{ height: 2, background: 'var\(--cth-ink-300\)' \}\}/g) ?? [];
-  assert.equal(inline.length, 0, 'an inline divider survived the extraction');
-});
-
 test('the Slack and webhook controls are gone from Connections', () => {
   assert.doesNotMatch(MODAL, /slack/i, 'the Slack controls are gone');
   assert.doesNotMatch(MODAL, /webhook/i, 'the webhook controls are gone');
+  assert.doesNotMatch(MODAL, /orgTrigger|OrgTrigger/, 'the Organisation trigger is gone');
+  assert.doesNotMatch(MODAL, /compact-maintenance/, 'the retired auto-compact shortcut is gone');
 });

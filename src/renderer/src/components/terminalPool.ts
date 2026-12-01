@@ -620,12 +620,12 @@ function leaseWebglRenderer(entry: TerminalEntry): void {
  *  underlying context lingers past the addon that owned it (xterm/xterm.js#6068).
  *  On a floor where agents are switched repeatedly, each switch disposes one
  *  renderer and leases another, so these orphan contexts pile up until Chromium
- *  hits its live-context cap (~16) and evicts an older one — often the office
- *  floor's own context — blacking out a terminal or the scene. Losing the context
+ *  hits its live-context cap (~16) and evicts an older one — blacking out
+ *  another terminal. Losing the context
  *  ourselves frees it immediately instead of waiting on GC.
  *
  *  Scoped to THIS terminal's element and matched by an active webgl2 context, so
- *  it can never touch another terminal's or the scene's context. Returns null when
+ *  it can never touch another terminal's context. Returns null when
  *  no live webgl2 canvas is present (the DOM renderer is in use, or it is gone). */
 function webglContextOf(term: Terminal): WebGL2RenderingContext | null {
   const el = term.element;
@@ -704,9 +704,8 @@ function disableArabicRendering(entry: TerminalEntry): void {
  *  rendering unshaped, left-to-right — which reads as the feature not working
  *  rather than as a scoping rule.
  *
- *  It UPGRADES IN PLACE rather than rebuilding. The office scene can be rebuilt
- *  on a language switch (a8292697) because it is derived from state we still
- *  hold; a terminal cannot, because its scrollback exists only in xterm's own
+ *  It UPGRADES IN PLACE rather than rebuilding. A terminal cannot be rebuilt
+ *  on a language switch, because its scrollback exists only in xterm's own
  *  buffer and the pty will not resend it — recreating one would silently eat
  *  the user's history. Dropping the WebGL lease is enough: `releaseWebglRenderer`
  *  hands painting to the DOM renderer with the buffer, the pty subscription and

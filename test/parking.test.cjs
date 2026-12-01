@@ -14,7 +14,7 @@ const agent = (id, extra = {}) => ({
 test('parkEntries: met de côté les workers, garde worktree/workdir, transfère les files', () => {
   const agents = [
     agent('god', { isGod: true, ptyId: 'pty-god' }),
-    agent('a', { ptyId: 'pty-a', worktreePath: '/wt/a', workdir: 'apps/web', contextTokens: 5, recentAssistantText: 'x', carrying: 'file' }),
+    agent('a', { ptyId: 'pty-a', worktreePath: '/wt/a', workdir: 'apps/web', contextTokens: 5, recentAssistantText: 'x' }),
     agent('b', { ptyId: 'pty-b', worktreePath: '/wt/b', workdir: 'apps/api' })
   ];
   const queues = { god: [{ id: 'q0' }], a: [{ id: 'q1' }], b: [{ id: 'q2' }, { id: 'q3' }] };
@@ -27,7 +27,6 @@ test('parkEntries: met de côté les workers, garde worktree/workdir, transfère
   for (const p of r.parked) {
     assert.equal(p.ptyId, undefined);
     assert.equal(p.status, 'idle');
-    assert.equal(p.carrying, undefined);
     assert.equal('contextTokens' in p, false);
     assert.equal('recentAssistantText' in p, false);
   }

@@ -88,18 +88,7 @@
     "effortUnsupported": "هذا المزوّد لا يقبل مستوى جهد"
   },
   "commandBar": {
-    "free": "حر",
-    "skill": "/مهارة",
-    "quick": "سريع",
-    "placeholder": "اكتب أمرًا",
-    "placeholderBusy": "Ada تعمل الآن...",
-    "placeholderBlocked": "Ada بحاجة إليك...",
-    "send": "إرسال",
-    "busyNote": "Ada في منتصف أداة. أضِف إلى الطابور أو اضغط إيقاف مؤقت.",
-    "blockedNote": "مطلوب موافقة."
-  },
-  "blockedBanner": {
-    "needsYou": "بحاجة إليك"
+    "send": "إرسال"
   },
   "costHud": {
     "tok": "رمز"
@@ -292,23 +281,6 @@
     "ide": "بيئة التطوير",
     "openTerminalAria": "افتح طرفية نظام في مجلد هذا الوكيل"
   },
-  "settingsHero": {
-    "sponsoredBy": "برعاية",
-    "visit": "زيارة",
-    "whatsNew": "ما الجديد",
-    "whatsNewTitle": "اعرض ملاحظات إصدار التحديث الذي أُخبرت عنه آخر مرة",
-    "starOnGitHub": "ضع نجمة على GitHub",
-    "reportProblem": "أبلغ عن مشكلة",
-    "fullChangelog": "سجل التغييرات الكامل ←",
-    "announcement": "إعلان",
-    "proLaunch": "الإصدار v0.5.0 يُطلَق مع Ereboard Pro.",
-    "proCommunityFree": "تبقى نسخة المجتمع مجانية ومفتوحة وتستمر في تلقّي التحديثات.",
-    "proParagraph": "تأتي Pro بميزات وتكاملات جديدة، ويُضاف المزيد على مدار السنة، وتبقى متقدّمة على نسخة المجتمع، لمن يريد أقصى ما تقدّمه وكلاء البرمجة ومنصّاتها. وتشمل خارطة طريق Pro تطبيقًا للهاتف أيضًا.",
-    "foundersWallTitle": "على حائط المؤسِّسين؟",
-    "foundersWallBody": "شهر مجاني من Ereboard Pro، ثم خصم 50% على الخطة السنوية. لأول 100 شخص على الحائط.",
-    "seeTheWall": "شاهد الحائط",
-    "joinDiscord": "انضم إلى Discord"
-  },
   "settings": {
     "title": "الإعدادات",
     "changeHomeTitle": "تغيير مجلد المنزل",
@@ -349,9 +321,6 @@
       "notifications": "الإشعارات",
       "desktopNotifications": "إشعارات سطح المكتب",
       "desktopNotificationsDesc": "إشعارات أصلية عندما ينتهي وكيل أو يحتاج إلى ردّك.",
-      "maintenance": "الصيانة",
-      "autoCompact": "ضغط تلقائي مجدوَل",
-      "autoCompactDesc": "يضيف ‎/compact إلى طابور كل وكيل وفق جدول (كل ساعة افتراضيًا؛ الفاصل في تبويب المشغّلات). معطّل افتراضيًا — قد تفيض ذاكرة الوكلاء طويلة العمل من دونه.",
       "autoUpdate": "التحديث التلقائي",
       "autoUpdateDesc": "يتحقّق من إصدارات GitHub وينزّل التحديثات في الخلفية؛ وأنت تختار متى تُعيد التشغيل. لا يُعيد التشغيل من تلقاء نفسه أبدًا.",
       "telemetry": "إحصاءات استخدام مجهولة",
@@ -406,15 +375,6 @@
       "addFiles": "أضف ملفات…",
       "docCount": "{{count}} مستند مفهرَس",
       "docCountPlural": "{{count}} مستندات مفهرَسة"
-    },
-    "connections": {
-      "mode": "الوضع",
-      "organisation": "المؤسسة",
-      "orgKey": "مفتاح المؤسسة",
-      "orgKeyDesc": "كيف تُخاطِب نسخةُ زميلك نسختَك.",
-      "apiKey": "مفتاح API",
-      "orgKeyPlaceholder": "الصق مفتاح مؤسستك",
-      "orgConfigOnly": "إعداد فقط في الوقت الحالي. خدمة مراسلة المؤسسة غير موجودة بعد، لذا لا يبدأ المفتاح هنا أي نقل — بل يُحفَظ ويُعرَض في تبويب المشغّلات وينتظر."
     },
     "saved": "حُفِظ",
     "saving": "جارٍ الحفظ…",
@@ -850,51 +810,12 @@
       "secretNote": "تتطلّب هذه الخوادم مفتاح API أو بيانات اعتماد. معطّلة افتراضيًا — أضف بياناتك ثم فعّلها بعد الموافقة."
     }
   },
-  "updatesSection": {
-    "title": "التحديثات",
-    "onVersion": "أنت على الإصدار v{{v}}",
-    "checkingDetail": "جارٍ البحث عن إصدار أحدث…",
-    "availableHeadline": "الإصدار v{{version}} متاح",
-    "availableDetail": "أنت على v{{v}}. نزّله الآن — وسيُطلَب منك إعادة التشغيل حين يجهز.",
-    "downloadBtn": "نزّل v{{version}}",
-    "downloadingHeadline": "جارٍ تنزيل v{{version}}",
-    "downloadingDetail": "اكتمل {{percent}}%. يمكنك مواصلة العمل؛ وإعادة التشغيل قرارك أنت.",
-    "downloadedHeadline": "الإصدار v{{version}} جاهز للتثبيت",
-    "downloadedDetail": "أعِد تشغيل Ereboard لإتمام التحديث من v{{v}}.",
-    "restartBtn": "أعِد التشغيل للتحديث",
-    "manualDetail": "لا تستطيع هذه النسخة تحديث نفسها — نزّلها من صفحة الإصدارات.",
-    "manualDetailReason": "لا تستطيع هذه النسخة تحديث نفسها ({{reason}}) — نزّلها من صفحة الإصدارات.",
-    "openReleaseBtn": "افتح صفحة الإصدار",
-    "errorHeadline": "فشل التحقّق من التحديثات",
-    "errorDetail": "{{message}} (أنت على v{{v}}).",
-    "retryBtn": "حاول مجددًا",
-    "latestHeadline": "v{{v}} هو أحدث إصدار",
-    "latestDetail": "أنت محدَّث بالفعل — لا شيء لتثبيته.",
-    "checkAgainBtn": "تحقّق مجددًا",
-    "idleDetail": "يُتحقَّق من التحديثات تلقائيًا كل 6 ساعات. تحقّق الآن إن أردت التأكّد.",
-    "checkBtn": "تحقّق من التحديثات",
-    "downloadManually": "نزّل يدويًا",
-    "downloadManuallyTitle": "نزّل مثبّت v{{version}} واستبدل التطبيق بنفسك",
-    "manualDownloadingTitle": "<b>يجري تنزيل v{{version}} في متصفّحك.</b>",
-    "manualDownloadingBody": "عند اكتماله، أغلق هذا التطبيق، وثبّت الإصدار الجديد فوق الحالي، ثم افتحه واختر المشروع نفسه. على {{os}}:"
-  },
   "triggersTab": {
     "intro": "كل ما يمكنه بدء العمل دون أن تكتب أنت شيئًا.",
     "schedules": "الجدولة",
     "schedulesBlurb": "شغّل مطالبة على ساعة متكرّرة.",
     "context": "السياق",
-    "contextBlurb": "اضغط سياق وكيل أو امسحه كلما امتلأ.",
-    "organisation": "المؤسسة",
-    "organisationBlurb": "دع نسخة Ereboard لدى زميلك تراسل نسختك."
-  },
-  "orgSection": {
-    "acceptMessages": "قبول الرسائل من مؤسستك",
-    "key": "مفتاح المؤسسة",
-    "keyPlaceholder": "الصق مفتاحك",
-    "trust": "الثقة",
-    "settingsOnly": "إعدادات فقط، في الوقت الحالي. خدمة مراسلة المؤسسة غير موجودة بعد، لذا لا يبدأ المفتاح هنا أي اتصال ولا يُرسَل أو يُستقبَل شيء. يُخزَّن جاهزًا لحين توفّرها.",
-    "noKeyWarning": "هذا مفعّل بلا مفتاح، لذا لا يستطيع أي زميل الوصول إليك بعد.",
-    "noKey": "بلا مفتاح"
+    "contextBlurb": "اضغط سياق وكيل أو امسحه كلما امتلأ."
   },
   "contextSection": {
     "loading": "لحظة…",
@@ -956,16 +877,6 @@
   "fileTree": {
     "loading": "جارٍ التحميل…",
     "copyPathTitle": "نسخ المسار إلى الحافظة"
-  },
-  "fileEditor": {
-    "file": "ملف",
-    "edit": "تحرير",
-    "preview": "معاينة",
-    "editTitle": "تحرير المصدر",
-    "previewTitle": "معاينة معروضة (للملف المحفوظ)",
-    "openInIde": "فتح في بيئة التطوير",
-    "openInIdeTitle": "افتح هذا الملف في بيئة التطوير الكاملة",
-    "closeTitle": "إغلاق (Esc)"
   },
   "gitTab": {
     "notARepo": "ليس مستودع git.",

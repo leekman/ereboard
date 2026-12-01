@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import type { AccentColorName } from '@/design/tokens';
-import type { CastName } from '@/agents/cast';
 import type { StatusKind } from '@/components/PixelBadge';
 import type { AgentProvider } from '@shared/agentProvider';
 import type { HireManifest } from '@shared/hire';
@@ -11,7 +10,6 @@ import {
   finishCurrentHire,
   type HireReviewQueue
 } from '@shared/hireQueue';
-import { DEFAULT_ORG_TRIGGER, type OrgTriggerConfig } from '@shared/triggers';
 import { isCompactionCommand } from '@shared/providerAutomation';
 import { preferredAgentRole } from '@shared/agentRole';
 import { isInboxNudge } from '@shared/hiveNudge';
@@ -19,13 +17,6 @@ import { parkEntries } from './parking';
 import { refocusAfterRemoval, focusOnLoad, restoreFocus } from './focusMode';
 import { chooseRosterSource } from './rosterSource';
 import type { FloorScope, SavedTeam } from '@/components/scopeFlow';
-
-export type ToolKind =
-  | 'Read' | 'Edit' | 'Write' | 'Bash' | 'WebFetch' | 'WebSearch'
-  | 'Grep' | 'Glob' | 'TodoWrite' | 'MCP';
-
-export type StationKind =
-  | 'shelf' | 'terminal' | 'web' | 'board' | 'mailbox' | 'mcp' | 'desk';
 
 export interface BlockReason {
   summary: string;                 // short headline shown on banner
@@ -42,14 +33,12 @@ export interface BlockReason {
 export interface Agent {
   id: string;
   name: string;
-  /** which Office character represents this agent on the floor */
-  character: CastName;
   accent: AccentColorName;
   /** persistent job / hire one-liner — same string as hive registry `role`.
    *  Live status belongs on `status` / `action`, never here. */
   description: string;
   project: string;
-  /** legacy field — populated only for the seeded mock agents */
+  /** legacy field, always '' (kept for persisted rosters) */
   tmuxTarget: string;
   cwd: string;
   /** Sous-projet de travail, relatif au repo de l'étage (monorepo). */
@@ -60,8 +49,6 @@ export interface Agent {
   status: StatusKind;
   action: string;
   progress: number;
-  currentStation?: StationKind;
-  carrying?: ToolKind;
   /** latest assistant message, streamed character-by-character in the sidebar */
   recentAssistantText?: string;
   /** epoch ms — used to drive the typewriter so identical strings still re-stream */
@@ -272,12 +259,12 @@ interface State {
   /** Drop one agent from the restorable list (it was respawned or dismissed). */
   removeRestorableAgent: (id: string) => void;
   reorderAgents: (fromId: string, toId: string) => void; // move agent fromId into toId's slot (AgentStrip drag-reorder) and persist the new order
-  /** One-shot request to open a Command-Center tab (e.g. clicking the office
-   *  task board → 'tasks'). `seq` makes repeated identical requests distinct. */
+  /** One-shot request to open a Command-Center tab (e.g. the task detail →
+   *  'floor'). `seq` makes repeated identical requests distinct. */
   ccTabRequest: { tab: string; seq: number } | null;
   requestCommandCenterTab: (tab: string) => void;
-  /** The task whose detail overlay is open (rendered app-wide over the office
-   *  floor — the card content grows: contracts, deps, the human Q&A trail). */
+  /** The task whose detail overlay is open (rendered app-wide over the main
+   *  view — the card content grows: contracts, deps, the human Q&A trail). */
   taskDetailId: string | null;
   openTaskDetail: (id: string) => void;
   closeTaskDetail: () => void;
@@ -293,11 +280,6 @@ interface State {
    *  composer) doesn't eat what the user was typing. */
   drafts: Record<string, string>;
   setDraft: (agentId: string, text: string) => void;
-  /** Mirror of config.orgTrigger (peer messaging between teammates' clone nodes).
-   *  Editable from Settings and the Triggers tab, both rendering off this
-   *  mirror; `apiKey` stays in memory for the surfaces that display it masked. Configuration only for now: no transport reads the key yet. */
-  orgTrigger: OrgTriggerConfig;
-  setOrgTrigger: (cfg: OrgTriggerConfig) => void;
   /** Park a message for an agent. Returns nothing; the flush loop delivers it.
    *  `meta.instruction`, when set, is what gets typed into the PTY instead of
    *  `text` (UI/card surfaces still show `text`). */
@@ -481,7 +463,7 @@ function persistAgents(agents: Agent[], selectedId: string | null): void {
  *  the volatile set rather than the durable set on purpose — a new durable field
  *  then persists by default instead of being silently dropped. */
 const VOLATILE_AGENT_FIELDS = new Set<keyof Agent>([
-  'status', 'action', 'progress', 'currentStation', 'carrying',
+  'status', 'action', 'progress',
   'recentAssistantText', 'recentTextTs', 'blockReason',
   'contextTokens', 'contextLimit', 'lastPrompt'
 ]);
@@ -497,30 +479,41 @@ function persistedSlice(
   key: string,
   fromFile: unknown[] | undefined
 ): PersistedAgent[] {
-  if (useFileRoster) return Array.isArray(fromFile) ? (fromFile as PersistedAgent[]) : [];
+  if (useFileRoster) return Array.isArray(fromFile) ? dropLegacyFields(fromFile) : [];
   if (!useLocalFallback) return [];
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as PersistedAgent[]) : [];
+    return Array.isArray(parsed) ? dropLegacyFields(parsed) : [];
   } catch {
     return [];
   }
+}
+
+/** Fields an older build persisted for the retired pixel office (avatar sprite,
+ *  station, carried tool). Dropped on load so the next write no longer carries them. */
+const LEGACY_AGENT_FIELDS = ['character', 'currentStation', 'carrying'];
+
+function dropLegacyFields(list: unknown[]): PersistedAgent[] {
+  return list.map((a) => {
+    if (!a || typeof a !== 'object') return a as PersistedAgent;
+    const copy = { ...(a as Record<string, unknown>) };
+    for (const k of LEGACY_AGENT_FIELDS) delete copy[k];
+    return copy as unknown as PersistedAgent;
+  });
 }
 
 function loadPersistedAgents(): Agent[] {
   try {
     const parsed = persistedSlice(LS_AGENTS, fileRoster?.agents);
     if (!parsed.length) return [];
-    // Reset volatile run-state; the PTY stream / mock loop will repopulate it.
+    // Reset volatile run-state; the PTY stream will repopulate it.
     return parsed.map((a) => ({
       ...a,
       progress: 0,
       status: 'idle',
       action: 'reconnecting…',
-      currentStation: 'desk',
-      carrying: undefined,
       recentTextTs: Date.now(),
     }));
   } catch {
@@ -546,9 +539,7 @@ function loadPersistedArchived(): Agent[] {
       ...a,
       archived: true,
       status: 'idle',
-      ptyId: undefined,
-      carrying: undefined,
-      currentStation: undefined
+      ptyId: undefined
     }));
   } catch {
     return [];
@@ -577,9 +568,7 @@ function loadPersistedRestorable(): Agent[] {
     // No live process — clear run-state; the spawn recipe fields are what matter.
     return parsed.map((a) => ({
       ...a,
-      status: 'idle',
-      carrying: undefined,
-      currentStation: undefined
+      status: 'idle'
     }));
   } catch {
     return [];
@@ -802,7 +791,7 @@ export const useStore = create<State>((set, get) => ({
   addAgent: (agent) =>
     set((s) => {
       // Idempotent by id: a MAIN-initiated spawn broadcast (hive:agentSpawned, e.g.
-      // a voice hire) and a renderer-initiated hire (AddAgentModal) can both call
+      // a god-hired worker) and a renderer-initiated hire (AddAgentModal) can both call
       // addAgent for the same id — never render a duplicate card. The first writer
       // (richer local record) wins; the broadcast is a no-op for it.
       if (s.agents.some((a) => a.id === agent.id)) return s;
@@ -858,9 +847,7 @@ export const useStore = create<State>((set, get) => ({
         archived: true,
         ptyId: undefined,
         status: 'idle',
-        action: 'archived',
-        carrying: undefined,
-        currentStation: undefined
+        action: 'archived'
       };
       const archivedAgents = [...s.archivedAgents.filter((a) => a.id !== id), archivedEntry];
       const { [id]: _feedGone, ...feeds } = s.feeds;
@@ -930,8 +917,6 @@ export const useStore = create<State>((set, get) => ({
   // A copy, not the shared DEFAULT_ORG_TRIGGER instance — main takes the same
   // care (withTriggerDefaults), and handing the module-level default out is how
   // one careless mutation rewrites the default for everyone.
-  orgTrigger: { ...DEFAULT_ORG_TRIGGER },
-  setOrgTrigger: (cfg) => set({ orgTrigger: cfg }),
   enqueueMessage: (agentId, text, meta) =>
     set((s) => {
       const trimmed = text.trim();

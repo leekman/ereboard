@@ -3,7 +3,6 @@
 //   - agents:   useStore(s => s.agents)
 //   - log:      window.cth.hiveLog(200)   (we read kind:'message' entries)
 //   - memories: window.cth.hiveMemory(id) per agent (only when topics are on)
-// See MEMORY_GRAPH_SPEC.md §3–§5.
 
 import type { AccentColorName } from '@/design/tokens';
 import type { StatusKind } from '@/components/PixelBadge';

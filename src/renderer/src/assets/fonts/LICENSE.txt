@@ -1,8 +1,8 @@
 Bundled fonts and their licenses
 ================================
 
-Ereboard ships three font files inside the application bundle, in
-src/renderer/src/assets/fonts/. They are NOT ours. All three are licensed under
+Ereboard ships two font files inside the application bundle, in
+src/renderer/src/assets/fonts/. They are NOT ours. Both are licensed under
 the SIL Open Font License, Version 1.1, whose full text follows the attributions
 below. The OFL requires this notice to travel with every copy of the software.
 
@@ -10,13 +10,6 @@ below. The OFL requires this notice to travel with every copy of the software.
     Geist (latin subset, variable, weights 400 to 700)
     Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
     Taken from @fontsource-variable/geist 5.3.0 (files/geist-latin-wght-normal.woff2)
-
-  inter-latin-var.woff2
-    Inter (latin subset, variable, weights 400 to 700)
-    Copyright (c) 2016 The Inter Project Authors
-    https://github.com/rsms/inter
-    No longer used by the app chrome; still the source of the release-drop
-    iframe's embedded sans face (src/shared/dropFonts.ts, scripts/gen-drop-fonts.mjs).
 
   jetbrains-mono-latin-var.woff2
     JetBrains Mono (latin subset, variable, weights 400 to 700)

@@ -4,8 +4,8 @@ import { TaskDetail, parseTasks, type HiveTask } from './TasksKanban';
 
 /**
  * App-wide host for the task detail: whoever calls store.openTaskDetail(id) —
- * a kanban card, the sticky note on an agent's strip card, a floor prop —
- * gets the SAME big overlay rendered over the office floor. Keeps its own
+ * a kanban card, the sticky note on an agent's strip card —
+ * gets the SAME big overlay rendered over the main view. Keeps its own
  * 5s ledger poll so an open detail stays fresh while the god edits cards.
  */
 

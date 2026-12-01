@@ -37,7 +37,7 @@ SPÉCIFICATION D'UN AGENT (ereboard/hire@1) — objet JSON avec ces clés (en an
 - "workdir": optionnel, ≤ 200 caractères, chemin relatif à la racine du repo (sous-projet d'un monorepo), sans ".." ni chemin absolu
 - "skills": ≤ 8 ids parmi : eb-hive-sync, eb-fetch-summarize, eb-audit
 - "mcpServers": ≤ 8 ids parmi : sequential-thinking (safe-readonly), time (safe-readonly), fetch (safe-readonly), context7 (safe-readonly), filesystem (safe-readonly), git (safe-readonly), github-token (secret), db (secret), email-calendar (secret), search-with-key (secret)
-- Ne PAS renseigner `character`, `accent`, `author`, `homepage`.
+- Ne PAS renseigner `accent`, `author`, `homepage`.
 - "why": ≤ 200 caractères, pourquoi cet agent est utile à ce projet (champ en plus du manifeste).
 
 ANALYSE DU PREMIER TOUR :

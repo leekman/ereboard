@@ -1,15 +1,14 @@
 import {
   DEFAULT_CONTEXT_TRIGGER,
   type ContextRule,
-  type ContextTriggerConfig,
-  type OrgTriggerConfig
+  type ContextTriggerConfig
 } from '@shared/triggers';
 
 /**
  * TRIGGER IPC — the renderer's side of the trigger config surface.
  *
  * Thin on purpose: `window.cth` already types every call (preload bridges
- * `triggers:*` and `org:*`), so this module exists only for the two things a
+ * `triggers:*`), so this module exists only for the two things a
  * raw invoke does not do — deep-fill a half-written context rule before it
  * reaches a number input, and turn a rejected read into "keep what you have"
  * rather than "adopt nothing".
@@ -47,19 +46,4 @@ export async function getContextTrigger(): Promise<ContextTriggerConfig> {
  *  pattern for config writes across the Command Center. */
 export function setContextTrigger(cfg: ContextTriggerConfig): void {
   void window.cth.setContextTrigger(cfg).catch(() => { /* optimistic */ });
-}
-
-/* ───────────────────────────── organisation ──────────────────────────────── */
-
-/** `null` on failure; the store mirror stands. */
-export async function getOrgTrigger(): Promise<OrgTriggerConfig | null> {
-  try {
-    return (await window.cth.getOrgTrigger()) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export function setOrgTrigger(cfg: OrgTriggerConfig): void {
-  void window.cth.setOrgTrigger(cfg).catch(() => { /* optimistic */ });
 }

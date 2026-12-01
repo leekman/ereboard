@@ -29,7 +29,6 @@ interface Snapshot {
   paused: boolean;
   halted: boolean;
   autoDeliveryPaused: boolean;
-  gatedTools: string[];
   pendingSteers: number;
 }
 

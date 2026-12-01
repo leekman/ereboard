@@ -49,8 +49,6 @@ export interface HireManifest {
   description?: string;
   /** The standing goal/mission text pre-filled into the goal field. */
   goal?: string;
-  /** Office cast sprite id (e.g. 'dwalin'); unknown values fall back to default. */
-  character?: string;
   /** Accent color name (e.g. 'mint'); unknown values fall back to default. */
   accent?: string;
   /** Which CLI the role is designed for. Default: the user's default provider. */
@@ -101,7 +99,6 @@ export const HIRE_LIMITS = {
   name: 40,
   description: 200,
   goal: 4000,
-  character: 24,
   accent: 24,
   model: 80,
   author: 80,
@@ -222,7 +219,6 @@ export function validateHireManifest(raw: unknown): HireValidation {
   const name = capped(o.name, HIRE_LIMITS.name, 'name', errors, true);
   const description = capped(o.description, HIRE_LIMITS.description, 'description', errors);
   const goal = capped(o.goal, HIRE_LIMITS.goal, 'goal', errors);
-  const character = capped(o.character, HIRE_LIMITS.character, 'character', errors)?.toLowerCase();
   const accent = capped(o.accent, HIRE_LIMITS.accent, 'accent', errors)?.toLowerCase();
   const model = capped(o.model, HIRE_LIMITS.model, 'model', errors);
   if (model !== undefined && !MODEL_RE.test(model)) {
@@ -366,7 +362,7 @@ export function validateHireManifest(raw: unknown): HireValidation {
     ok: true,
     errors: [],
     consentRequired: consentRequired.length > 0 ? consentRequired : undefined,
-    manifest: { spec: HIRE_SPEC_V1, name, description, goal, character, accent, provider, model, effort, commandFlags, capabilities, isolate, author, homepage, skills, mcpServers, workdir }
+    manifest: { spec: HIRE_SPEC_V1, name, description, goal, accent, provider, model, effort, commandFlags, capabilities, isolate, author, homepage, skills, mcpServers, workdir }
   };
 }
 

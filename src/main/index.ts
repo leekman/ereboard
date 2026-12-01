@@ -23,7 +23,7 @@ import { normalizeWeekly, weeklyDelayMs } from '../shared/weeklySchedule';
 import {
   getBranch, runGit, getStatus, getLog, getBranches, getAheadBehind, isRepo, getDiff, mainRepoRoot,
   addWorktree, removeWorktree, worktreeHasUnintegratedWork, worktreeIsGcSafe,
-  getLogGraph, getCommitFiles, getFileAtRev, compareRefs, listWorktrees, checkoutRef
+  getLogGraph, getCommitFiles, getFileAtRev, compareRefs, checkoutRef
 } from './git';
 import { readFloorScope, writeFloorScope, listTeams, saveTeam, touchTeam, forgetTeam } from './teamStore';
 import { detectSubprojects, resolveWorkdir, rootHasManifest, type Subproject } from './subprojects';
@@ -49,10 +49,10 @@ import { KnowledgeManager } from './knowledge';
 import { PersistStore } from './db';
 import { readAgentUsage, readContextTokens, seedSessionTranscript, resolveSessionCwd, projectDir } from './transcript';
 import { readConversation } from './conversation';
-import { listIssues, listCIRuns } from './github';
+import { listIssues } from './github';
 import {
-  DEFAULT_CONTEXT_TRIGGER, DEFAULT_ORG_TRIGGER,
-  type ContextRule, type ContextTriggerConfig, type OrgTriggerConfig, type TriggerMode
+  DEFAULT_CONTEXT_TRIGGER,
+  type ContextRule, type ContextTriggerConfig
 } from '../shared/triggers';
 import { TelemetryCollector } from './telemetry';
 import { IntegrationBroker } from './integrationBroker';
@@ -501,8 +501,7 @@ const telemetry = new TelemetryCollector({
   // summing every transcript in a (routinely shared) cwd.
   resolveSessionId: (agentId, hiveKey) => runtimeOwningAgent(agentId, hiveKey)?.hive.lastSession(agentId)
 });
-// Usage provider (Seam 1) — the INTEGRATION swap: Ori's telemetry collector (#7)
-// IS the provider, replacing Lane A's interim StubUsageProvider. Same
+// Usage provider (Seam 1): the telemetry collector IS the provider. Same
 // getAgentUsage(agentId) pull seam, so the breaker + cost ledger consumers are
 // untouched; telemetry has a transcript fallback built in, so it works before any
 // live OTel arrives.
@@ -697,7 +696,7 @@ function teardownPty(rt: HarnessRuntime, id: string, opts: { keepWorktree?: bool
   // A worker whose isolation failed (non-repo cwd) has no worktree to gate above —
   // still clear its tracking entry so the controller stops watching a dead PTY.
   if (workerRec) rt.liveWorkers.delete(workerRec.workerId);
-  // Archive the dead worker's floor card (mirrors killAgent's voice-kill path;
+  // Archive the dead worker's floor card (mirrors the main-initiated kill path;
   // the renderer's archiveAgent is a no-op if the card is already gone). NOT
   // done for regular agents: their kill flows already manage their own card.
   // Pas en mise de côté : le renderer archiverait l'agent et perdrait sa file.
@@ -2237,7 +2236,7 @@ function createFloor(opts: { floor?: boolean; repoRoot?: string; host?: number |
       // the user is away. Don't.
       backgroundThrottling: false,
       // Each floor gets its OWN persistent session partition → isolated
-      // localStorage so floors never share or stomp each other's office state.
+      // localStorage so floors never share or stomp each other's state.
       // The primary keeps the DEFAULT session so existing persisted state loads.
       ...(isFloor ? { partition: `persist:floor-${++floorSeq}` } : {})
     }
@@ -2914,7 +2913,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
     // Permission posture (D9): only a GUI hire (Add Agent) builds its command
     // through buildSpawnCommand, which bakes autoMode's bypass flag into the
     // command STRING before this function ever sees it. A main-only spawn (the
-    // ephemeral-worker watcher, a voice hire) skips that step entirely, so it
+    // ephemeral-worker watcher) skips that step entirely, so it
     // previously reached here with neither the flag nor any equivalent — every
     // other Claude spawn path got the user's autoMode posture and this one
     // didn't. argsWithAutoModeFlag is idempotent (a GUI spawn's args already has
@@ -3533,7 +3532,6 @@ function rekeyHiveState(oldHome: string, newHome: string): void {
     const next = rekeyPausedAgents(paused, oldKey, newKey);
     if (next.length !== paused.length || next.some((e, i) => e !== paused[i])) writeConfig({ autoDeliveryPausedAgents: next });
   } catch (e) { console.error('[hive] rekey paused agents:', e); }
-  try { persist.rekeyHistory(oldKey, newKey); } catch (e) { console.error('[hive] rekey command_history:', e); }
   try {
     const merged = mergeLastRun(contextRunMap(oldKey), contextRunMap(newKey));
     contextLastRun.set(newKey, merged);
@@ -3745,10 +3743,6 @@ ipcMain.handle('storage:remove', async (_evt, paths: unknown, confirmed: unknown
   catch (e) { return { error: String(e) }; }
 });
 
-ipcMain.handle('git:worktrees', (_evt, cwd: unknown) => {
-  if (typeof cwd !== 'string') return { error: 'invalid args' };
-  return listWorktrees(cwd);
-});
 ipcMain.handle('git:checkout', async (_evt, cwd: unknown, ref: unknown, detach: unknown) => {
   if (typeof cwd !== 'string' || typeof ref !== 'string') return { ok: false, error: 'invalid args' };
   // Guard: never swap files under an actively-working agent. Objective signal
@@ -3787,7 +3781,6 @@ ipcMain.on('floor:hiveKeySync', (evt) => {
   const home = senderHomeSync(evt.sender);
   evt.returnValue = home ? harnessKey(home) : null;
 });
-ipcMain.handle('roster:read', (evt) => senderRoster(evt.sender)?.read() ?? null);
 ipcMain.handle('roster:write', (evt, snap: unknown) => {
   const store = senderRoster(evt.sender);
   if (!store || floorWritesBlocked.has(evt.sender.id)) return { ok: false, error: 'no floor repo' };
@@ -4314,15 +4307,6 @@ ipcMain.handle('hive:send', async (evt, partial: Partial<HiveMessage>, from: unk
   const msg = rt.hive.send(partial ?? {}, sender);
   return { ok: true, message: msg };
 });
-ipcMain.handle('hive:addTask', async (evt, task: unknown) => {
-  if (!task || typeof task !== 'object' || Array.isArray(task)
-    || typeof (task as { id?: unknown }).id !== 'string') {
-    return { ok: false, error: 'invalid task' };
-  }
-  const rt = await runtimeForSenderReady(evt.sender);
-  if (!rt?.hive.enabled()) return { ok: false, error: 'no hive' };
-  return { ok: rt.hive.addTask(task as HiveTask) };
-});
 ipcMain.handle('hive:patchTask', async (evt, id: unknown, patch: unknown) => {
   if (typeof id !== 'string' || !id || !patch || typeof patch !== 'object' || Array.isArray(patch)) {
     return { ok: false, error: 'invalid task patch' };
@@ -4336,13 +4320,6 @@ ipcMain.handle('hive:deleteTask', async (evt, id: unknown) => {
   const rt = await runtimeForSenderReady(evt.sender);
   if (!rt?.hive.enabled()) return { ok: false, error: 'no hive' };
   return { ok: rt.hive.deleteTask(id) };
-});
-ipcMain.handle('hive:setArchived', async (evt, id: unknown, archived: unknown) => {
-  if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  const rt = await runtimeForSenderReady(evt.sender);
-  if (!rt?.hive.enabled()) return { ok: false, error: 'no hive' };
-  rt.hive.setArchived(id, archived === true);
-  return { ok: true };
 });
 ipcMain.handle('hive:patchAgentRole', async (evt, id: unknown, role: unknown) => {
   if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
@@ -4572,31 +4549,6 @@ ipcMain.handle('clipboard:saveImage', async () => {
   }
 });
 
-// ─── IPC: command history (SQLite — every prompt submitted to an agent) ──────
-// The hive is the sender's (never a renderer-supplied value).
-ipcMain.handle('history:add', (evt, payload: unknown) => {
-  const p = (payload ?? {}) as { agentId?: unknown; cwd?: unknown; text?: unknown };
-  if (typeof p.agentId !== 'string' || typeof p.text !== 'string') return { ok: false, error: 'invalid args' };
-  const rt = runtimeForSender(evt.sender);
-  if (!rt) return { ok: false, error: 'no hive' };
-  try {
-    persist.addHistory({ harness: rt.key, agentId: p.agentId, cwd: typeof p.cwd === 'string' ? p.cwd : null, text: p.text });
-    return { ok: true };
-  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
-});
-ipcMain.handle('history:list', (evt, agentId: unknown, limit: unknown) => {
-  const rt = runtimeForSender(evt.sender);
-  return !rt ? [] : persist.listHistory(
-    rt.key,
-    typeof agentId === 'string' && agentId ? agentId : undefined,
-    typeof limit === 'number' ? limit : undefined
-  );
-});
-ipcMain.handle('history:search', (evt, query: unknown, limit: unknown) => {
-  const rt = runtimeForSender(evt.sender);
-  return !rt ? [] : persist.searchHistory(rt.key, typeof query === 'string' ? query : '', typeof limit === 'number' ? limit : undefined);
-});
-
 // ─── IPC: quit confirmation ─────────────────────────────────────────────────
 /** Tear the harness down and quit. Shared by the hard "kill all & quit" path
  *  and the closing-time conclusion (after the god confirmed the floor saved). */
@@ -4640,18 +4592,6 @@ ipcMain.handle('app:cancelClose', () => {
   // The modal closes on the renderer side; main has nothing to undo.
 });
 
-// Open a new floor (independent office window). Gated by the multiWindow flag
-// inside openFloor(); returns whether a window opened so a renderer button can
-// reflect availability. The app-menu "New Floor" item calls openFloor() directly.
-ipcMain.handle('window:newFloor', () => {
-  const floor = openFloor();
-  return { ok: floor != null };
-});
-// Open a new floor as a tab of the sender floor's host (multiWindow-gated).
-ipcMain.handle('window:newTab', (evt) => {
-  const floor = openTab(tabs.hostOf(evt.sender.id) ?? undefined);
-  return { ok: floor != null };
-});
 
 // A floor reports its pending « ask me » count: badge on its tab.
 ipcMain.on('floor:askCount', (evt, n: unknown) => {
@@ -4914,12 +4854,6 @@ ipcMain.handle('control:resume', async (evt, agentId: unknown) => {
   ctl.resume(agentId);
   return ctl.snapshot(agentId);
 });
-ipcMain.handle('control:gateTool', async (evt, agentId: unknown, tool: unknown, on: unknown) => {
-  const ctl = (await runtimeForSenderReady(evt.sender))?.control;
-  if (typeof agentId !== 'string' || typeof tool !== 'string' || !ctl) return null;
-  ctl.gateTool(agentId, tool, on === true);
-  return ctl.snapshot(agentId);
-});
 ipcMain.handle('control:steer', async (evt, agentId: unknown, text: unknown) => {
   const ctl = (await runtimeForSenderReady(evt.sender))?.control;
   if (typeof agentId !== 'string' || typeof text !== 'string' || !ctl) return null;
@@ -4995,11 +4929,6 @@ ipcMain.handle('github:issues', (_evt, cwd: unknown) =>
   typeof cwd === 'string' ? listIssues(cwd) : { ok: false, error: 'no cwd' }
 );
 
-// ─── IPC: GitHub CI status watcher (gh CLI) ──────────────────────────────────
-ipcMain.handle('github:ciRuns', (_evt, cwd: unknown) =>
-  typeof cwd === 'string' ? listCIRuns(cwd) : { ok: false, error: 'no cwd' }
-);
-
 // ─── IPC: desktop notifications toggle ──────────────────────────────────────
 ipcMain.handle('app:setNotifications', (_evt, val) => writeConfig({ notifications: val === true }));
 
@@ -5056,40 +4985,6 @@ function sanitizeContextRule(patch: Partial<ContextRule> | undefined, current: C
   };
 }
 
-function isTriggerMode(v: unknown): v is TriggerMode {
-  return v === 'strict' || v === 'allow-all' || v === 'communication-only';
-}
-
-// ─── IPC: Triggers — organisation (persistence only; no transport yet) ──────
-ipcMain.handle('org:getTrigger', () => readConfig().orgTrigger ?? DEFAULT_ORG_TRIGGER);
-ipcMain.handle('org:setTrigger', (_evt, arg: unknown) => {
-  const current = readConfig().orgTrigger ?? DEFAULT_ORG_TRIGGER;
-  const p = (arg ?? {}) as Partial<OrgTriggerConfig>;
-  // PERSIST ONLY — the peer messaging service does not exist yet, so nothing
-  // reads `apiKey` beyond the settings surface that shows it. Deliberately no
-  // start/stop, no network, no side effect of any kind.
-  const next: OrgTriggerConfig = {
-    apiKey: typeof p.apiKey === 'string' ? p.apiKey.trim() : current.apiKey,
-    enabled: typeof p.enabled === 'boolean' ? p.enabled : current.enabled,
-    mode: isTriggerMode(p.mode) ? p.mode : current.mode
-  };
-  writeConfig({ orgTrigger: next });
-  return next;
-});
-
-// App self-knowledge (Settings hero card) — version + the newest CHANGELOG
-// sections. Read-only; ships CHANGELOG.md with the app.
-ipcMain.handle('app:info', () => {
-  let changelog = '';
-  for (const p of [join(app.getAppPath(), 'CHANGELOG.md'), join(process.cwd(), 'CHANGELOG.md')]) {
-    try { changelog = readFileSync(p, 'utf8'); if (changelog) break; } catch { /* try next */ }
-  }
-  const top = changelog
-    ? changelog.split(/\n## /).slice(1, 3).map((s) => `## ${s}`).join('\n').slice(0, 8000)
-    : '';
-  return { version: app.getVersion(), changelog: top };
-});
-
 // ─── god-triggered ephemeral workers ──────────────────────────────────
 // god drops a spawn-request JSON into HIVE_ROOT/spawn-requests/; MAIN polls that
 // queue (same cadence + atomic-rename archival as the hive router — reliability
@@ -5111,16 +5006,8 @@ interface SpawnRequest {
   cwd?: string;                                        // repo the worker (and its worktree) runs in
   name?: string;                                       // display name
   isolate?: boolean;                                   // default true (fresh worktree)
-  // Appearance on the office floor. Both optional and both validated renderer-side
-  // against the real cast and accent lists, so a bad value degrades to the default
-  // rather than breaking the card.
-  //
-  // Naming a worker after a cast member ALREADY gets you their avatar: the floor
-  // card infers it from the name. These two exist for the case that inference
-  // cannot express, an agent called something else that should still look like a
-  // particular character, and picking the accent instead of taking the one hashed
-  // from the worker id.
-  character?: string;
+  // Card colour on the floor. Optional and validated renderer-side against the
+  // accent list, so a bad value degrades to the hashed default.
   accent?: string;
 }
 
@@ -5304,7 +5191,7 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
   if (!res.ok) { integrationBroker.revoke(workerPtyId); fail(`spawn failed — ${res.error ?? 'unknown error'}`); return; }
 
   // A god-hired worker is a MAIN-initiated spawn, so the renderer would never
-  // card it on its own (same reason as the voice-spawn broadcast): without this
+  // card it on its own: without this
   // the worker is invisible on the floor, never enters the roster, and after a
   // restart nothing offers to restore it. The card rides the normal agent
   // lifecycle from here — teardownPty broadcasts the matching archive. A card
@@ -5323,7 +5210,6 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
       command: launch.command,
       role: meta.role,
       worktreePath: res.worktreePath,
-      character: typeof raw.character === 'string' ? raw.character : undefined,
       accent: typeof raw.accent === 'string' ? raw.accent : undefined,
       // A god-hired worker: a scope switch leaves it on the floor.
       ephemeral: true
@@ -5869,7 +5755,6 @@ function migrateAgentKeyedStores(): void {
       if (migrated.length !== paused.length || migrated.some((e, i) => e !== paused[i])) writeConfig({ autoDeliveryPausedAgents: migrated });
     }
   } catch (e) { console.error('[migrate] autoDeliveryPausedAgents:', e); }
-  try { persist.migrateCommandHistoryHarness(legacyKey); } catch (e) { console.error('[migrate] command_history:', e); }
 }
 
 app.whenReady().then(async () => {

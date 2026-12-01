@@ -258,10 +258,9 @@ export const INTEGRATION_TEMPLATES: IntegrationTemplate[] = [
   },
 
   // ─── First-wave YC tools (Fili, P2) ───────────────────────────────────────
-  // Per-tool auth model + high-value endpoint catalog: hive/docs/integration-templates.md.
   // Gmail / Google Calendar / Salesforce are intentionally NOT registered yet: they
   // authenticate via OAuth, and IntegrationAuthType has no `oauth2` (OAuth refresh is a
-  // v1 non-goal — spec §8). They are documented under "Pending: OAuth broker".
+  // v1 non-goal).
   {
     kind: 'custom-rest',
     label: 'Linear',

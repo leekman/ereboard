@@ -1,55 +1,26 @@
 /**
  * PersistStore — durable harness state in SQLite (better-sqlite3, synchronous).
  *
- * Phase A scope (the rest of the renderer state stays in localStorage for now):
- *   - kv:               scalar app state. Today: the main window's bounds.
- *   - command_history:  NET-NEW — every prompt the user submits to an agent.
+ *   - kv: scalar app state (window bounds, floor layout, context-trigger stamps).
  *
- * Lives in the Electron MAIN process (better-sqlite3 is native + synchronous);
- * the renderer reaches it over IPC. The DB file sits next to config.json under
- * app.getPath('userData'). WAL mode so reads never block the single writer.
+ * Lives in the Electron MAIN process (better-sqlite3 is native + synchronous).
+ * The DB file sits next to config.json under app.getPath('userData'). WAL mode
+ * so reads never block the single writer.
  *
  * Schema evolves via PRAGMA user_version migrations: an ordered array where
- * migration N runs when user_version < N+1, then bumps it. NEVER edit a shipped
- * migration — only append. Phases B/C (agents + message_queue mirror) and the
- * cross-lane cost_ledger are reserved as future additive migrations (see below);
- * they are deliberately NOT built in v1.
+ * migration N runs when user_version < N+1, then bumps it. Only append.
  */
 import Database from 'better-sqlite3';
 import { app } from 'electron';
 import { join } from 'node:path';
 
-/** A captured user prompt, as returned to the renderer (camelCase columns). */
-export interface CommandHistoryRow {
-  id: number;
-  agentId: string;
-  /** Key of the hive the prompt was typed in; null for a row nobody could attribute. */
-  harness: string | null;
-  cwd: string | null;
-  text: string;
-  ts: number;
-}
-
 /**
  * Ordered, append-only migrations. Index N takes the DB from user_version N to
- * N+1. To evolve the schema, APPEND a new function — never edit an existing one
- * (shipped DBs have already run it).
- *
- * FUTURE (do NOT build in v1 — reserved so the array isn't painted into a corner):
- *   - Phase B: `agents` + `message_queue` mirror of the renderer roster/queues
- *     (dual-write), enabling the eventual authority flip off localStorage.
- *   - Cross-lane (Lane A #6): migrate Balin's cost ledger onto this DB so his
- *     circuit-breaker can move off transcript-polling. Column names match his
- *     <harnessHome>/hive/cost-ledger.jsonl keys 1:1 for a straight INSERT…SELECT
- *     (coordinated w/ balin-mq290qkn 2026-06-06):
- *       cost_ledger(id, agent_id, session_id TEXT, ts, input, output,
- *                   cache_read, cache_creation, model TEXT, usd REAL)
- *     Rows are CUMULATIVE snapshots (one per agent per heartbeat beat) — diff
- *     consecutive rows for velocity; index (agent_id, session_id, ts). Additive;
- *     lands as a later migration.
+ * N+1. To evolve the schema, APPEND a new function (shipped DBs have already
+ * run the earlier ones, so their version numbers must not move).
  */
 const MIGRATIONS: Array<(db: Database.Database) => void> = [
-  // → user_version 1 (Phase A): scalar kv + net-new command history.
+  // → user_version 1: scalar kv.
   (db) => {
     db.exec(`
       CREATE TABLE IF NOT EXISTS kv (
@@ -57,29 +28,17 @@ const MIGRATIONS: Array<(db: Database.Database) => void> = [
         value      TEXT NOT NULL,     -- JSON-encoded
         updated_at INTEGER NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS command_history (
-        id       INTEGER PRIMARY KEY AUTOINCREMENT,
-        agent_id TEXT NOT NULL,
-        cwd      TEXT,
-        text     TEXT NOT NULL,
-        ts       INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_ch_agent_ts ON command_history(agent_id, ts DESC);
     `);
   },
-  // → user_version 2: agent ids repeat across hives, so each prompt is also
-  // keyed by the hive it was typed in. Legacy rows stay NULL until the boot-time
-  // PersistStore.migrateCommandHistoryHarness(legacyKey) attributes them.
+  // → user_version 2: used to key command history by hive. No-op now; kept so
+  // the version numbers of shipped DBs stay meaningful.
+  () => {},
+  // → user_version 3: the command history was written but never read; drop it
+  // (its indexes go with it).
   (db) => {
-    addHarnessColumn(db);
+    db.exec('DROP TABLE IF EXISTS command_history');
   }
 ];
-
-function addHarnessColumn(db: Database.Database): void {
-  const cols = db.prepare("PRAGMA table_info('command_history')").all() as Array<{ name: string }>;
-  if (!cols.some((c) => c.name === 'harness')) db.exec('ALTER TABLE command_history ADD COLUMN harness TEXT');
-  db.exec('CREATE INDEX IF NOT EXISTS idx_ch_harness_agent_ts ON command_history(harness, agent_id, ts DESC)');
-}
 
 export class PersistStore {
   private db: Database.Database | null = null;
@@ -147,66 +106,4 @@ export class PersistStore {
     if (!this.db) return;
     this.db.prepare('DELETE FROM kv WHERE key = ?').run(key);
   }
-
-  // ─── command history (net-new) ─────────────────────────────────────────────
-
-  /** Attribute every history row recorded before hives were keyed to the hive
-   *  that was the only one then (`legacyKey`). Adds the `harness` column if a
-   *  DB somehow lacks it; only touches NULL rows, so it is idempotent. */
-  migrateCommandHistoryHarness(legacyKey: string): void {
-    if (!this.db) return;
-    addHarnessColumn(this.db);
-    this.db.prepare('UPDATE command_history SET harness = ? WHERE harness IS NULL').run(legacyKey);
-  }
-
-  /** A hive changed key (its folder moved): its history rows follow it. */
-  rekeyHistory(oldKey: string, newKey: string): void {
-    if (!this.db || !oldKey || !newKey || oldKey === newKey) return;
-    this.db.prepare('UPDATE command_history SET harness = ? WHERE harness = ?').run(newKey, oldKey);
-  }
-
-  /** Record one submitted prompt of hive `harness`. Empty text, missing agent id
-   *  or missing hive key are ignored. */
-  addHistory(entry: { harness: string; agentId: string; cwd?: string | null; text: string }): void {
-    if (!this.db) return;
-    const text = (entry.text ?? '').trim();
-    if (!text || !entry.agentId || !entry.harness) return;
-    this.db.prepare('INSERT INTO command_history (harness, agent_id, cwd, text, ts) VALUES (?, ?, ?, ?, ?)')
-      .run(entry.harness, entry.agentId, entry.cwd ?? null, text, Date.now());
-  }
-
-  /** Most-recent-first history of one hive, optionally scoped to one of its agents. */
-  listHistory(harness: string, agentId?: string, limit = 100): CommandHistoryRow[] {
-    if (!this.db) return [];
-    const lim = clampLimit(limit, 100);
-    const rows = agentId
-      ? this.db.prepare(
-          'SELECT id, harness, agent_id AS agentId, cwd, text, ts FROM command_history WHERE harness = ? AND agent_id = ? ORDER BY ts DESC, id DESC LIMIT ?'
-        ).all(harness, agentId, lim)
-      : this.db.prepare(
-          'SELECT id, harness, agent_id AS agentId, cwd, text, ts FROM command_history WHERE harness = ? ORDER BY ts DESC, id DESC LIMIT ?'
-        ).all(harness, lim);
-    return rows as CommandHistoryRow[];
-  }
-
-  /** Substring search over the prompts of one hive, most-recent-first. Scoped to
-   *  the hive (like listHistory): another hive's `god` prompts are not results. */
-  searchHistory(harness: string, query: string, limit = 50): CommandHistoryRow[] {
-    if (!this.db) return [];
-    const q = (query ?? '').trim();
-    if (!q) return [];
-    const lim = clampLimit(limit, 50);
-    // Escape LIKE wildcards so a literal % or _ in the query isn't a metachar.
-    const needle = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-    return this.db.prepare(
-      "SELECT id, harness, agent_id AS agentId, cwd, text, ts FROM command_history WHERE harness = ? AND text LIKE ? ESCAPE '\\' ORDER BY ts DESC, id DESC LIMIT ?"
-    ).all(harness, needle, lim) as CommandHistoryRow[];
-  }
-}
-
-/** Coerce an untrusted limit into [1, 1000] with a sane fallback. */
-function clampLimit(n: number, fallback: number): number {
-  const v = Math.floor(Number(n));
-  if (!Number.isFinite(v) || v <= 0) return fallback;
-  return Math.min(1000, v);
 }

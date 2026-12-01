@@ -21,10 +21,10 @@ export type { HookEvent } from '../shared/hookEvents';
 import type { LocalSkill, CatalogSkill } from '../main/skills';
 export type { LocalSkill, CatalogSkill } from '../main/skills';
 import type {
-  ContextRule, ContextTriggerConfig, OrgTriggerConfig
+  ContextRule, ContextTriggerConfig
 } from '../shared/triggers';
 export type {
-  ContextRule, ContextTriggerConfig, OrgTriggerConfig
+  ContextRule, ContextTriggerConfig
 } from '../shared/triggers';
 
 /** Renderer-visible integration record: the secretRef handle is redacted to a
@@ -115,8 +115,8 @@ export interface HiveTask {
   result?: string;
 }
 
-/** A message the router just delivered, with its resolved recipient ids. Drives
- *  the envelope-handoff animation on the office floor. `needsHuman` is set when
+/** A message the router just delivered, with its resolved recipient ids.
+ *  `needsHuman` is set when
  *  the sender aimed at "human" (now routed to the god proxy) — cosmetic tint
  *  only; there is no approval queue. */
 export interface HiveRouteEvent {
@@ -233,13 +233,6 @@ export interface HarnessConfig {
   /** Opt-in strong keep-alive (prevent-display-sleep). Mirrors main + renderer
    *  HarnessConfig so updateConfig({ strongKeepalive }) is typed across the bridge. */
   strongKeepalive?: boolean;
-  /** Legacy voice fields (Free Flow dictation + Realtime voice were removed in
-   *  this fork). Kept optional so configs written by older builds still load. */
-  freeflowEnabled?: boolean;
-  groqApiKey?: string;
-  freeflowModel?: string;
-  realtimeVoiceEnabled?: boolean;
-  realtimeIdleDisconnectMs?: number;
   autoDeliveryPausedAgents?: string[];
   maxTurns?: number;
   circuitBreaker?: CircuitBreakerConfig;
@@ -247,10 +240,6 @@ export interface HarnessConfig {
   knowledgeGraph?: KnowledgeGraphConfig;
   /** Terminal theme, mirrored into each agent's per-session Claude settings. */
   terminalTheme?: 'light' | 'dark';
-  /** TV-show office themes feature flag (Settings picker + switch flow). Default OFF. */
-  tvShowOffices?: boolean;
-  /** Active office map/cast theme (honored only when tvShowOffices is on). */
-  officeTheme?: 'office' | 'friends' | 'brooklyn99' | 'siliconvalley' | 'got' | 'hogwarts';
   /** Per-CLI-provider local/self-hosted base URL (Ollama/LM Studio/vLLM, …) for the
    *  OpenCode/Crush/pi/qwen engines; applied at spawn. API KEYS are NOT stored here —
    *  they live write-only in the secret broker. */
@@ -416,7 +405,6 @@ export interface AgentControlSnapshot {
   paused: boolean;
   halted: boolean;
   autoDeliveryPaused: boolean;
-  gatedTools: string[];
   pendingSteers: number;
 }
 
@@ -440,15 +428,6 @@ export interface TelemetrySnapshot {
   spans: Record<string, ToolSpan[]>;
 }
 
-/** One captured user prompt from the SQLite command_history table. */
-export interface CommandHistoryEntry {
-  id: number;
-  agentId: string;
-  cwd: string | null;
-  text: string;
-  ts: number;
-}
-
 /** A GitHub issue, normalized for the renderer (labels/assignees flattened to names). */
 export interface GHIssue {
   number: number;
@@ -457,14 +436,6 @@ export interface GHIssue {
   url: string;
   labels: string[];
   assignees: string[];
-}
-
-/** A CI (GitHub Actions) workflow run, normalized for the renderer. */
-export interface CIRun {
-  name: string;
-  status: string;
-  conclusion: string | null;
-  url: string;
 }
 
 /** One live god-triggered ephemeral worker, as shown in the Workers tab. */
@@ -655,10 +626,6 @@ const api = {
     ipcRenderer.invoke('git:compareRefs', cwd, base, head, mode ?? 'three') as Promise<
       { ahead: number; behind: number; mergeBase: string | null; files: GitFileChange[] } | { error: string }
     >,
-  gitWorktrees: (cwd: string) =>
-    ipcRenderer.invoke('git:worktrees', cwd) as Promise<
-      Array<{ path: string; head: string; branch: string | null }> | { error: string }
-    >,
   /** Settings → Storage: every harness's weight and its worktrees' state. */
   storageScan: () =>
     ipcRenderer.invoke('storage:scan') as Promise<StorageScan | { error: string }>,
@@ -760,17 +727,6 @@ const api = {
   saveClipboardImage: (): Promise<
     { ok: true; file: { path: string; name: string } } | { ok: false; error: string }
   > => ipcRenderer.invoke('clipboard:saveImage'),
-
-  // ─── Command history (SQLite — every prompt submitted to an agent) ─────────
-  /** Record one submitted prompt. Fire-and-forget from the prompt-detection hook. */
-  historyAdd: (entry: { agentId: string; cwd?: string; text: string }): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('history:add', entry),
-  /** Most-recent-first history, optionally scoped to one agent. */
-  historyList: (agentId?: string, limit?: number): Promise<CommandHistoryEntry[]> =>
-    ipcRenderer.invoke('history:list', agentId, limit),
-  /** Substring search over prompt text, most-recent-first. */
-  historySearch: (query: string, limit?: number): Promise<CommandHistoryEntry[]> =>
-    ipcRenderer.invoke('history:search', query, limit),
   hiveSend: (msg: Partial<HiveMessage>, from?: string): Promise<{ ok: boolean; error?: string; message?: HiveMessage }> =>
     ipcRenderer.invoke('hive:send', msg, from),
 
@@ -795,21 +751,13 @@ const api = {
     ipcRenderer.on('hive:message', listener);
     return () => ipcRenderer.removeListener('hive:message', listener);
   },
-  /** Register a listener for hive tasks routed to non-Claude agents (e.g.
-   *  Codex). Main emits this instead of bouncing; the renderer enqueues the
-   *  raw text so the drain effect types it into the agent's REPL when idle. */
-  onHiveEnqueue: (cb: (e: { targetId: string; text: string }) => void): (() => void) => {
-    const listener = (_e: IpcRendererEvent, payload: { targetId: string; text: string }) => cb(payload);
-    ipcRenderer.on('hive:enqueueToAgent', listener);
-    return () => ipcRenderer.removeListener('hive:enqueueToAgent', listener);
-  },
-  /** A MAIN-initiated agent spawn (e.g. a voice hire via rt-5) — the renderer adds
+  /** A MAIN-initiated agent spawn (e.g. a god-hired worker) — the renderer adds
    *  the floor card from this descriptor since it didn't initiate the hire itself. */
   onHiveAgentSpawned: (
     cb: (rec: {
       id: string; /** Hive-qualified PTY id (defaults to `id` for older senders). */ ptyId?: string; name: string; provider?: string; cwd: string;
       command?: string; role?: string; worktreePath?: string;
-      character?: string; accent?: string;
+      accent?: string;
       /** A god-hired ephemeral worker (main's liveWorkers). */
       ephemeral?: boolean;
     }) => void
@@ -818,7 +766,7 @@ const api = {
     ipcRenderer.on('hive:agentSpawned', listener);
     return () => ipcRenderer.removeListener('hive:agentSpawned', listener);
   },
-  /** A MAIN-initiated agent kill/archive (e.g. a voice kill via rt-5) — the renderer
+  /** A MAIN-initiated agent kill/archive (e.g. a god-released worker) — the renderer
    *  archives the floor card since it didn't initiate the kill itself. */
   onHiveAgentArchived: (cb: (e: { id: string }) => void): (() => void) => {
     const listener = (_e: IpcRendererEvent, payload: { id: string }) => cb(payload);
@@ -891,12 +839,6 @@ const api = {
   },
 
   // ─── Multi-window floors ───────────────────────────────────────────────────
-  /** Open a new floor (independent office window). No-op when the multiWindow
-   *  flag is off. Resolves { ok } indicating whether a window opened. */
-  newFloor: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:newFloor'),
-  /** Open a new floor as a tab of this window. No-op when the multiWindow flag
-   *  is off. Resolves { ok } indicating whether a tab opened. */
-  newTab: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('window:newTab'),
   /** Report this floor's pending « ask me » count (badge on its tab). */
   reportAskCount: (n: number): void => ipcRenderer.send('floor:askCount', n),
 
@@ -977,9 +919,6 @@ const api = {
   /** Clear pause + halt so the agent can run again. */
   controlResume: (agentId: string): Promise<AgentControlSnapshot | null> =>
     ipcRenderer.invoke('control:resume', agentId),
-  /** Gate/ungate a specific tool for an agent (denied at PreToolUse). */
-  controlGateTool: (agentId: string, tool: string, on: boolean): Promise<AgentControlSnapshot | null> =>
-    ipcRenderer.invoke('control:gateTool', agentId, tool, on),
   /** Queue a steer note — injected as context on the agent's next hook (#7C.2). */
   controlSteer: (agentId: string, text: string): Promise<AgentControlSnapshot | null> =>
     ipcRenderer.invoke('control:steer', agentId, text),
@@ -989,17 +928,8 @@ const api = {
   /** Read an agent's current control snapshot. */
   controlSnapshot: (agentId: string): Promise<AgentControlSnapshot | null> =>
     ipcRenderer.invoke('control:snapshot', agentId),
-  /** Subscribe to gate/deny events (a tool was blocked); returns unsubscribe fn. */
-  onApprovalRequest: (cb: (e: { agentId: string; tool?: string; reason?: string }) => void): (() => void) => {
-    const listener = (_e: IpcRendererEvent, payload: { agentId: string; tool?: string; reason?: string }) => cb(payload);
-    ipcRenderer.on('control:approvalRequest', listener);
-    return () => ipcRenderer.removeListener('control:approvalRequest', listener);
-  },
 
   // ─── Task kanban (hive/tasks.json) ───────────────────────────────────────
-  /** Atomically append one card against the latest main-process ledger. */
-  hiveAddTask: (task: HiveTask): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('hive:addTask', task),
   /** Atomically patch one named card without replacing unrelated cards/fields. */
   hivePatchTask: (
     id: string,
@@ -1038,13 +968,6 @@ const api = {
   githubIssues: (cwd: string): Promise<{ ok: boolean; issues?: GHIssue[]; error?: string }> =>
     ipcRenderer.invoke('github:issues', cwd),
 
-  // ─── GitHub CI status watcher (gh CLI) ─────────────────────────────────────
-  /** List up to 5 recent CI (GitHub Actions) runs in the repo at `cwd` via the
-   *  `gh` CLI. Returns `{ ok: false, error }` if `gh` is missing/unauthenticated,
-   *  `cwd` isn't a repo, or the repo has no Actions. */
-  githubCIRuns: (cwd: string): Promise<{ ok: boolean; runs?: CIRun[]; error?: string }> =>
-    ipcRenderer.invoke('github:ciRuns', cwd),
-
   // ─── Desktop notifications ───────────────────────────────────────────────────
   /** Toggle native desktop notifications for agent lifecycle events. */
   setNotifications: (v: boolean): Promise<HarnessConfig> =>
@@ -1058,12 +981,6 @@ const api = {
   /** Toggle macOS "Open at Login". Resolves to the resulting state (no prompt). */
   setLoginItem: (enabled: boolean): Promise<boolean> =>
     ipcRenderer.invoke('app:setLoginItem', enabled),
-
-  // ─── Agent lifecycle (archival) ─────────────────────────────────────────────
-  /** Archive/unarchive a hive agent in the registry. Closing a terminal tab
-   *  archives it automatically via pty:kill; this is the explicit primitive. */
-  hiveSetArchived: (id: string, archived: boolean): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('hive:setArchived', id, archived),
 
   // ─── Triggers: context (auto-compact / auto-clear) ──────────────────────────
   /** The two context rules (cadence + pressure gate + message), deep-filled. */
@@ -1081,13 +998,6 @@ const api = {
     ipcRenderer.on('trigger:context', listener);
     return () => ipcRenderer.removeListener('trigger:context', listener);
   },
-
-  // ─── Triggers: organisation (clone-node peer messaging) ─────────────────────
-  /** PERSISTENCE ONLY — the peer transport does not exist yet, so setting this
-   *  stores the key and mode and starts nothing. */
-  getOrgTrigger: (): Promise<OrgTriggerConfig> => ipcRenderer.invoke('org:getTrigger'),
-  setOrgTrigger: (cfg: OrgTriggerConfig): Promise<OrgTriggerConfig> =>
-    ipcRenderer.invoke('org:setTrigger', cfg),
 
   // ─── Integrations registry (Phase 2 — labeled REST endpoints via the secret broker) ──
   // Bridges the §6 IPC surface for the Settings UI. WRITE-ONLY secret contract end to
@@ -1116,9 +1026,6 @@ const api = {
     ipcRenderer.invoke('providerKey:has', backend),
   providerKeyClear: (backend: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('providerKey:clear', backend),
-  /** v0.3.4: app self-knowledge — version + newest changelog sections. */
-  appInfo: (): Promise<{ version: string; changelog: string }> =>
-    ipcRenderer.invoke('app:info'),
   // ─── Roster mirror (agents + notes + queues, shared dev ↔ packaged) ─────────
   /** Read the roster file beside the hive. SYNCHRONOUS on purpose: the zustand
    *  store is created at module load, so an async read would arrive after the
@@ -1207,8 +1114,7 @@ const api = {
     ipcRenderer.invoke('floor:listRepos'),
 
   /** Which OS this window runs on, for platform-specific copy. */
-  platform: process.platform as string,
-  arch: process.arch as string
+  platform: process.platform as string
 };
 
 contextBridge.exposeInMainWorld('cth', api);

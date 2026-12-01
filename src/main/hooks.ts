@@ -124,9 +124,9 @@ export class HookServer {
   /** agentId → the latest context-window accounting from the statusLine shim
    *  (current tokens + the REAL window size — 200k vs 1M, which nothing else
    *  exposes). The renderer already gets this pushed live on `hive:contextUpdate`;
-   *  we also retain the last value here so a main-side read (the voice read-layer's
-   *  get_agent_detail / list_agents) can report "how full is each agent's context"
-   *  without depending on a renderer round-trip. */
+   *  we also retain the last value here so a main-side read (the god's roster
+   *  line) can report "how full is each agent's context" without depending on a
+   *  renderer round-trip. */
   private contextById = new Map<string, { tokens: number; limit: number; ts: number }>();
   /** The goal last delivered to each agent's current session. Goals are durable
    *  roster state, so repeating an unchanged multi-kilobyte briefing on every
@@ -408,7 +408,7 @@ export class HookServer {
       const cw = p.context_window;
       if (agentId && cw && typeof cw.total_input_tokens === 'number'
         && typeof cw.context_window_size === 'number' && cw.context_window_size > 0) {
-        // Retain for main-side reads (voice get_agent_detail / list_agents) …
+        // Retain for main-side reads (the roster line) …
         this.contextById.set(agentId, {
           tokens: cw.total_input_tokens,
           limit: cw.context_window_size,
@@ -506,13 +506,12 @@ export class HookServer {
     }
 
     // 7C.1 — HITL gate: deny a tool call at the PreToolUse boundary when the
-    // agent is paused or this tool is gated. Race-free (immediate return, no
+    // agent is paused. Race-free (immediate return, no
     // renderer round-trip → can't hit the shim timeout). Slow human APPROVAL is
     // deliberately left to Claude's native permission prompt.
     if (event === 'PreToolUse' && agentId && this.control) {
-      const d = this.control.toolDecision(agentId, p.tool_name ?? '');
+      const d = this.control.toolDecision(agentId);
       if (d.deny) {
-        this.emitControl(agentId, p.tool_name, d.reason);
         this.emitHook(agentId, event, p);
         return {
           hookSpecificOutput: {
@@ -611,12 +610,6 @@ export class HookServer {
       if (!Notification.isSupported()) return;
       new Notification({ title, body }).show();
     } catch { /* notifications unsupported on this platform — ignore */ }
-  }
-
-  /** Tell the renderer a tool call was gated/denied (#7C.1) so it can surface it
-   *  (toast / control strip) — distinct from the avatar hook stream. */
-  private emitControl(agentId: string, tool: string | undefined, reason: string | undefined): void {
-    this.emit('control:approvalRequest', { agentId, tool, reason });
   }
 
   private emitHook(agentId: string | undefined, event: string, p: HookPayload, blocked = false): void {

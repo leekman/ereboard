@@ -7,7 +7,6 @@ import { AgentMonogram } from './AgentMonogram';
 import { Icon } from './Icon';
 import { ProviderLogo } from './ProviderLogo';
 import { useStore, floorRepo, type Agent } from '@/store/store';
-import { CAST, DEFAULT_CHARACTER, type CastName } from '@/agents/cast';
 import { type AccentColorName } from '@/design/tokens';
 import type { HireManifest } from '@shared/hire';
 import { hireQueueProgress } from '@shared/hireQueue';
@@ -156,26 +155,8 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const pendingHire = hireQueue.pending[0];
   const reviewProgress = hireQueueProgress(hireQueue);
 
-  const knownCharacter = (c?: string): CastName =>
-    (CAST.some(m => m.name === c) ? (c as CastName) : DEFAULT_CHARACTER);
   const knownAccent = (a?: string): AccentColorName =>
     (ACCENTS.includes(a as AccentColorName) ? (a as AccentColorName) : 'sky');
-  /** The cast member a typed name refers to, if any.
-   *
-   *  The character tiles already set the name (clicking Ori names the agent
-   *  Ori), but the coupling ran ONE WAY, so typing "Ori" left the
-   *  avatar on whatever was selected, in practice the default character. Same missing
-   *  default as issue #191 from the other direction, where a manifest that omits
-   *  `character` always lands on the default.
-   *
-   *  Returns null on no match, and the caller leaves the avatar alone, so a
-   *  deliberate pick is never overwritten by continuing to type. */
-  const characterForName = (n: string): CastName | null => {
-    const q = n.trim().toLowerCase();
-    if (!q) return null;
-    const hit = CAST.find(c => c.displayName.toLowerCase() === q || c.name === q);
-    return hit ? hit.name : null;
-  };
   /** The locally-built spawn command for a manifest: provider preset + model
    *  from the LOCAL config builder, with the manifest's validated flags
    *  appended. A manifest can never name the binary itself. */
@@ -191,7 +172,6 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const initialModel = isClaudeProvider(initialProvider) ? config.defaultModel : undefined;
 
   const [name, setName] = useState(pendingHire?.name ?? 'Balin');
-  const [character, setCharacter] = useState<CastName>(knownCharacter(pendingHire?.character));
   const [accent, setAccent] = useState<AccentColorName>(knownAccent(pendingHire?.accent));
   // The floor's own repo first: a hire on this floor works in this repo.
   const [cwd, setCwd] = useState<string>(floorRepo ?? config.registeredRepos[0] ?? '');
@@ -400,9 +380,6 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const applyManifest = (m: HireManifest) => {
     setHireMeta(m);
     setName(m.name);
-    // A manifest that names an agent but omits `character` should get the
-    // matching avatar rather than the default character (issue #191).
-    setCharacter(m.character ? knownCharacter(m.character) : (characterForName(m.name ?? '') ?? knownCharacter(undefined)));
     setAccent(knownAccent(m.accent));
     setProvider(m.provider ?? initialProvider);
     setModel(m.model);
@@ -517,7 +494,6 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     const agent: Agent = {
       id,
       name: name.trim(),
-      character,
       accent,
       description: description.trim() || 'a fresh harness',
       project: basename(projectCwd),
@@ -527,7 +503,6 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
       status: 'idle',
       action: resuming && spawnRes.resumeNotFound ? 'session not found — fresh start' : 'starting up',
       progress: 0,
-      currentStation: 'desk',
       ptyId,
       command: command.trim(),
       provider,
@@ -768,12 +743,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                         <AgentMonogram name={name} accent={accent} size={36} />
                         <input
                           value={name}
-                          onChange={(e) => {
-                            const next = e.target.value;
-                            setName(next);
-                            const match = characterForName(next);
-                            if (match) setCharacter(match);
-                          }}
+                          onChange={(e) => setName(e.target.value)}
                           placeholder={tr('addAgent.namePlaceholder')}
                           style={{ ...inputStyle, flex: 1, minWidth: 0 }}
                         />

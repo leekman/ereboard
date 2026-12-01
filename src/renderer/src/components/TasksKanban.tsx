@@ -122,7 +122,7 @@ export function TasksKanban() {
   const agents = useStore((s) => s.agents);
   const [tasks, setTasks] = useState<HiveTask[]>([]);
   // Detail view: cards show just the title — clicking one opens the full
-  // breakdown as an APP-WIDE overlay over the office floor (see
+  // breakdown as an APP-WIDE overlay over the main view (see
   // TaskDetailOverlay) — the content grows (contracts, deps, human Q&A), so it
   // gets the big stage instead of the narrow side panel.
   const openTaskDetail = useStore((s) => s.openTaskDetail);
@@ -302,7 +302,7 @@ function TaskCard({ task, accent, assigneeName, onOpen, onDismiss }: {
 // description (the god writes 4-part dispatch contracts in there — preserved
 // line by line), dependencies resolved to their titles, the human Q&A trail,
 // and the move/assign controls that used to crowd every card. Rendered as an
-// APP-WIDE overlay (over the office floor) — this content grows, so it gets
+// APP-WIDE overlay (over the main view) — this content grows, so it gets
 // the big stage instead of the narrow side panel. Exported for App's
 // TaskDetailOverlay; opened via the store's openTaskDetail from anywhere.
 

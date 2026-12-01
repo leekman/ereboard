@@ -77,7 +77,7 @@ function pushModelAndSpec(lines: string[], input: { defaultModel?: string; model
     `- "workdir": optionnel, ≤ ${L.workdir} caractères, chemin relatif à la racine du repo (sous-projet d'un monorepo), sans ".." ni chemin absolu`,
     `- "skills": ≤ ${L.skills} ids parmi : ${[...BUNDLED_SKILL_IDS].join(', ')}`,
     `- "mcpServers": ≤ ${L.mcpServers} ids parmi : ${MCP_CATALOG.map(e => `${e.id} (${e.tier})`).join(', ')}`,
-    '- Ne PAS renseigner `character`, `accent`, `author`, `homepage`.',
+    '- Ne PAS renseigner `accent`, `author`, `homepage`.',
     `- "why": ≤ ${MAX_WHY} caractères, pourquoi cet agent est utile à ce projet (champ en plus du manifeste).`,
     ''
   );

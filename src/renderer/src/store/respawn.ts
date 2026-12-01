@@ -184,8 +184,6 @@ export async function respawnAgent(
         workdir: isolate ? workdir : subGone ? undefined : a.workdir,
         // Crush démarre nu et rend le seed ici ; useHive le tape après le boot.
         seedPrompt: res.seedPrompt,
-        carrying: undefined,
-        currentStation: 'desk',
         recentTextTs: Date.now()
       },
       fresh: res.resumeNotFound ? true : undefined,

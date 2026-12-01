@@ -88,18 +88,7 @@
     "effortUnsupported": "该提供方不支持推理强度"
   },
   "commandBar": {
-    "free": "自由",
-    "skill": "/技能",
-    "quick": "快捷",
-    "placeholder": "输入命令",
-    "placeholderBusy": "Ada 正在工作中…",
-    "placeholderBlocked": "Ada 需要你…",
-    "send": "发送",
-    "busyNote": "Ada 正在使用工具。可以排队或暂停。",
-    "blockedNote": "需要批准。"
-  },
-  "blockedBanner": {
-    "needsYou": "需要你"
+    "send": "发送"
   },
   "costHud": {
     "tok": "tok"
@@ -292,23 +281,6 @@
     "ide": "IDE",
     "openTerminalAria": "在该智能体的文件夹中打开系统终端"
   },
-  "settingsHero": {
-    "sponsoredBy": "赞助方",
-    "visit": "访问",
-    "whatsNew": "新功能",
-    "whatsNewTitle": "显示上次告知你的更新的发布说明",
-    "starOnGitHub": "在 GitHub 上标星",
-    "reportProblem": "反馈问题",
-    "fullChangelog": "完整更新日志 →",
-    "announcement": "公告",
-    "proLaunch": "v0.5.0 与 Ereboard Pro 一同发布。",
-    "proCommunityFree": "社区版保持免费、开源，并持续获得更新。",
-    "proParagraph": "Pro 版将带来新的功能与集成，全年持续上新；它领先于社区版，面向想要充分发挥编码智能体与智能体工具链潜力的重度用户。Pro 路线图还包括移动端应用。",
-    "foundersWallTitle": "在 Founders' Wall 上吗？",
-    "foundersWallBody": "免费获得一个月的 Ereboard Pro，此后年度套餐享 5 折。仅限前 100 位上榜用户。",
-    "seeTheWall": "查看榜单",
-    "joinDiscord": "加入 Discord"
-  },
   "settings": {
     "title": "设置",
     "changeHomeTitle": "更改主文件夹",
@@ -349,9 +321,6 @@
       "notifications": "通知",
       "desktopNotifications": "桌面通知",
       "desktopNotificationsDesc": "智能体完成或需要你输入时弹出系统通知。",
-      "maintenance": "维护",
-      "autoCompact": "定时自动压缩",
-      "autoCompactDesc": "按计划为每个智能体排队执行 /compact（默认每小时；间隔在触发器标签页设置）。默认关闭——长期运行的智能体不开启可能会撑爆上下文。",
       "autoUpdate": "自动更新",
       "autoUpdateDesc": "后台检查 GitHub 发布并下载更新；由你选择何时重启。绝不会自行重启。",
       "telemetry": "匿名使用统计",
@@ -406,15 +375,6 @@
       "addFiles": "添加文件…",
       "docCount": "已索引 {{count}} 个文档",
       "docCountPlural": "已索引 {{count}} 个文档"
-    },
-    "connections": {
-      "mode": "模式",
-      "organisation": "组织",
-      "orgKey": "组织密钥",
-      "orgKeyDesc": "队友的安装如何找到你的实例。",
-      "apiKey": "API 密钥",
-      "orgKeyPlaceholder": "粘贴你的组织密钥",
-      "orgConfigOnly": "目前仅限配置。组织消息服务尚不存在，所以这里的密钥不会启动任何传输——它会被保存、显示在触发器标签页中，然后等待。"
     },
     "saved": "已保存",
     "saving": "保存中…",
@@ -850,51 +810,12 @@
       "secretNote": "这些服务器需要 API 密钥或凭据。默认关闭——添加凭据并在同意后启用。"
     }
   },
-  "updatesSection": {
-    "title": "更新",
-    "onVersion": "你当前是 v{{v}}",
-    "checkingDetail": "正在检查新版本…",
-    "availableHeadline": "v{{version}} 已可用",
-    "availableDetail": "你当前是 v{{v}}。立即下载——下载完成后会提示你重启。",
-    "downloadBtn": "下载 v{{version}}",
-    "downloadingHeadline": "正在下载 v{{version}}",
-    "downloadingDetail": "已完成 {{percent}}%。你可以继续工作；重启由你自己决定。",
-    "downloadedHeadline": "v{{version}} 已就绪，可安装",
-    "downloadedDetail": "重启 Ereboard 以完成从 v{{v}} 的更新。",
-    "restartBtn": "重启以更新",
-    "manualDetail": "此安装无法自行更新——请从发布页面下载。",
-    "manualDetailReason": "此安装无法自行更新（{{reason}}）——请从发布页面下载。",
-    "openReleaseBtn": "打开发布页面",
-    "errorHeadline": "更新检查失败",
-    "errorDetail": "{{message}}（你当前是 v{{v}}）。",
-    "retryBtn": "重试",
-    "latestHeadline": "v{{v}} 是最新版本",
-    "latestDetail": "你已经是最新版本——无需安装。",
-    "checkAgainBtn": "再次检查",
-    "idleDetail": "更新每 6 小时自动检查一次。想确认的话可以现在检查。",
-    "checkBtn": "检查更新",
-    "downloadManually": "手动下载",
-    "downloadManuallyTitle": "下载 v{{version}} 安装程序并自行替换应用",
-    "manualDownloadingTitle": "<b>v{{version}} 正在你的浏览器中下载。</b>",
-    "manualDownloadingBody": "下载完成后，退出本应用，将新版本覆盖安装到当前版本之上，重新打开并选择同一个项目。在 {{os}} 上："
-  },
   "triggersTab": {
     "intro": "所有无需你输入就能启动工作的方式。",
     "schedules": "计划任务",
     "schedulesBlurb": "按固定周期运行提示词。",
     "context": "上下文",
-    "contextBlurb": "当智能体的上下文占满时压缩或清空。",
-    "organisation": "组织",
-    "organisationBlurb": "让队友的 Ereboard 给你的发消息。"
-  },
-  "orgSection": {
-    "acceptMessages": "接受来自你组织的消息",
-    "key": "组织密钥",
-    "keyPlaceholder": "粘贴你的密钥",
-    "trust": "信任",
-    "settingsOnly": "目前仅限设置。组织消息服务尚不存在，所以这里的密钥不会启动任何连接，也不会发送或接收任何内容。它会保存好，等服务就绪后使用。",
-    "noKeyWarning": "此项已开启但没有设置密钥，所以目前还没有队友能联系到你。",
-    "noKey": "无密钥"
+    "contextBlurb": "当智能体的上下文占满时压缩或清空。"
   },
   "contextSection": {
     "loading": "稍等…",
@@ -956,16 +877,6 @@
   "fileTree": {
     "loading": "加载中…",
     "copyPathTitle": "复制路径到剪贴板"
-  },
-  "fileEditor": {
-    "file": "文件",
-    "edit": "编辑",
-    "preview": "预览",
-    "editTitle": "编辑源代码",
-    "previewTitle": "渲染预览（基于已保存的文件）",
-    "openInIde": "在 IDE 中打开",
-    "openInIdeTitle": "在完整 IDE 中打开此文件",
-    "closeTitle": "关闭（Esc）"
   },
   "gitTab": {
     "notARepo": "不是 git 仓库。",

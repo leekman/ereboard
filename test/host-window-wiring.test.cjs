@@ -193,9 +193,10 @@ test('openTab is gated by multiWindow and opens a floor tab in the focused host'
   assert.match(body, /if \(!readConfig\(\)\.multiWindow\) return null;/);
   assert.match(body, /createFloor\(\{ floor: true, host: /);
   assert.match(body, /focusFloor\(wc\)/);
-  assert.match(src, /ipcMain\.handle\('window:newTab'/);
+  // The tab bar's « + » (window.tabBar.newTab → 'tabs:new') opens a tab in its host.
+  assert.match(between(src, "ipcMain.on('tabs:new'", '\n});'), /openTab\(host\.id\)/);
   const preload = stripComments(fs.readFileSync('src/preload/index.ts', 'utf8'));
-  assert.match(preload, /newTab: \(\): Promise<\{ ok: boolean \}> => ipcRenderer\.invoke\('window:newTab'\)/);
+  assert.doesNotMatch(preload, /window:newTab|window:newFloor/);
 });
 
 test('pushTabs builds the bar state from the tab model', () => {
