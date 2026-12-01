@@ -84,12 +84,6 @@ export interface HarnessConfig {
   autoDeliveryPausedAgents?: string[];
   maxTurns?: number;
   circuitBreaker?: CircuitBreakerConfig;
-  /** Per-CLI-provider local/self-hosted base URL (Ollama/LM Studio/vLLM, …) for the
-   *  OpenCode/Crush/pi/qwen engines; applied at spawn. API KEYS are NOT stored here —
-   *  they live write-only in the secret broker. */
-  providerBaseUrls?: Partial<Record<AgentProvider, string>>;
-  /** Per-CLI-provider default model slug, used to pre-fill the model picker. */
-  providerDefaultModels?: Partial<Record<AgentProvider, string>>;
   /** Auto-compaction / auto-clearing of agent terminal context. Main deep-fills
    *  both halves on read, so the renderer can treat the sub-keys as present
    *  (mirrors src/main/config.ts). */
@@ -148,35 +142,14 @@ export type { CatalogModel, ModelCatalog } from '@shared/modelCatalogPayload';
  *    both "default" is what made the two impossible to tell apart.
  *  - codex: current OpenAI models offered by Codex. The command field stays
  *    editable and `codex --model <id>` is the source of truth.
- *  - antigravity: agy's `--model` takes the DISPLAY-NAME LABEL exactly as
- *    `agy models` prints it (verified: agy logs `Propagating selected model
- *    override … label="…"`), not a slug — so these ids ARE labels, spaces and
- *    parens included; buildSpawnCommand quotes them and the command tokenizer
- *    keeps them whole. `agy models` is the source of truth for the live list.
  *  - gemini: stable aliases accepted by the official Google Gemini CLI. They
  *    follow the CLI instead of pinning preview model ids that drift.
- *  - qwen: qwen-code (`qwen`), the proxy-bridge CLI driving an OpenAI-compatible
- *    endpoint. Starting suggestions only. // TODO-verify the live list.
- *  - opencode: `--model` takes a `provider/model` slug; curated BYOK suggestions
- *    (`opencode models` / models.dev is the source of truth). `CLI default` is the
- *    PRESELECTED entry, because a BYOK slug the user holds no key for fails
- *    silently — see the recommendedOrchestratorModel note in agentProvider.ts.
+ *  - opencode: `--model` takes a `provider/model` slug for a provider the user
+ *    has logged in to inside OpenCode (`opencode models` / models.dev is the
+ *    source of truth). `CLI default` is the PRESELECTED entry, because a slug
+ *    for a provider the user is not logged in to fails silently — see the
+ *    recommendedOrchestratorModel note in agentProvider.ts.
  *    // TODO-verify exact live slugs (they drift).
- *  - crush: `--model` takes a `provider/model-id` slug; free-text editable (Crush
- *    accepts arbitrary slugs). The local pick is an OpenAI-wire slug so traffic
- *    routes through the proxy (the harness overrides the `openai` provider's
- *    base_url → loopback → your configured Crush base-URL); an `ollama/*` slug
- *    would bypass the proxy. // TODO-verify exact live ids.
- *  - pi: `--model` takes a `provider/model` slug (thinking via a `:high` suffix).
- *    Curated BYOK suggestions; free-text editable. // TODO-verify exact live slugs.
- *  - copilot: `--model` takes a plain model id ('auto' lets Copilot pick); curated
- *    suggestions, editable command field. // TODO-verify exact live ids (the
- *    /model picker is the source of truth; they drift).
- *  - cursor: ids match `cursor-agent models` / `--model` (Cursor account catalog).
- *    Luna is the cheap, high-context default for the orchestrator; the rest are curated
- *    quick-picks and the command field stays editable for any live slug.
- *  - grok: the models reported by the installed Grok CLI (`grok models`).
- *  - kimi: managed Kimi Code aliases accepted by `kimi --model <alias>`.
  *  - custom: no presets at all; the command field is the whole interface.
  */
 const BAKED: ModelCatalog = modelCatalog;
@@ -251,7 +224,7 @@ export function modelProvidersForAgent(isGod = false) {
 }
 
 /** The onboarding engine step's two groups (issue #355). Hiding inbox-less
- *  engines there read as "Copilot isn't supported at all", when the truth is
+ *  engines there read as "this engine isn't supported at all", when the truth is
  *  narrower: a print-mode / bridge-less CLI can be HIRED as a worker but cannot
  *  run the orchestrator, because the orchestrator must drain hive mail. So the step now
  *  shows those engines too, as disabled workers-only rows — same god-eligible
@@ -303,7 +276,7 @@ export function buildSpawnCommand(
 ): string {
   const preset = providerPreset(provider);
   // Claude keeps the user's configured defaultCommand; custom falls back to it
-  // too; every other provider (codex, grok, kimi, agy) uses its preset binary so the app
+  // too; every other provider (codex, gemini, opencode) uses its preset binary so the app
   // works even without Claude installed.
   const base =
     provider === 'claude'
@@ -313,7 +286,7 @@ export function buildSpawnCommand(
         : preset.defaultCommand;
   let cmd = base;
   if (preset.supportsModel && model && preset.modelFlag) {
-    // Quote model values that contain whitespace (agy labels like
+    // Quote model values that contain whitespace (display-name labels like
     // "Gemini 3.1 Pro (High)") so the command tokenizer keeps them one arg.
     const m = /\s/.test(model) ? `"${model}"` : model;
     cmd = `${cmd} ${preset.modelFlag} ${m}`;
@@ -323,8 +296,7 @@ export function buildSpawnCommand(
   const eff = provider === 'custom' ? '' : effortArg(provider, effort);
   if (eff) cmd = `${cmd} ${eff}`;
   // Auto (skip-permissions) mode appends each provider's own flag — Claude's
-  // bypassPermissions, Codex's dangerous bypass, Grok's always-approve, Kimi's
-  // auto, or agy's skip flag.
+  // bypassPermissions, Codex's never-ask sandbox, or Gemini's yolo approval mode.
   if (config.autoMode && preset.autoFlag) cmd = `${cmd} ${preset.autoFlag}`;
   return cmd;
 }

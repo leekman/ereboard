@@ -226,7 +226,6 @@ export class HarnessRuntime implements RuntimeLike {
     step('stopRouter', () => this.hive.stopRouter());
     step('hookServer.stop', () => this.hookServer.stop());
     step('reflector.stop', () => this.reflector.stop());
-    step('stopAllProxyBridges', () => this.hive.stopAllProxyBridges());
     const callbacks = this.stopCallbacks.splice(0);
     for (const fn of callbacks) {
       try { await fn(); } catch (e) { console.error(`[runtime ${this.key}] onStop:`, e); }

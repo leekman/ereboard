@@ -168,7 +168,7 @@ function submitToPty(
     await waitForTerminalReady(ptyId, provider);
     // Bracketed paste (ESC[200~ … ESC[201~) only matters for MULTI-LINE text, so a
     // stray "\n" doesn't submit early (#24). Single-line text (nudges, slash
-    // commands) is sent raw — some TUIs (Antigravity's agy) treat the paste
+    // commands) is sent raw — some TUIs treat the paste
     // markers as literal input and never submit, so skipping them is more robust.
     const payload = text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text;
     // writePty NEVER rejects for a dead pty — it resolves { ok:false, error:
@@ -320,7 +320,7 @@ export function useHive(config: HarnessConfig | null): void {
   // must leave the agent alone — set while its boot sequence is typing so nothing
   // collides with /remote-control + the orientation prompt.
   const bootGraceUntil = useRef<Record<string, number>>({});
-  // Agents whose one-time TUI protocol seed (Crush, seedDelivery:'type-into-tui')
+  // Agents whose one-time TUI protocol seed (seedDelivery:'type-into-tui')
   // has already been typed — guards effect #3b against re-seeding. (ondev-b)
   const seeded = useRef<Set<string>>(new Set());
   const seenTerminalHandoffs = useRef<Set<string>>(new Set());
@@ -462,7 +462,7 @@ export function useHive(config: HarnessConfig | null): void {
             await submitToPty(godPty, remoteCommand, godProvider, REMOTE_CONTROL_SETTLE_MS);
           }
           if (!cancelled && !resumedGod) {
-            // A type-into-tui god (Crush) can't ride its hive protocol on argv, so the
+            // A type-into-tui god can't ride its hive protocol on argv, so the
             // main process hands it back as seedPrompt — type it FIRST (identity), then
             // the orientation kick. Serialized via writeChains so they can't jam. (ondev-b)
             if (res.seedPrompt) await submitToPty(godPty, res.seedPrompt, godProvider);
@@ -500,15 +500,6 @@ export function useHive(config: HarnessConfig | null): void {
         // A turn is in progress (prompt submitted / tool just finished) — keep
         // it working so it doesn't flicker idle between tool calls.
         if (!breakerArmed) updateAgent(e.agentId, { status: 'working' });
-      } else if (e.event === 'PreInvocation') {
-        // Antigravity (agy): the model is being called — it's thinking/working.
-        if (!breakerArmed) updateAgent(e.agentId, { status: 'working', action: 'thinking' });
-      } else if (e.event === 'PostInvocation') {
-        // agy's per-turn boundary. Unlike Claude, agy's Stop fires only on process
-        // EXIT, so without this an agy worker would never register as idle and the
-        // inbox-wake nudge (idle-only) could never reach it — its mail would sit
-        // undrained. Treat it as idle; a follow-up tool/turn re-sets working.
-        if (!breakerArmed) updateAgent(e.agentId, { status: 'idle', action: 'idle' });
       } else if (e.event === 'Stop' || e.event === 'SubagentStop') {
         // A blocked Stop means the agent is being re-engaged to process its
         // inbox — it's NOT idle, so keep it working until it genuinely stops.
@@ -635,7 +626,7 @@ export function useHive(config: HarnessConfig | null): void {
   }, [config?.onboardingComplete]);
 
   // 2e) PROVIDER-AGNOSTIC PTY-QUIESCENCE IDLE FALLBACK (the linchpin that makes
-  //     canReceiveInbox:true safe for the live-unverified OpenCode/Crush/pi bridges).
+  //     canReceiveInbox:true safe for the live-unverified OpenCode bridge).
   //     Hook events are the authoritative status source, but a bridge whose turn-end
   //     signal (Stop/session.idle/agent_end) doesn't fire leaves the agent pinned
   //     'working' — and BOTH delivery paths (#3 nudge, #4 queue-drain) are idle-gated,
@@ -729,13 +720,13 @@ export function useHive(config: HarnessConfig | null): void {
     return () => clearInterval(iv);
   }, [config?.onboardingComplete]);
 
-  // 3b) Seed a fresh "type-into-tui" worker (Crush) with the hive protocol. Its
+  // 3b) Seed a fresh "type-into-tui" worker with the hive protocol. Its
   //     bare TUI rejects a positional seed (Cobra reads it as a subcommand →
   //     `Unknown command`), so the main process spawns it bare and hands the
   //     protocol back as `seedPrompt`; we TYPE it as the worker's first turn after a
   //     boot-grace (TUI finished painting), ONCE per agent. Routed through the SAME
   //     per-pty submit chain + boot-grace as the inbox-wake nudge so the seed and a
-  //     nudge can never jam onto one line. (god-as-Crush is seeded in its own boot
+  //     nudge can never jam onto one line. (a type-into-tui god is seeded in its own boot
   //     sequence above; this covers workers.) (ondev-b)
   useEffect(() => {
     if (!config?.onboardingComplete) return;
@@ -998,8 +989,8 @@ export function useHive(config: HarnessConfig | null): void {
         const command = action === 'clear'
           ? clearCommandForProvider(provider, rule.message)
           : compactionCommandForProvider(provider, rule.message);
-        // No trustworthy command for this CLI (Crush's palette-only TUI, Copilot's
-        // print mode, an unknown custom binary) — leave its terminal alone.
+        // No trustworthy command for this CLI (an unknown custom binary) — leave
+        // its terminal alone.
         if (!command) continue;
         if (!passesContextPressure(a, rule)) continue;
         const verb = command.trimStart().split(/\s+/)[0];

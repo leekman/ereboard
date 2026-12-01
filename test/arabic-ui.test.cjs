@@ -192,7 +192,7 @@ test('every locale has exactly the same key tree', () => {
   assert.deepEqual(missing, [], 'ar is missing keys — they would silently fall back');
   assert.deepEqual(extra, [], 'ar has keys en does not — dead strings');
   assert.equal(z.size, e.size, 'zh-CN drifted from en');
-  assert.ok(e.size > 900, `sanity: only ${e.size} keys found`);
+  assert.ok(e.size > 800, `sanity: only ${e.size} keys found`);
 });
 
 test('no Arabic string is left as its English source', () => {
@@ -204,7 +204,6 @@ test('no Arabic string is left as its English source', () => {
   const SAME_ON_PURPOSE = new Set([
     'onboarding.providerBlurb.claude',       // "Claude Code — Anthropic": two product names
     'onboarding.providerBlurb.codex',
-    'onboarding.providerBlurb.antigravity',
     'onboarding.providerBlurb.gemini',
     'addAgent.projectPlaceholder',           // /path/to/your/project — a filesystem path
     'onboarding.home.placeholder',           // /path/to/HarnessAgents — same

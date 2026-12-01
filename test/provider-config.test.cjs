@@ -21,17 +21,6 @@ const {
 
 const autoConfig = { defaultCommand: 'claude', autoMode: true };
 
-test('Kimi is a first-class inferred provider with autonomous defaults', () => {
-  assert.equal(isAgentProvider('kimi'), true);
-  assert.equal(inferAgentProvider('kimi --auto'), 'kimi');
-  const preset = providerPreset('kimi');
-  assert.equal(preset.defaultCommand, 'kimi');
-  assert.equal(preset.autoFlag, '--auto');
-  assert.equal(preset.supportsModel, true);
-  assert.equal(preset.canReceiveInbox, false);
-  assert.equal(preset.positionalInitialPrompt, undefined);
-});
-
 test('Gemini CLI has hooks, interactive seeding, resume, and current yolo mode', () => {
   assert.equal(isAgentProvider('gemini'), true);
   assert.equal(inferAgentProvider('/usr/local/bin/gemini --model pro'), 'gemini');
@@ -44,32 +33,6 @@ test('Gemini CLI has hooks, interactive seeding, resume, and current yolo mode',
   assert.equal(preset.initialPromptFlag, '-i');
   assert.equal(preset.resumeFlag, '--resume');
   assert.equal(preset.installCommand, 'npm install -g @google/gemini-cli');
-});
-
-test('Grok is a first-class inferred provider with hooks, resume, and always-approve', () => {
-  assert.equal(isAgentProvider('grok'), true);
-  assert.equal(inferAgentProvider('/Users/test/.local/bin/grok --model grok-4.5'), 'grok');
-  const preset = providerPreset('grok');
-  assert.equal(preset.defaultCommand, 'grok');
-  assert.equal(preset.autoFlag, '--permission-mode bypassPermissions');
-  assert.equal(preset.supportsModel, true);
-  assert.equal(preset.canReceiveInbox, true);
-  assert.equal(preset.hookBridge, 'grok');
-  assert.equal(preset.positionalInitialPrompt, true);
-  assert.equal(preset.resumeFlag, '--resume');
-});
-
-test('Pi is a first-class inferred provider with hooks, positional bootstrap, and resume', () => {
-  assert.equal(isAgentProvider('pi'), true);
-  assert.equal(inferAgentProvider('pi --model anthropic/claude-sonnet-4-5'), 'pi');
-
-  const preset = providerPreset('pi');
-  assert.equal(preset.defaultCommand, 'pi');
-  assert.equal(preset.canReceiveInbox, true);
-  assert.deepEqual(preset.bridge, { kind: 'hooks', shim: 'pi' });
-  assert.equal(preset.initialPromptFlag, undefined);
-  assert.equal(preset.positionalInitialPrompt, true);
-  assert.equal(preset.resumeFlag, '--session');
 });
 
 test('every non-hive-aware inbox provider declares exactly one bootstrap delivery path', () => {
@@ -100,14 +63,6 @@ test('provider commands use matching models and equivalent bypass modes', () => 
     'codex --model gpt-5.6-sol -a never -s workspace-write'
   );
   assert.equal(
-    buildSpawnCommand(autoConfig, 'grok-4.5', 'grok'),
-    'grok --model grok-4.5 --permission-mode bypassPermissions'
-  );
-  assert.equal(
-    buildSpawnCommand(autoConfig, 'kimi-code/k3', 'kimi'),
-    'kimi --model kimi-code/k3 --auto'
-  );
-  assert.equal(
     buildSpawnCommand(autoConfig, 'pro', 'gemini'),
     'gemini --model pro --approval-mode=yolo'
   );
@@ -134,28 +89,6 @@ test('model picker options stay provider-specific', () => {
     ]
   );
   assert.deepEqual(
-    modelsForProvider('grok').map((model) => model.id),
-    [
-      undefined,
-      'grok-4.7',
-      'grok-4.7-build-fast',
-      'grok-4.6',
-      'grok-4.5'
-    ]
-  );
-  assert.deepEqual(
-    modelsForProvider('kimi').map((model) => model.id),
-    [
-      undefined,
-      'kimi-code/k3.1-pro',
-      'kimi-code/k3.1-pro-highspeed',
-      'kimi-code/k3',
-      'kimi-code/k3-256k',
-      'kimi-code/kimi-for-coding',
-      'kimi-code/kimi-for-coding-highspeed'
-    ]
-  );
-  assert.deepEqual(
     modelsForProvider('gemini').map((model) => model.id),
     [
       undefined,
@@ -169,21 +102,23 @@ test('model picker options stay provider-specific', () => {
 });
 
 test('Command Center model choices round-trip provider and model', () => {
-  const encoded = encodeProviderModel('antigravity', 'Gemini 3.1 Pro (High)');
+  const encoded = encodeProviderModel('opencode', 'anthropic/claude-sonnet-4-5');
   assert.deepEqual(
     decodeProviderModel(encoded),
-    { provider: 'antigravity', model: 'Gemini 3.1 Pro (High)' }
+    { provider: 'opencode', model: 'anthropic/claude-sonnet-4-5' }
   );
   assert.deepEqual(
-    decodeProviderModel(encodeProviderModel('kimi')),
-    { provider: 'kimi', model: undefined }
+    decodeProviderModel(encodeProviderModel('gemini')),
+    { provider: 'gemini', model: undefined }
   );
   assert.equal(decodeProviderModel('unknown:model'), null);
+  // A removed engine is not a picker choice any more.
+  assert.equal(decodeProviderModel('kimi:'), null);
 });
 
 test('onboarding lists every engine — orchestrator-capable first, workers-only after, custom never', () => {
-  // Issue #355: hiding Copilot from the onboarding engine step read as "not
-  // supported at all". The step now SHOWS inbox-less engines as disabled
+  // Issue #355: hiding an inbox-less engine from the onboarding engine step
+  // read as "not supported at all". The step now SHOWS inbox-less engines as disabled
   // workers-only rows instead of omitting them, so the split must be exact:
   // selectable = the god-eligible set, workersOnly = everything a worker can
   // run but Durin cannot (custom stays hidden — it is not a preset engine).
@@ -193,20 +128,19 @@ test('onboarding lists every engine — orchestrator-capable first, workers-only
     modelProvidersForAgent(true).map((preset) => preset.id),
     'selectable rows are exactly the god-eligible engines, same order'
   );
-  assert.deepEqual(workersOnly.map((preset) => preset.id), ['kimi', 'copilot']);
+  assert.deepEqual(workersOnly.map((preset) => preset.id), []);
   assert.ok(!eligible.concat(workersOnly).some((preset) => preset.id === 'custom'));
 });
 
 test('God only sees providers that can drain hive inbox messages', () => {
-  // God-eligible = supportsModel && canReceiveInbox: kimi and copilot are
-  // excluded (no inbox drain path), custom is excluded (no model picker).
-  // Cursor is interactive (no -p) so it IS god-eligible.
+  // God-eligible = supportsModel && canReceiveInbox: custom is excluded (no
+  // model picker, no inbox drain path).
   assert.deepEqual(
     modelProvidersForAgent(true).map((preset) => preset.id),
-    ['claude', 'codex', 'grok', 'gemini', 'antigravity', 'qwen', 'opencode', 'crush', 'pi', 'cursor']
+    ['claude', 'codex', 'gemini', 'opencode']
   );
   assert.deepEqual(
     modelProvidersForAgent(false).map((preset) => preset.id),
-    ['claude', 'codex', 'grok', 'kimi', 'gemini', 'antigravity', 'qwen', 'opencode', 'crush', 'pi', 'copilot', 'cursor']
+    ['claude', 'codex', 'gemini', 'opencode']
   );
 });

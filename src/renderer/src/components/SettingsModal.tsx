@@ -8,8 +8,6 @@ import { SetupPanel } from './SetupPanel';
 import { Icon } from './Icon';
 import { McpDefaultsSettings } from './McpDefaultsSettings';
 import { StorageSettings } from './StorageSettings';
-import { IntegrationsRegistry } from './IntegrationsRegistry';
-import { AiEnginesSettings } from './AiEnginesSettings';
 import {
   isArabicTerminalEnabled,
   isArabicTerminalFollowingLanguage,
@@ -62,7 +60,7 @@ function clearLocalState(): void {
 }
 
 // v0.3.4 redesign: six tabs, one topic each. 'AI Engines' folded into
-// Agents & Models; MCP + REST live together in Connections;
+// Agents & Models; MCP defaults live in Connections;
 // Danger Zone became a red row at the bottom of General.
 /* The small-caps section heading, defined once. It was written out inline
    seventeen times, in three slightly different forms, which is how a tab ends
@@ -129,10 +127,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
    *
    * Now every setting that goes through `updateConfig` is STAGED here and
    * written by the footer Save, in a single call.
-   *
-   * API keys stay immediate, on purpose: they go to the write-only secret
-   * broker. Nothing can read one back to diff it, so there is no staged value
-   * to hold.
    */
   const [pending, setPending] = useState<Partial<HarnessConfig>>({});
   const [saveBusy, setSaveBusy] = useState(false);
@@ -634,10 +628,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
 
                       <div style={{ height: 1, background: 'var(--cth-ink-300)' }} />
 
-                      <AiEnginesSettings config={config} />
-
-                      <div style={{ height: 1, background: 'var(--cth-ink-300)' }} />
-
                       {/* Advanced */}
                       <div>
                         <div style={sectionHead}>
@@ -765,21 +755,8 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                   {/* STORAGE */}
                   {activeSection === 'Storage' && <StorageSettings config={config} />}
 
-                  {/* CONNECTIONS — everything external (MCP + REST) */}
                   {activeSection === 'Connections' && (
-                    <>
-                      <McpDefaultsSettings config={config} />
-                      <div style={{ height: 1, background: 'var(--cth-ink-300)' }} />
-                    </>
-                  )}
-
-                  {activeSection === 'Connections' && (
-                    <>
-                      {/* Connected-services registry (generic, registry-driven).
-                          Leads the section. */}
-                      <IntegrationsRegistry />
-
-                    </>
+                    <McpDefaultsSettings config={config} />
                   )}
 
                   {/* Danger — a red row at the bottom of General (was its own tab) */}

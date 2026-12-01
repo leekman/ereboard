@@ -2,10 +2,9 @@
 name: capabilities
 description: |
   Your capability catalog — read this at boot. Lists the temporal date-range
-  skills and the external integrations (reached via the loopback broker)
-  available to you as a spawned worker, and exactly how to call each. Read-only.
-  Consult it whenever you're unsure what tools/integrations you have or how to
-  invoke them.
+  skills and the other capabilities available to you as a spawned worker, and
+  exactly how to call each. Read-only. Consult it whenever you're unsure what
+  tools you have or how to invoke them.
 allowed-tools:
   - Bash
 ---
@@ -14,9 +13,7 @@ allowed-tools:
 
 You are an autonomous worker spawned by the hive to do one objective and report
 back. This catalog tells you **what you can do and how to call it** — your
-temporal skills and your external integrations — so you don't have to guess.
-Everything here is read-only to invoke (the integrations themselves may act, but
-they are mediated and credential-free from your side).
+temporal skills and your other capabilities — so you don't have to guess.
 
 ## 1. Your environment
 
@@ -65,19 +62,11 @@ node "$AGENT_DIR/.claude/skills/temporal/when.mjs" --list      # keywords
 Convention: `this*` windows are **period-start → today** (to-date); `last*`
 named periods are the **full prior complete period**.
 
-## 3. Integrations — via the loopback broker
+## 3. Other capabilities
 
-External services are reached through the hive's **loopback broker**: a local,
-authenticated endpoint the harness runs on `127.0.0.1`. You call the broker; it
-holds the credentials and performs the outbound call on your behalf. You never
-see or store a secret, and only loopback callers are accepted — so integration
-access is brokered, auditable, and credential-free from your side.
-
-How integrations are surfaced to you is **environment-dependent** — the exact
-set enabled depends on how you were spawned and the hive's configuration — so
-discover what's live at run time rather than assuming. The broker pattern is
-stable even as specific integrations are added; treat the list below as the
-current surface, not a fixed contract.
+What is enabled for you is **environment-dependent** — it depends on how you
+were spawned and the hive's configuration — so discover what's live at run time
+rather than assuming.
 
 Concrete capabilities you may have right now (check availability before relying
 on one):
@@ -89,15 +78,13 @@ on one):
   session settings when enabled; invoke them as normal tools. The set is gated
   by the hive's consent configuration.
 
-As additional brokered integrations land (calendar, mail, docs, web fetch, …),
-they follow the same shape: a brokered, credential-free call discoverable at run
-time. Pair them with the temporal skills above — resolve the date window first,
-then pass those concrete ISO bounds to the integration query.
+Pair them with the temporal skills above — resolve the date window first,
+then pass those concrete ISO bounds to the query.
 
 ## 4. Boundaries
 
 - Temporal skills are **read-only** helpers — they never write or reach the
-  network. The broker mediates all external calls; you hold no credentials.
+  network.
 - Do **not** push or tag to any remote. Commit locally; **god** is the sole
   integrator. Pause only for high-severity actions (remote push, paid/infra
   changes, deleting something you didn't create) — otherwise work autonomously.

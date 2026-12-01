@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { AccentColorName } from '@/design/tokens';
 import type { StatusKind } from '@/components/PixelBadge';
-import type { AgentProvider } from '@shared/agentProvider';
+import { migrateLegacyProvider, type AgentProvider } from '@shared/agentProvider';
 import type { HireManifest } from '@shared/hire';
 import {
   EMPTY_HIRE_QUEUE,
@@ -60,7 +60,7 @@ export interface Agent {
   /** Incremented by Restart & Continue to remount this agent's xterm without
    * changing its durable PTY/session identity. */
   terminalGeneration?: number;
-  /** the command being run in the PTY (e.g. 'claude' or 'agy') */
+  /** the command being run in the PTY (e.g. 'claude' or 'codex') */
   command?: string;
   /** which agent CLI preset owns this PTY recipe; drives the model picker +
    *  spawn flags. Defaults to 'claude' when unset (legacy agents / inferred
@@ -98,7 +98,7 @@ export interface Agent {
    *  kept off the floor; only live-PTY agents are 'active'. */
   archived?: boolean;
   /** Hive protocol to TYPE into this agent's TUI as its first turn, set at spawn
-   *  for `seedDelivery:'type-into-tui'` providers (Crush) whose bare TUI rejects a
+   *  for `seedDelivery:'type-into-tui'` providers whose bare TUI rejects a
    *  positional seed. useHive types it once after boot-grace then clears it.
    *  Ephemeral spawn state — not persisted. (ondev-b) */
   seedPrompt?: string;
@@ -492,7 +492,8 @@ function persistedSlice(
 }
 
 /** Fields an older build persisted for the retired pixel office (avatar sprite,
- *  station, carried tool). Dropped on load so the next write no longer carries them. */
+ *  station, carried tool). Dropped on load so the next write no longer carries them.
+ *  An agent on a removed engine (kimi, qwen, …) loads as `custom`, same command. */
 const LEGACY_AGENT_FIELDS = ['character', 'currentStation', 'carrying'];
 
 function dropLegacyFields(list: unknown[]): PersistedAgent[] {
@@ -500,7 +501,7 @@ function dropLegacyFields(list: unknown[]): PersistedAgent[] {
     if (!a || typeof a !== 'object') return a as PersistedAgent;
     const copy = { ...(a as Record<string, unknown>) };
     for (const k of LEGACY_AGENT_FIELDS) delete copy[k];
-    return copy as unknown as PersistedAgent;
+    return migrateLegacyProvider(copy) as unknown as PersistedAgent;
   });
 }
 

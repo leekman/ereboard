@@ -8,8 +8,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
-- **Ereboard is a standalone app.** Its own name, app id (`dev.ereboard.app`), deep link
-  (`ereboard://`) and logo. Analytics, the auto-updater and the remote hire catalog are gone;
+- **Ereboard is a standalone app.** Its own name, app id (`dev.ereboard.app`) and logo. Analytics, the auto-updater and the remote hire catalog are gone;
   data from an earlier install is copied over on first launch.
 - **Floors open as tabs.** Each floor lives in a tab of a single window, tabs are restored and
   grouped on relaunch, and a tab shows a badge while an agent is waiting on you.

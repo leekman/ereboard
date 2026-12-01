@@ -1,5 +1,5 @@
 import { effortFor, effortLevelsFor, type EffortLevel } from '@shared/effort';
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PixelPanel } from './PixelPanel';
 import { PixelButton } from './PixelButton';
@@ -11,12 +11,6 @@ import { type AccentColorName } from '@/design/tokens';
 import type { HireManifest } from '@shared/hire';
 import { hireQueueProgress } from '@shared/hireQueue';
 import { MCP_CATALOG } from '@shared/mcpCatalog';
-import {
-  OSS_LOCAL_PICKS,
-  OSS_PROVIDER_PICKS,
-  localSlugFor,
-  hasOssQuickPicks
-} from '@shared/ossModels';
 import {
   type AgentProvider,
   type HarnessConfig,
@@ -33,19 +27,6 @@ import { floorPtyId } from '@/store/floorPty';
 import { existingAgentsOf, modelIdsByProvider, repoSubPath, seedHireCwd, workdirOf } from './composeTeamFlow';
 
 const ACCENTS: AccentColorName[] = ['coral', 'mint', 'sky', 'lemon', 'lilac', 'peach'];
-
-// OSS quick-pick chip styling (ondev-c) — mirrors the model-picker chips.
-const ossChip = (active: boolean, accent: AccentColorName): CSSProperties => ({
-  padding: '3px 8px 1px',
-  background: active ? `var(--cth-${accent}-light)` : 'var(--cth-cream-100)',
-  boxShadow: active ? 'inset 0 0 0 1px var(--cth-ink-500)' : 'inset 0 0 0 1px var(--cth-ink-100)',
-  fontFamily: 'var(--cth-font-ui)', fontSize: 12,
-  color: 'var(--cth-ink-900)', cursor: 'pointer', border: 'none'
-});
-const ossGroupHead: CSSProperties = {
-  fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '16px',
-  color: 'var(--cth-ink-500)', marginBottom: 4
-};
 
 // One-click briefing templates — fill Description + Goal with a sharp, ready-to-run
 // role so a user isn't staring at a blank field (item 7). The template BRIEFINGS
@@ -78,41 +59,6 @@ const DESCRIPTION_TEMPLATES: { labelKey: string; description: string; goal: stri
     goal: 'Track what has shipped since the last release, update the changelog and version, and draft clear release notes.'
   }
 ];
-
-// Copy-paste prompt the user hands to any AI to generate a hire manifest. It pins
-// the exact JSON shape the importer accepts and ends with a fill-in section so the
-// user adds their own details (item 7). Kept in sync with the HireManifest schema
-// (src/shared/hire.ts) — provider allowlist is claude | codex | antigravity | cursor.
-const HIRE_PROMPT = `You are designing a "hire" — a ready-to-spawn AI agent for Ereboard, an app that runs a team of CLI coding agents. Output ONE JSON object (a hire manifest) and nothing else.
-
-Make the agent genuinely useful: give it a sharp role, a concrete standing goal, and a description that makes it behave like an expert operator of its CLI engine (Claude Code, Codex, or Antigravity/Gemini). It should know how to use the terminal, read and edit files, run and inspect commands, lean on available skills and MCP tools, keep notes in memory, and work autonomously toward its goal without hand-holding.
-
-Return EXACTLY this shape (omit optional fields you don't need; keep the spec string verbatim):
-
-{
-  "spec": "ereboard/hire@1",
-  "name": "Balin",
-  "description": "one-line role — what this agent is for",
-  "goal": "standing directive injected on every prompt — specific and outcome-oriented",
-  "provider": "claude",
-  "model": "claude-opus-4-8[1m]",
-  "effort": "high",
-  "capabilities": ["code-review", "docs"],
-  "isolate": false,
-  "author": "your name"
-}
-
-Rules:
-- "provider" MUST be one of: cursor | claude | codex | antigravity. "model" must be a real model id for that provider (e.g. gpt-5.6-luna-high, claude-opus-4-8[1m], gpt-5-codex, "Gemini 3.1 Pro (High)").
-- "effort" (optional) is one of low | medium | high | xhigh | max — match it to the role (high/max for review or architecture, low for docs or routine chores). Claude takes all five, Codex up to xhigh, other engines ignore it.
-- Do NOT include shell commands or any flags beyond these fields.
-- Make "description" + "goal" concrete enough that the agent knows exactly what to do on its first turn.
-
---- ADD YOUR DETAILS BELOW (the AI should use these) ---
-Role / what I want this agent to do:
-Preferred engine (claude / codex / antigravity), if any:
-Repos, tools, style, or constraints to respect:
-`;
 
 // The Add Agent form has 11+ fields, so it's grouped into sections the user jumps
 // between via a left sidebar index (one section shown at a time). Engine carries
@@ -147,10 +93,9 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const { t: tr } = useTranslation();
   const rtl = useRtl();
   const addAgent = useStore(s => s.addAgent);
-  // Deep links and file batches share one FIFO. The head alone seeds the form;
+  // A composed team's hires share one FIFO. The head alone seeds the form;
   // every item still requires an explicit spawn or skip.
   const hireQueue = useStore(s => s.hireQueue);
-  const enqueuePendingHires = useStore(s => s.enqueuePendingHires);
   const finishPendingHire = useStore(s => s.finishPendingHire);
   const pendingHire = hireQueue.pending[0];
   const reviewProgress = hireQueueProgress(hireQueue);
@@ -219,15 +164,14 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     setCommand(buildSpawnCommand(config, model, provider, level));
   };
   // Switching provider resets the model to that CLI's default and rebuilds the
-  // command from the provider's preset binary (so Antigravity spawns `agy` and
+  // command from the provider's preset binary (so Gemini spawns `gemini` and
   // Codex spawns `codex`, not the configured `claude`). For 'custom' we keep the
   // user's typed command rather than blanking it.
   const pickProvider = (id: AgentProvider) => {
     setProvider(id);
-    // Seed the model: Claude from the global defaultModel; other engines from the
-    // per-engine default set in Settings → AI Engines (providerDefaultModels), else
-    // the CLI default. This is what makes that Settings field live (Fili NIT-1).
-    const nextModel = isClaudeProvider(id) ? config.defaultModel : config.providerDefaultModels?.[id];
+    // Seed the model: Claude from the global defaultModel; other engines use the
+    // CLI default.
+    const nextModel = isClaudeProvider(id) ? config.defaultModel : undefined;
     setModel(nextModel);
     const nextPreset = providerPreset(id);
     if (!isClaudeProvider(id) && !nextPreset.resumeFlag && !nextPreset.resumeSubcommand) {
@@ -256,8 +200,6 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   // Which config section the left sidebar index is showing.
   const [section, setSection] = useState<SectionKey>('identity');
   // "Generate a hire with AI" helper — reveals a copy-paste prompt (item 7).
-  const [showHirePrompt, setShowHirePrompt] = useState(false);
-  const [copiedPrompt, setCopiedPrompt] = useState(false);
   // "Describe the agent" → a hidden read-only Claude drafts a manifest (name,
   // role, goal, provider/model/effort) that pre-fills the form for review.
   const agents = useStore(s => s.agents);
@@ -290,13 +232,6 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     } finally {
       setDrafting(false);
     }
-  };
-  const copyHirePrompt = async () => {
-    try {
-      await navigator.clipboard.writeText(HIRE_PROMPT);
-      setCopiedPrompt(true);
-      setTimeout(() => setCopiedPrompt(false), 1500);
-    } catch { /* clipboard blocked — the textarea below is selectable as a fallback */ }
   };
 
   // Close only the modal on Esc. Capture prevents the fullscreen terminal's
@@ -374,7 +309,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     else if (res.error !== 'cancelled') setError(res.error);
   };
 
-  /** Apply an imported manifest to every form field (file import path). The
+  /** Apply a composed-team manifest to every form field (review queue). The
    *  command is rebuilt locally from the provider preset + validated flags — a
    *  manifest can never inject the spawn binary. Import never spawns. */
   const applyManifest = (m: HireManifest) => {
@@ -410,18 +345,6 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     if (!next) onClose();
   };
 
-  const importHire = async () => {
-    setError(undefined);
-    const res = await window.cth.importHireFiles();
-    if (res.manifests.length > 0) enqueuePendingHires(res.manifests);
-    if (res.errors.length > 0) {
-      const noun = res.errors.length === 1 ? 'file' : 'files';
-      setError(`Skipped ${res.errors.length} invalid ${noun}: ${res.errors.join(' · ')}`);
-    } else if (!res.ok && res.error && res.error !== 'cancelled') {
-      setError(res.error);
-    }
-  };
-
   const skipHire = () => {
     if (!pendingHire) return;
     setError(undefined);
@@ -441,7 +364,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     const ptyId = floorPtyId(id);
     if (!ptyId) { setError(tr('addAgent.errNoHive')); setBusy(false); return; }
     // Split the editable command field into argv-style pieces for node-pty.
-    // Quote-aware so an agy model label like "Gemini 3.1 Pro (High)" — or any
+    // Quote-aware so a model label like "Gemini 3.1 Pro (High)" — or any
     // auto-mode flags appended to the command — stays one argument.
     const [exe, ...args] = tokenizeCommand(command.trim());
     const spawnRes = await window.cth.spawnPty({
@@ -510,7 +433,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
       // Persist the resolved worktree path (set only when isolation provisioned
       // one) so a restart can re-enter this exact worktree — see restoreTeam.
       worktreePath: spawnRes.worktreePath,
-      // Crush (seedDelivery:'type-into-tui') hands its hive protocol back here
+      // A type-into-tui engine hands its hive protocol back here
       // instead of on argv; useHive types it into the TUI after boot. (ondev-b)
       seedPrompt: spawnRes.seedPrompt,
       // Sub-project of the floor repo the user picked (before any isolation),
@@ -942,13 +865,11 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                               key={p.id}
                               onClick={() => pickProvider(p.id)}
                               title={
-                                p.id === 'antigravity'
-                                  ? tr('addAgent.providerAntigravity')
-                                  : p.id === 'codex'
-                                    ? tr('addAgent.providerCodex')
-                                    : p.id === 'custom'
-                                      ? tr('addAgent.providerCustom')
-                                      : p.label
+                                p.id === 'codex'
+                                  ? tr('addAgent.providerCodex')
+                                  : p.id === 'custom'
+                                    ? tr('addAgent.providerCustom')
+                                    : p.label
                               }
                               style={{
                                 padding: '3px 8px 1px',
@@ -1034,73 +955,14 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                       </div>
                     </Row>}
 
-                    {/* OSS-model quick-picks (ondev-c) — local + third-party-provider
-                        shortlists from the verified catalog. Clicking sets the
-                        engine-correct slug (OpenCode `local/<tag>`, Crush/pi
-                        `ollama/<tag>`; provider slugs are identical across engines)
-                        and rebuilds the command. */}
-                    {hasOssQuickPicks(provider) && (
-                      <Row label={tr('addAgent.ossModels')}>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                          <div>
-                            <div style={ossGroupHead}>{tr('addAgent.ossLocal')}</div>
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                              {OSS_LOCAL_PICKS.map((p) => {
-                                const slug = localSlugFor(provider, p.tag);
-                                const active = (model ?? '') === slug;
-                                return (
-                                  <button
-                                    key={p.tag}
-                                    onClick={() => pickModel(slug)}
-                                    title={tr('addAgent.ossLocalTitle', { slug, ram: p.minRam, tag: p.tag })}
-                                    style={ossChip(active, accent)}
-                                  >
-                                    {p.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                          <div>
-                            <div style={ossGroupHead}>{tr('addAgent.ossByok')}</div>
-                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                              {OSS_PROVIDER_PICKS.map((p) => {
-                                const active = (model ?? '') === p.slug;
-                                return (
-                                  <button
-                                    key={p.slug}
-                                    onClick={() => pickModel(p.slug)}
-                                    title={tr('addAgent.ossByokTitle', { slug: p.slug, keyEnv: p.keyEnv })}
-                                    style={ossChip(active, accent)}
-                                  >
-                                    {p.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
-                      </Row>
-                    )}
-
-                    {(provider === 'opencode' || provider === 'crush' || provider === 'pi' || provider === 'qwen') && (
-                      <div style={{ fontSize: 12, color: 'var(--cth-ink-500)', lineHeight: '16px', margin: '2px 0 6px' }}>
-                        {tr('addAgent.byokNote')}
-                      </div>
-                    )}
-
                     <Row label={config.autoMode && preset.autoFlag ? tr('addAgent.commandAuto') : tr('addAgent.command')}>
                       <input
                         value={command}
                         onChange={(e) => setCommand(e.target.value)}
                         placeholder={
-                          provider === 'antigravity'
-                            ? 'agy'
-                            : provider === 'codex'
-                              ? 'codex'
-                              : provider === 'custom'
-                                ? 'your-agent-cli'
-                                : 'claude'
+                          provider === 'custom'
+                            ? 'your-agent-cli'
+                            : preset.defaultCommand || 'claude'
                         }
                         style={{ ...inputStyle, fontFamily: 'var(--cth-font-mono)' }}
                       />
@@ -1167,67 +1029,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
               </div>
             )}
 
-            {/* Import-hire explainer + AI prompt generator (item 7) */}
-            <div style={{
-              padding: '8px 10px',
-              background: 'var(--cth-cream-100)',
-              boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
-              display: 'flex', flexDirection: 'column', gap: 6
-            }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12, color: 'var(--cth-ink-700)', lineHeight: '17px' }}>
-                  {tr('addAgent.importHireDesc')}
-                </span>
-                <button
-                  onClick={() => setShowHirePrompt((v) => !v)}
-                  style={{
-                    flexShrink: 0,
-                    padding: '2px 8px 1px', border: 'none', cursor: 'pointer',
-                    background: showHirePrompt ? 'var(--cth-lemon-light)' : 'var(--cth-cream-200)',
-                    boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)',
-                    fontFamily: 'var(--cth-font-ui)', fontSize: 12, color: 'var(--cth-ink-900)'
-                  }}
-                >
-                  {showHirePrompt ? tr('addAgent.hideAIPrompt') : tr('addAgent.generateWithAI')}
-                </button>
-              </div>
-              {showHirePrompt && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <span style={{ fontSize: 12, color: 'var(--cth-ink-500)', lineHeight: '16px' }}>
-                    {tr('addAgent.aiPromptHint')}
-                  </span>
-                  <textarea
-                    readOnly
-                    value={HIRE_PROMPT}
-                    onFocus={(e) => e.currentTarget.select()}
-                    rows={10}
-                    style={{
-                      ...inputStyle,
-                      width: '100%',
-                      fontFamily: 'var(--cth-font-mono)', fontSize: 12, lineHeight: '16px',
-                      resize: 'vertical', background: 'var(--cth-paper-100)'
-                    }}
-                  />
-                  <div>
-                    <PixelButton variant="secondary" size="sm" onClick={copyHirePrompt}>
-                      {copiedPrompt ? tr('addAgent.copied') : tr('addAgent.copyPrompt')}
-                    </PixelButton>
-                  </div>
-                </div>
-              )}
-            </div>
-
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
-              <PixelButton
-                variant="secondary"
-                size="md"
-                onClick={importHire}
-                disabled={busy}
-                title={tr('addAgent.importHireBtnTitle')}
-              >
-                {tr('addAgent.importHireBtn')}
-              </PixelButton>
-              <div style={{ flex: 1 }} />
               {pendingHire && (
                 <PixelButton variant="secondary" size="md" onClick={skipHire} disabled={busy}>{tr('addAgent.skipHire')}</PixelButton>
               )}

@@ -163,31 +163,11 @@ export function App() {
   // Quit warning subscription
   useEffect(() => window.cth.onCloseRequested((info) => setQuitWarn(info)), []);
 
-  // Shareable hires: a validated manifest arriving via the ereboard://
-  // deep link (or file import) pre-fills the Add-Agent modal. Never spawns by itself.
-  const enqueuePendingHires = useStore(s => s.enqueuePendingHires);
+  // Closing the Add-Agent modal ends the review of the composed team's hires.
   const closeAddAgentReview = () => {
     clearPendingHires();
     setAddAgentOpen(false);
   };
-  useEffect(() => {
-    const unsub = window.cth.onHireImport?.((m) => {
-      enqueuePendingHires([m]);
-      setAddAgentOpen(true);
-    });
-    // Pull anything that arrived before this subscription existed (cold-start
-    // deep links; packaged renderers load too fast for push-on-load).
-    void window.cth.drainPendingHires?.().then((queued) => {
-      if (queued && queued.length > 0) {
-        enqueuePendingHires(queued);
-        setAddAgentOpen(true);
-      }
-    });
-    return unsub;
-  }, [enqueuePendingHires, setAddAgentOpen]);
-  useEffect(() => window.cth.onHireError?.((info) => {
-    console.error('[hire] import failed:', info.error);
-  }), []);
 
   // Closing-time progress: drives the quit dialog's "wrapping up" view. The
   // dialog stays up through the whole protocol; on 'complete' the main process

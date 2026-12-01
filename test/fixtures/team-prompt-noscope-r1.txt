@@ -28,7 +28,7 @@ SPÉCIFICATION D'UN AGENT (ereboard/hire@1) — objet JSON avec ces clés (en an
 - "name": obligatoire, ≤ 40 caractères
 - "description": ≤ 200 caractères (rôle en une ligne)
 - "goal": ≤ 4000 caractères (mission permanente de l'agent, précise et spécifique au projet)
-- "provider": parmi claude, antigravity, codex, cursor
+- "provider": parmi claude, codex, gemini
 - "model": ≤ 80 caractères
 - "effort": parmi low, medium, high, xhigh, max (claude : low, medium, high, xhigh, max ; codex : low, medium, high, xhigh ; ignoré par les autres providers)
 - "commandFlags": ≤ 16 éléments ; seuls ces flags sont autorisés : --model, --max-turns, --output-format, --verbose (une valeur peut suivre un flag)

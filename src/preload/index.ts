@@ -10,8 +10,6 @@ export interface SavedTeamInfo {
   id: string; repoRoot: string; scope: string[]; summary: string; createdAt: string; usedAt: string;
   agents: unknown[]; queues: Record<string, unknown[]>;
 }
-import type { IntegrationRecord, IntegrationTemplate } from '../shared/integrations';
-export type { IntegrationRecord, IntegrationTemplate } from '../shared/integrations';
 import type { ToolStatus } from '../shared/toolCatalog';
 export type { ToolStatus } from '../shared/toolCatalog';
 export type { ModelCatalog, CatalogModel } from '../shared/modelCatalogPayload';
@@ -26,11 +24,6 @@ import type {
 export type {
   ContextRule, ContextTriggerConfig
 } from '../shared/triggers';
-
-/** Renderer-visible integration record: the secretRef handle is redacted to a
- *  presence boolean. Matches main `integrations.listRecordsRedacted()` — the
- *  write-only secret contract (spec §2): a secret value is NEVER returned over IPC. */
-export type IntegrationRecordView = Omit<IntegrationRecord, 'secretRef'> & { hasSecret: boolean };
 
 // Injected at build time from package.json (see electron.vite.config.ts).
 declare const __APP_VERSION__: string;
@@ -52,7 +45,7 @@ export interface RosterSnapshot {
 export interface HiveAgentMeta {
   id: string;
   name: string;
-  /** Which CLI this agent runs on (claude/codex/grok/antigravity/custom); defaults claude. */
+  /** Which CLI this agent runs on (claude/codex/gemini/opencode/custom); defaults claude. */
   provider?: AgentProvider;
   role?: string;
   capabilities?: string[];
@@ -159,7 +152,7 @@ export interface SpawnPtyOptions {
    *  surviving `agent/<id>` branch instead of a fresh one. */
   reuseWorktree?: boolean;
   /** When true, continue the agent's prior CLI session if one was recorded
-   *  (provider-aware: Claude/Grok `--resume`, Antigravity `--conversation`). For
+   *  (provider-aware: Claude/Gemini `--resume`, Codex `resume`). For
    *  Claude the main process looks up the session id from the hive registry and
    *  seeds its transcript into the cwd's project dir (#1 — restore on restart). */
   resume?: boolean;
@@ -231,12 +224,6 @@ export interface HarnessConfig {
   circuitBreaker?: CircuitBreakerConfig;
   /** Terminal theme, mirrored into each agent's per-session Claude settings. */
   terminalTheme?: 'light' | 'dark';
-  /** Per-CLI-provider local/self-hosted base URL (Ollama/LM Studio/vLLM, …) for the
-   *  OpenCode/Crush/pi/qwen engines; applied at spawn. API KEYS are NOT stored here —
-   *  they live write-only in the secret broker. */
-  providerBaseUrls?: Partial<Record<AgentProvider, string>>;
-  /** Per-CLI-provider default model slug, used to pre-fill the model picker. */
-  providerDefaultModels?: Partial<Record<AgentProvider, string>>;
 }
 
 export interface DirEntry {
@@ -693,34 +680,6 @@ const api = {
     return () => ipcRenderer.removeListener('hive:terminalHandoff', listener);
   },
 
-  // ─── Shareable hires (deep link / file import) ────────────────────────────
-  /** Fired when a validated hire manifest arrives via the ereboard://
-   *  deep link. The renderer opens the Add-Agent modal pre-filled — import
-   *  never spawns anything by itself. */
-  onHireImport: (cb: (manifest: HireManifest) => void): (() => void) => {
-    const listener = (_e: IpcRendererEvent, manifest: HireManifest) => cb(manifest);
-    ipcRenderer.on('hire:import', listener);
-    return () => ipcRenderer.removeListener('hire:import', listener);
-  },
-  /** Fired when a deep-linked manifest failed validation/fetch. */
-  onHireError: (cb: (info: { error: string }) => void): (() => void) => {
-    const listener = (_e: IpcRendererEvent, info: { error: string }) => cb(info);
-    ipcRenderer.on('hire:error', listener);
-    return () => ipcRenderer.removeListener('hire:error', listener);
-  },
-  /** Signal readiness and pull any queued deep-linked manifests (cold-start
-   *  links, links that arrived during load). Resolves the queued list. */
-  drainPendingHires: (): Promise<HireManifest[]> =>
-    ipcRenderer.invoke('hire:drainPending'),
-  /** Open a multi-file picker and validate every selected hire manifest. */
-  importHireFiles: (): Promise<{
-    ok: boolean;
-    manifests: HireManifest[];
-    errors: string[];
-    error?: string;
-  }> =>
-    ipcRenderer.invoke('hire:openFile'),
-
   // ─── Config changes ──────────────────────────────────────────────────────
   /** Fired whenever a setting is saved, with the full updated config. */
   onConfigChanged: (cb: (config: HarnessConfig) => void): (() => void) => {
@@ -910,33 +869,6 @@ const api = {
     return () => ipcRenderer.removeListener('trigger:context', listener);
   },
 
-  // ─── Integrations registry (Phase 2 — labeled REST endpoints via the secret broker) ──
-  // Bridges the §6 IPC surface for the Settings UI. WRITE-ONLY secret contract end to
-  // end: `integrationsList` returns records with secretRef redacted to `hasSecret`;
-  // `integrationsSetSecret` takes a secret ONE WAY (never echoed); NO method ever
-  // returns a secret value to the renderer. Method names match registryClient's
-  // feature-detection (camelCase ↔ colon-channel), so its real path activates as-is.
-  integrationsList: (): Promise<IntegrationRecordView[]> =>
-    ipcRenderer.invoke('integrations:list'),
-  integrationsTemplates: (): Promise<IntegrationTemplate[]> =>
-    ipcRenderer.invoke('integrations:templates'),
-  integrationsUpsert: (record: IntegrationRecord): Promise<{ ok: true; record: IntegrationRecord } | { ok: false; error: string }> =>
-    ipcRenderer.invoke('integrations:upsert', record),
-  integrationsSetSecret: (req: { id: string; secret: string }): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('integrations:setSecret', req),
-  integrationsRemove: (req: { id: string }): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke('integrations:remove', req),
-  integrationsTest: (req: { id: string; path?: string }): Promise<{ ok: boolean; status?: number; error?: string }> =>
-    ipcRenderer.invoke('integrations:test', req),
-  // Per-CLI-provider BYOK keys — WRITE-ONLY. `providerKeySet` stores a backend key one
-  // way (never echoed); `providerKeyHas` returns only a boolean; no method ever returns
-  // the plaintext. Keys are materialized MAIN-ONLY at spawn.
-  providerKeySet: (req: { backend: string; key: string }): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('providerKey:set', req),
-  providerKeyHas: (backend: string): Promise<boolean> =>
-    ipcRenderer.invoke('providerKey:has', backend),
-  providerKeyClear: (backend: string): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('providerKey:clear', backend),
   // ─── Roster mirror (agents + notes + queues, shared dev ↔ packaged) ─────────
   /** Read the roster file beside the hive. SYNCHRONOUS on purpose: the zustand
    *  store is created at module load, so an async read would arrive after the
