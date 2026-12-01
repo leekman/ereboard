@@ -93,12 +93,18 @@ export class HarnessRegistry<R extends RuntimeLike> {
     return key === undefined ? null : (this.entries.get(key)?.runtime ?? null);
   }
 
+  /** Entry for `home`. Hot paths (PTY data, event emits) pass an already
+   *  normalized home, so the exact key is tried before any filesystem call. */
+  private entryOf(home: string): Entry<R> | undefined {
+    return this.entries.get(home) ?? this.entries.get(normalizeHome(home));
+  }
+
   byHome(home: string): R | null {
-    return this.entries.get(normalizeHome(home))?.runtime ?? null;
+    return this.entryOf(home)?.runtime ?? null;
   }
 
   floorsOf(home: string): number[] {
-    return [...(this.entries.get(normalizeHome(home))?.floors ?? [])];
+    return [...(this.entryOf(home)?.floors ?? [])];
   }
 
   all(): R[] {

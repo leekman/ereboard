@@ -382,7 +382,7 @@
       "autonomous": "autonomous",
       "askFirst": "ask-first",
       "breaker": "Circuit breaker",
-      "breakerDesc": "Guard against runaway agents and spend. The breaker steers, then constrains, then stops an agent that crosses these.",
+      "breakerDesc": "Guard against runaway agents. The breaker steers, then constrains, then stops an agent that crosses these.",
       "velocity": "token velocity (tok/min)",
       "velocityPlaceholder": "e.g. 200000",
       "repeatedLimit": "repeated-tool limit",
@@ -669,7 +669,7 @@
         "guardrails": {
           "label": "Guardrails",
           "desc": "Per-agent token budgets, a steer→constrain→stop circuit breaker, and human approvals.",
-          "descPlain": "Spending limits and safety stops keep agents in check — and they can ask you before big actions."
+          "descPlain": "Safety stops keep agents in check — and they can ask you before big actions."
         },
         "hires": {
           "label": "Ready-made hires",

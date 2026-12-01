@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { resolveGodName, DEFAULT_GOD_NAME } from '@shared/godIdentity';
-
-const GOD_ID = 'god';
+import { GOD_ID } from '@shared/ptyIds';
 
 /**
  * God's persisted display name, for the boot screens shown BEFORE the store

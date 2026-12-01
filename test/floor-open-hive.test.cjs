@@ -161,7 +161,7 @@ test("'fresh' relinks only the moving floors' repos; 'move' relinks the whole hi
 test('a move takes floors attaching to the old home and blocks joins meanwhile', () => {
   const source = main();
   const guard = between(source, 'async function moveHiveHome(', '\n}\n');
-  assert.match(guard, /for \(const \[id, home\] of attachTarget\) if \(home === oldHome/);
+  assert.match(guard, /for \(const \[id, \{ home \}\] of pendingAttach\) if \(home === oldHome/);
   assert.match(guard, /movingHomes\.add\(newHome\)/);
   assert.match(guard, /finally \{[\s\S]*movingHomes\.delete\(newHome\)/);
   assert.match(handlerBody(source, "ipcMain.handle('floor:chooseRepo'"), /movingHomes\.has\(home\)/);

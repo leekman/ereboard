@@ -291,10 +291,8 @@ function runtimeForHome(home: string): HarnessRuntime | null {
  *  roster read at module load) gets its own hive, not null; otherwise the home
  *  of the runtime the floor is bound to; null when it has none (onboarding). */
 function senderHomeSync(wc: Electron.WebContents): string | null {
-  if (pendingAttach.has(wc.id)) {
-    const target = attachTarget.get(wc.id);
-    if (target) return target;
-  }
+  const pending = pendingAttach.get(wc.id);
+  if (pending) return pending.home;
   return runtimeForSender(wc)?.home ?? null;
 }
 
@@ -328,12 +326,10 @@ function runtimeOwningAgent(agentId: string, hiveKey?: string): HarnessRuntime |
   return all.length === 1 ? all[0] : null;
 }
 
-/** The last attach issued per floor (the registry may hand a superseded attach
- *  a stopped runtime: only the latest one counts). */
-const pendingAttach = new Map<number, Promise<HarnessRuntime | null>>();
-/** The normalized home of each floor's last attach (meaningful while that
- *  attach is in pendingAttach; see senderHomeSync). */
-const attachTarget = new Map<number, string>();
+/** The attach in flight per floor, with its normalized target home (the
+ *  registry may hand a superseded attach a stopped runtime: only the latest one
+ *  counts; the home answers senderHomeSync meanwhile). */
+const pendingAttach = new Map<number, { promise: Promise<HarnessRuntime | null>; home: string }>();
 /** Why a floor bound to a repo has no hive (its runtime failed to start, or no
  *  hive folder could be made): read by the (re)loaded page (`floor:hiveError`),
  *  cleared by the floor's next attach, its release, or its close. */
@@ -348,8 +344,8 @@ function attachFloor(floorId: number, home: string): Promise<HarnessRuntime | nu
   hiveErrors.delete(floorId);
   // The home exists before the registry normalizes it, so the registry key, the
   // runtime's home and floorsOf() all resolve symlinks the same way.
-  try { mkdirSync(resolve(expandTilde(home)), { recursive: true }); } catch { /* start() reports it */ }
-  attachTarget.set(floorId, normalizeHome(home));
+  ensureHarnessHome(home); // a failure is reported by start()
+  const target = normalizeHome(home);
   ensureAppServices();
   const p: Promise<HarnessRuntime | null> = harnesses.attach(floorId, home).then(
     (rt) => {
@@ -360,17 +356,15 @@ function attachFloor(floorId: number, home: string): Promise<HarnessRuntime | nu
     (e) => {
       console.error('[hive] runtime start failed for', home, e);
       // Only the floor's latest attach speaks for it (see pendingAttach).
-      if (pendingAttach.get(floorId) === p) {
+      if (pendingAttach.get(floorId)?.promise === p) {
         hiveErrors.set(floorId, `The hive could not start in ${home}: ${e instanceof Error ? e.message : String(e)}`);
       }
       return null;
     }
   );
-  pendingAttach.set(floorId, p);
+  pendingAttach.set(floorId, { promise: p, home: target });
   void p.finally(() => {
-    if (pendingAttach.get(floorId) !== p) return;
-    pendingAttach.delete(floorId);
-    attachTarget.delete(floorId);
+    if (pendingAttach.get(floorId)?.promise === p) pendingAttach.delete(floorId);
   });
   return p;
 }
@@ -379,7 +373,7 @@ function attachFloor(floorId: number, home: string): Promise<HarnessRuntime | nu
  *  (a spawn racing the floor's own boot must land in its hive). */
 async function runtimeForSenderReady(wc: Electron.WebContents): Promise<HarnessRuntime | null> {
   const pending = pendingAttach.get(wc.id);
-  if (pending) await pending;
+  if (pending) await pending.promise;
   return runtimeForSender(wc);
 }
 
@@ -416,7 +410,6 @@ const quietStops = new WeakSet<HarnessRuntime>();
 async function stopAllRuntimesQuietly(): Promise<void> {
   for (const rt of harnesses.all()) quietStops.add(rt);
   pendingAttach.clear();
-  attachTarget.clear();
   try { await harnesses.stopAll(); } catch (e) { console.error('[hive] stopAll:', e); }
 }
 
@@ -1975,7 +1968,6 @@ function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): Browse
     // and agents included); other hives are untouched. Not on an app quit —
     // the quit path stops every hive quietly, keeping worktrees for restore.
     pendingAttach.delete(ownerId);
-    attachTarget.delete(ownerId);
     hiveErrors.delete(ownerId);
     if (!appQuitting && !allowQuit && !lastWindowQuits) {
       void harnesses.detach(ownerId).catch((e) => console.error('[hive] detach:', e));
@@ -2912,7 +2904,7 @@ async function moveHiveHome(
   // The floors that move: every floor of this hive — attached, or with an
   // attach to it still in flight — the sender included.
   const floorIds = oldHome ? harnesses.floorsOf(oldHome) : [];
-  if (oldHome) for (const [id, home] of attachTarget) if (home === oldHome && !floorIds.includes(id)) floorIds.push(id);
+  if (oldHome) for (const [id, { home }] of pendingAttach) if (home === oldHome && !floorIds.includes(id)) floorIds.push(id);
   if (!floorIds.includes(sender.id)) floorIds.push(sender.id);
   const movedRepos = floorIds.map((id) => floors.repoOf(id)).filter((r): r is string => !!r);
 
@@ -2987,7 +2979,6 @@ async function moveFloorsHome(
   for (const id of floorIds) {
     floorWritesBlocked.add(id);
     pendingAttach.delete(id);
-    attachTarget.delete(id);
   }
   if (rt) quietStops.add(rt);
   await Promise.all(floorIds.map((id) => harnesses.detach(id).catch((e) => console.error('[hive] detach:', e))));

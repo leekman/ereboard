@@ -1,6 +1,6 @@
 import { readdir, lstat, open, realpath, stat } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
-import { constants } from 'node:fs';
+import { constants, existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { imageMimeForPath } from '../shared/imageTypes';
@@ -315,6 +315,18 @@ export function expandTilde(p: string): string {
   else if (t.startsWith('~/') || t.startsWith('~\\')) out = join(homedir(), t.slice(2));
   if (!isAbsolute(out)) return t;
   return resolve(out);
+}
+
+/** `~` expanded, absolute, symlinks resolved and on-disk case restored when the
+ *  path exists (`realpathSync.native`; macOS is case-insensitive). */
+export function canonicalPath(p: string): string {
+  const abs = resolve(expandTilde(p));
+  if (!existsSync(abs)) return abs;
+  try {
+    return realpathSync.native(abs);
+  } catch {
+    return abs;
+  }
 }
 
 /**

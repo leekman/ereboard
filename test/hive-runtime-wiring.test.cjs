@@ -208,8 +208,8 @@ test('pty:* act only on PTYs of the sender\'s hive; pty:list lists only those', 
 test('sync floor reads (home, hive key) answer before the attach resolves', () => {
   const src = fs.readFileSync('src/main/index.ts', 'utf8');
   const sync = fnBody(src, 'senderHomeSync');
-  assert.match(sync, /attachTarget\.get\(/, 'an in-flight attach answers with its target home');
-  assert.match(fnBody(src, 'attachFloor'), /attachTarget\.set\(floorId, /);
+  assert.match(sync, /pendingAttach\.get\(/, 'an in-flight attach answers with its target home');
+  assert.match(fnBody(src, 'attachFloor'), /pendingAttach\.set\(floorId, \{ promise: p, home: target \}\)/);
   assert.match(ipcBody(src, 'config:homeSync'), /senderHomeSync\(evt\.sender\)/);
   assert.match(ipcBody(src, 'floor:hiveKeySync'), /harnessKey\(/);
 });
@@ -246,5 +246,4 @@ test('a quiet stop of every runtime forgets in-flight attach targets too', () =>
   const src = fs.readFileSync('src/main/index.ts', 'utf8');
   const body = fnBody(src, 'stopAllRuntimesQuietly');
   assert.match(body, /pendingAttach\.clear\(\)/);
-  assert.match(body, /attachTarget\.clear\(\)/);
 });

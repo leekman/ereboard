@@ -1,6 +1,5 @@
-import { existsSync, realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { expandTilde } from './fs';
+import { existsSync } from 'node:fs';
+import { canonicalPath } from './fs';
 
 /**
  * Canonical repo root for a floor: `~` expanded, absolute, symlinks resolved,
@@ -12,21 +11,10 @@ export async function normalizeFloorRepo(
   path: string,
   mainRoot: (p: string) => Promise<string | null>
 ): Promise<string | null> {
-  const abs = resolve(expandTilde(path));
-  if (!existsSync(abs)) return null;
-  let real = abs;
-  try {
-    real = realpathSync.native(abs);
-  } catch {
-    /* keep abs */
-  }
+  const real = canonicalPath(path);
+  if (!existsSync(real)) return null;
   const root = await mainRoot(real);
-  if (!root) return real;
-  try {
-    return realpathSync.native(resolve(root));
-  } catch {
-    return resolve(root);
-  }
+  return root ? canonicalPath(root) : real;
 }
 
 /** window (webContents id) <-> repo registry. One repo = at most one window. */

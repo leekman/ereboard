@@ -382,7 +382,7 @@
       "autonomous": "自主",
       "askFirst": "先询问",
       "breaker": "断路器",
-      "breakerDesc": "防范失控智能体和超支。断路器会对越界的智能体先引导、再约束、最后停止。",
+      "breakerDesc": "防范失控智能体。断路器会对越界的智能体先引导、再约束、最后停止。",
       "velocity": "令牌速度（tok/分）",
       "velocityPlaceholder": "例如 200000",
       "repeatedLimit": "重复工具上限",
@@ -669,7 +669,7 @@
         "guardrails": {
           "label": "护栏",
           "desc": "按智能体的令牌预算、引导→约束→停止的断路器，以及人工批准。",
-          "descPlain": "支出限制和安全停止让智能体保持受控——它们在大动作前还能先问你。"
+          "descPlain": "安全停止让智能体保持受控——它们在大动作前还能先问你。"
         },
         "hires": {
           "label": "现成招聘",

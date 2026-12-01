@@ -69,8 +69,8 @@ export interface RuntimeDeps {
 }
 
 /** Reflect tunables from config (defaults baked in so a config.json without the
- *  keys still gets sane values). Mirrors index.ts `reflectSettings()`. */
-export function reflectSettingsFrom(c: HarnessConfig): ReflectSettings {
+ *  keys still gets sane values). */
+function reflectSettingsFrom(c: HarnessConfig): ReflectSettings {
   return {
     enabled: c.reflectEnabled !== false,
     intervalMs: c.reflectIntervalMs ?? 1_800_000,
