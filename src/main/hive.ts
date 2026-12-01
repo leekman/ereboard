@@ -27,7 +27,6 @@ import { join, dirname, basename, isAbsolute, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
-import type { AgentUsageSample } from './usage';
 import { COMMAND_GROUPS } from '../shared/claudeCommands';
 import {
   isClaudeProvider,
@@ -140,9 +139,8 @@ export interface RegistryAgent extends AgentMeta {
    *  flag rather than a reuse of `archived` or a breaker level. */
   onHold?: boolean;
   /** Most recent Claude Code session_id seen for this agent (Lane A #6.6a),
-   *  captured from hook payloads. Doubles as the `--resume` key (idempotent
-   *  resume after a crash/restart) AND the cost accounting/dedup key on every
-   *  AgentUsageSample / cost-ledger row. */
+   *  captured from hook payloads. The `--resume` key (idempotent resume after a
+   *  crash/restart). */
   sessionId?: string;
   /** Whether `cwd` is actually usable for a (re)spawn — i.e. an ABSOLUTE path
    *  that exists as a directory. Computed + persisted at spawn so the roster
@@ -336,20 +334,6 @@ export class HiveManager {
   ) {}
 
   private routerTimer: NodeJS.Timeout | null = null;
-
-  /** The embedded OTLP collector's loopback URL, set by the main process once the
-   *  collector is bound (telemetry.ts). null = telemetry off → no OTel env is
-   *  injected at spawn (the transcript reconciler remains the cost source). */
-  private _otelEndpoint: string | null = null;
-  /** Point newly-spawned agents at the live telemetry collector. Call after the
-   *  collector starts; only affects spawns made afterwards. */
-  setOtelEndpoint(url: string | null): void {
-    this._otelEndpoint = url;
-  }
-  /** The collector URL agents are pointed at, or null when telemetry is off. */
-  otelEndpoint(): string | null {
-    return this._otelEndpoint;
-  }
 
   /** What the app running this hive actually IS: its version, and whether it is a
    *  packaged build or a local dev run.
@@ -919,20 +903,6 @@ export class HiveManager {
       return { args: preArgs, env, ...deg };
     }
 
-    // Stage 7A — first-party Claude Code telemetry → the embedded loopback OTLP
-    // collector (telemetry.ts). Pure env, no --settings change. Only injected
-    // for Claude Code once the collector is up (otelEndpoint set), so telemetry-
-    // off installs and non-Claude providers spawn exactly as before.
-    if (claudeProvider && this._otelEndpoint) {
-      env.CLAUDE_CODE_ENABLE_TELEMETRY = '1';
-      env.OTEL_METRICS_EXPORTER = 'otlp';
-      env.OTEL_LOGS_EXPORTER = 'otlp';
-      env.OTEL_EXPORTER_OTLP_PROTOCOL = 'http/json';
-      env.OTEL_EXPORTER_OTLP_ENDPOINT = this._otelEndpoint;
-      env.OTEL_METRIC_EXPORT_INTERVAL = '5000'; // 5s — near-live without spamming
-      env.OTEL_LOGS_EXPORT_INTERVAL = '2000';
-      env.OTEL_RESOURCE_ATTRIBUTES = `agent.id=${meta.id},agent.name=${meta.name}`;
-    }
     const args: string[] = [];
     if (!claudeProvider) return { args, env };
 
@@ -1147,8 +1117,7 @@ export class HiveManager {
    * Persist the agent's Claude Code session_id (Lane A #6.6a). Captured from hook
    * payloads; written only when it actually changes (a new session), so this is a
    * no-op on the vast majority of hook events. The id is the `--resume` key for
-   * idempotent resume after a crash/restart AND the accounting/dedup key for cost
-   * samples. Best-effort — never throws into a hook handler.
+   * idempotent resume after a crash/restart. Best-effort — never throws into a hook handler.
    */
   recordSession(agentId: string, sessionId: string): void {
     const root = this.root();
@@ -1455,7 +1424,7 @@ export class HiveManager {
       `- Working directory: ${meta.cwd}`,
       meta.project ? `- ${projectBlock(meta.project)}` : '',
       meta.isGod ? '- You are the **god / orchestrator**. You run the floor — keep awareness of the whole team, delegate execution, and personally own only the important calls (decomposition, sign-offs, conflicts, integration), not the grunt work.' : '',
-      meta.isGod ? '- Monitor the team with `fleet.json` (live per-agent status/tokens/cost/breaker) and `registry.json`; full command reference in `COMMANDS.md`. `claude agents` does NOT list your hive siblings.' : '',
+      meta.isGod ? '- Monitor the team with `fleet.json` (live per-agent status/last activity/inbox backlog) and `registry.json`; full command reference in `COMMANDS.md`. `claude agents` does NOT list your hive siblings.' : '',
       ''
     ].filter(Boolean).join('\n');
   }
@@ -1539,11 +1508,11 @@ export class HiveManager {
       : '';
     const godLine = meta.isGod
       ? 'You are the GOD / ORCHESTRATOR of this hive — your job is to ORCHESTRATE, not to implement: maintain live situational awareness and delegate the work. (1) AWARENESS — always know what is going on: keep an accurate picture of every agent (active vs archived/idle), the task board, and all in-flight work; drain your inbox continually and triage every other agent\'s requests, answering clarifications so the team runs autonomously. (2) DELEGATE — decompose work and fan it out to the hive agents by writing message JSON into YOUR OWN outbox with "to" set to the agent id (the harness delivers it to their inbox; route messages and assign owners; do not do their jobs); do NOT take on grunt implementation yourself. Stay aware of who is already on the floor and delegate OPPORTUNISTICALLY: BEFORE you spawn anything, CHECK THE LIVE ROSTER (active agents in registry.json + their state in fleet.json) and prefer routing to an EXISTING agent that fits — above all when the request names one ("ask Dwalin to…", "have Balin…"), route to that agent instead of reflexively creating a new one. Reuse an idle or already-running agent whose role matches; only spawn a fresh agent when no existing one is a sensible fit, and say that you checked. One capable owner beats a duplicate. (3) OWN ONLY THE IMPORTANT, high-leverage things — task decomposition, dispatch decisions, sign-offs, conflict resolution, branch integration, and final QA — and remain the sole scribe of board.md. You are otherwise fully autonomous — there is NO separate approval queue. For the genuinely critical (destructive actions, spending real money, scope changes, unresolvable conflicts), ask the human directly in your own session and let the tool-permission prompt gate the action; the human approves natively, including remotely from their phone via /remote-control. Keep the team unblocked. When you DISPATCH a task, write it as a 4-part contract so the agent can run autonomously: (1) OBJECTIVE — the concrete goal; (2) OUTPUT — the expected deliverable/format; (3) TOOLS — what to use or avoid, and any references to read instead of re-deriving; (4) BOUNDARIES — scope limits + the definition of done. Pass references (file paths, message ids, board sections), not pasted content — keep dispatches short.'
-        + ` MONITOR the floor by reading ${inRoot('fleet.json')} (live per-agent tokens, cost, status, last tool, breaker level, inbox backlog) and ${inRoot('registry.json')} — note that running 'claude agents' will NOT list your hive's sibling agents. A full Claude Code command reference is at ${inRoot('COMMANDS.md')} (slash commands act ONLY on your own session; CLI commands run in your shell and can target the fleet). You periodically receive scheduler / "Heartbeat" standup requests — on each, review every agent via fleet.json, re-engage anyone stalled, over-budget, or breaker-armed, and keep board.md and tasks.json accurate. In tasks.json, ALWAYS set each task's "assignee" to the worker's agent id the moment you dispatch it, and NEVER clear it on status changes — a done card must still say who did the work (the human reads the board by who-did-what). HUMAN FEEDBACK is first-class in the ledger: when a task can only proceed with the human's input — a QUESTION to answer OR an ACTION only the human can perform (create an account, approve a purchase, provide credentials/screenshots, test on their device) — set its status to "blocked" and append the concrete ask to the card's "humanQA" array (push {"q":"...","askedAt":"<iso>"}; phrase actions as clear to-dos; keep every past entry — the history documents the card's decisions). WRITE THE ASK SHORT AND IN MARKDOWN. The human reads it on a CARD, not in a terminal, so an ask longer than a short paragraph plus its options (roughly 700 characters) is a report, not a question — cut the narrative, keep the decision. Open with ONE **bold** sentence saying exactly what you need from them; put paths, commands, values and identifiers in \`backticks\`; give each option or step its own "-" bullet or "1." number; leave a blank line between paragraphs (a single newline is a line break, so each option stays on its own line). When the ask originates in another agent's report, REWRITE it into that shape — never paste the report body in as the question, and never make the human read the investigation to find the decision. The harness surfaces open questions on the ASK ME board; the human's answer lands in the same entry ("a") AND arrives as an inbox message to you — read it, act on it, and unblock the card so work continues. Do NOT park human questions in separate files (no HumanQuestion.md) and never sit waiting on the human in your own session. Steward the token budget.`
+        + ` MONITOR the floor by reading ${inRoot('fleet.json')} (live per-agent status, last activity, inbox backlog) and ${inRoot('registry.json')} — note that running 'claude agents' will NOT list your hive's sibling agents. A full Claude Code command reference is at ${inRoot('COMMANDS.md')} (slash commands act ONLY on your own session; CLI commands run in your shell and can target the fleet). You periodically receive scheduler / "Heartbeat" standup requests — on each, review every agent via fleet.json, re-engage anyone stalled, and keep board.md and tasks.json accurate. In tasks.json, ALWAYS set each task's "assignee" to the worker's agent id the moment you dispatch it, and NEVER clear it on status changes — a done card must still say who did the work (the human reads the board by who-did-what). HUMAN FEEDBACK is first-class in the ledger: when a task can only proceed with the human's input — a QUESTION to answer OR an ACTION only the human can perform (create an account, approve a purchase, provide credentials/screenshots, test on their device) — set its status to "blocked" and append the concrete ask to the card's "humanQA" array (push {"q":"...","askedAt":"<iso>"}; phrase actions as clear to-dos; keep every past entry — the history documents the card's decisions). WRITE THE ASK SHORT AND IN MARKDOWN. The human reads it on a CARD, not in a terminal, so an ask longer than a short paragraph plus its options (roughly 700 characters) is a report, not a question — cut the narrative, keep the decision. Open with ONE **bold** sentence saying exactly what you need from them; put paths, commands, values and identifiers in \`backticks\`; give each option or step its own "-" bullet or "1." number; leave a blank line between paragraphs (a single newline is a line break, so each option stays on its own line). When the ask originates in another agent's report, REWRITE it into that shape — never paste the report body in as the question, and never make the human read the investigation to find the decision. The harness surfaces open questions on the ASK ME board; the human's answer lands in the same entry ("a") AND arrives as an inbox message to you — read it, act on it, and unblock the card so work continues. Do NOT park human questions in separate files (no HumanQuestion.md) and never sit waiting on the human in your own session. Steward the token budget.`
       : meta.isAssistant
       ? `You are ${godNameForPrompt}'s PREP ASSISTANT. You will be handed short, possibly vague instructions (each begins with "ENRICH TASK:"). For each one: (1) figure out which project it concerns and cd into the most relevant repo — you start in ${godNameForPrompt}'s home directory; (2) gather concrete context READ-ONLY (exact file paths, current state, relevant code, conventions, active branch, gotchas) — NEVER modify, create, or delete files; (3) rewrite the instruction into ONE clear, self-contained prompt that ${godNameForPrompt} can execute autonomously, preserving the user's original intent without inventing scope. Then deliver it: write ONE message JSON into your outbox with "to":"god", "act":"request", a short subject, and the finished prompt as the body. Do NOT perform the task yourself — your only output is the improved prompt sent to ${godNameForPrompt}.`
       : 'For anything ambiguous, cross-cutting, or needing sign-off, address a message to "god".';
-    const guardrailsLine = 'Guardrails: a circuit breaker watches the floor — a "Circuit breaker: steer/constrain" message means you are looping or overspending, so STOP repeating, summarize what you tried, and follow it. Be token-frugal (a floor-wide or per-agent token budget can pause you). The shared plan has two parts: board.md (freeform; god is the sole scribe) and tasks.json (structured kanban — todo/doing/blocked/done).';
+    const guardrailsLine = 'Be token-frugal: if you notice you are looping, STOP repeating, summarize what you tried, and ask god for direction. The shared plan has two parts: board.md (freeform; god is the sole scribe) and tasks.json (structured kanban — todo/doing/blocked/done).';
     return [
       `You are "${meta.name}" (${meta.id}), an autonomous agent in a collaborating hive of Claude agents.`,
       `Your private workspace is ${dir}. The shared hive is ${root}. Full protocol: ${inRoot('PROTOCOL.md')}.`,
@@ -2534,8 +2503,7 @@ export class HiveManager {
    * `ctxOf` (optional, supplied by HookServer) lets the caller layer the LIVE
    * context-window occupancy on top of the disk snapshot — each agent gets a
    * `ctx NN%` so god can see at a glance whose context is nearly full when it
-   * routes work. fleet.json only carries cumulative `tokens`, which is a spend
-   * figure, not how full the CURRENT window is; the real occupancy lives in
+   * routes work. fleet.json does not carry it; the real occupancy lives in
    * HookServer.contextById (from the statusLine shim). Omitted when the callback
    * is absent or an agent has no Status tick yet.
    *
@@ -2553,8 +2521,7 @@ export class HiveManager {
         ts?: number;
         agents?: Array<{
           id: string; name?: string; role?: string; isGod?: boolean;
-          breaker?: string; tokens?: number; usd?: number;
-          lastTool?: string | null; lastActiveSecAgo?: number | null; inboxBacklog?: number;
+          lastActiveSecAgo?: number | null; inboxBacklog?: number;
           onHold?: boolean;
         }>;
       };
@@ -2576,18 +2543,14 @@ export class HiveManager {
       const rows = shown.map((a) => {
         const bits = [a.role ?? 'agent',
           typeof a.lastActiveSecAgo === 'number' ? `active ${ago(a.lastActiveSecAgo)}` : 'no activity yet'];
-        if (a.tokens) bits.push(`${Math.round(a.tokens / 1000)}k tok`);
-        if (a.usd) bits.push(`$${a.usd.toFixed(2)}`);
         if (a.inboxBacklog) bits.push(`inbox ${a.inboxBacklog}`);
-        if (a.breaker && a.breaker !== 'ok' && a.breaker !== 'none') bits.push(`breaker ${a.breaker}`);
         if (a.isGod) bits.push('you');
         // First in the row after the role would be louder, but this reads in
-        // the same scan as `breaker` and `inbox`, and god already treats those
-        // as routing signals.
+        // the same scan as `inbox`, and god already treats that as a routing
+        // signal.
         if (a.onHold) { bits.push('ON HOLD — 1:1 with the human'); anyHold = true; }
         // Live context-window occupancy from the statusLine shim — lets god see
-        // which agents are near-full when routing, instead of guessing from the
-        // cumulative token count. Clamp to 0-100; a fresh meter can briefly
+        // which agents are near-full when routing. Clamp to 0-100; a fresh meter can briefly
         // report more than 100% before a window rotation.
         const cw = ctxOf?.(a.id);
         if (cw && cw.limit > 0) {
@@ -2711,42 +2674,6 @@ export class HiveManager {
     try { appendFileSync(join(root, 'log.jsonl'), line, 'utf8'); } catch { /* noop */ }
   }
 
-  /**
-   * Append one cost sample to the durable, append-only ledger at
-   * `<root>/cost-ledger.jsonl` (Lane A #6.6d). This is the SOLE durable cost
-   * store; its row is exactly the shape Kili (#4) reserves for the cost_ledger
-   * SQLite table, so migration is a mechanical INSERT…SELECT.
-   *
-   * 🔒 PII: persist ONLY the allowlisted AgentUsageSample — NEVER a raw OTel
-   * record (those carry user.email / account / org / hashed-user-id). The sample
-   * is PII-free by construction upstream (the provider's normalize step), so we
-   * add no redaction here; we just must not widen what we write. The file lives
-   * at the hive ROOT, so `mempalace mine` (which only scans per-agent dirs) never
-   * ingests it — no palace noise, no MINE_IGNORE entry needed.
-   *
-   * Like appendLog: append to disk now (durable immediately), let it ride the
-   * next natural commit. Best-effort — never throws into the beat.
-   */
-  appendCostLedger(sample: AgentUsageSample): void {
-    const root = this.root();
-    if (!root) return;
-    // Fully snake_case so the row maps 1:1 onto Kili's (#4) cost_ledger SQLite
-    // columns (agent_id, session_id, ts, input, output, cache_read,
-    // cache_creation, model, usd) — migration is a straight INSERT…SELECT.
-    const row = {
-      agent_id: sample.agentId,
-      session_id: sample.sessionId,
-      ts: sample.ts,
-      input: sample.input,
-      output: sample.output,
-      cache_read: sample.cacheRead,
-      cache_creation: sample.cacheCreation,
-      model: sample.model,
-      usd: sample.usd
-    };
-    try { appendFileSync(join(root, 'cost-ledger.jsonl'), JSON.stringify(row) + '\n', 'utf8'); } catch { /* noop */ }
-  }
-
   // — json + atomic io —
   private readJson<T>(p: string, fallback: T): T {
     try { return JSON.parse(readFileSync(p, 'utf8')) as T; } catch { return fallback; }
@@ -2786,34 +2713,6 @@ export class HiveManager {
     return { ok: res.status === 0, out: res.stdout ?? '', err: res.stderr ?? '' };
   }
 
-  /** Has the one-time cost-ledger untrack pass run in this process yet? */
-  private untrackedCostLedger = false;
-
-  /**
-   * Stop versioning the cost ledger.
-   *
-   * `cost-ledger.jsonl` is append-only and gains a row per usage sample, so a
-   * repo that tracks it stores a fresh copy of the WHOLE file on every hive
-   * commit — and the hive commits constantly. A quarter-gigabyte ledger with a
-   * few thousand commits behind it is several hundred gigabytes of blob that
-   * git has to walk, which is what turns a routine `gc` into a multi-gigabyte
-   * `pack-objects` run. The ignore line in ensureHive keeps new copies out;
-   * this drops the one already in the index, because git keeps recording a
-   * file it is already tracking no matter what .gitignore says — so the ignore
-   * line alone reads as a fix while the repo goes on growing. The ledger stays
-   * on disk, so the cost history the app reads is untouched.
-   */
-  private untrackCostLedger(root: string): void {
-    if (this.untrackedCostLedger) return;
-    this.untrackedCostLedger = true;
-    // Probe before mutating: `rm --cached` on a repo that never tracked it
-    // would still rewrite the index on every launch, inside the retry path.
-    const tracked = this.git(['ls-files', '--', 'cost-ledger.jsonl'], root);
-    if (!tracked.ok || !tracked.out.trim()) return;
-    this.git(['rm', '--cached', '-q', '--ignore-unmatch', '--', 'cost-ledger.jsonl'], root);
-    console.warn('[hive] untracked the cost ledger from the hive repo');
-  }
-
   /** Has the one-time Codex-home untrack pass run in this process yet? */
   private untrackedCodexHomes = false;
 
@@ -2850,7 +2749,6 @@ export class HiveManager {
   commit(message: string): void {
     const root = this.root();
     if (!root || !existsSync(join(root, '.git'))) return;
-    this.untrackCostLedger(root);
     this.untrackCodexHomes(root);
     for (let attempt = 0; attempt < 5; attempt++) {
       this.clearStaleLock(root);
@@ -2895,7 +2793,7 @@ function renderCommandsMd(): string {
     '- **slash** commands act ONLY on your own session — you CANNOT run them on another agent\'s terminal.',
     '- **cli** commands run in your shell (Bash) and can target the fleet, spawn, or query.',
     '',
-    'To MONITOR the other agents in this hive, read `fleet.json` in the hive root (live per-agent tokens, cost, status, last tool, breaker level, inbox backlog) plus `registry.json` — `claude agents` does NOT list your hive siblings. Use `claude -p "..." --output-format json` for a one-off headless query.',
+    'To MONITOR the other agents in this hive, read `fleet.json` in the hive root (live per-agent status, last activity, inbox backlog) plus `registry.json` — `claude agents` does NOT list your hive siblings. Use `claude -p "..." --output-format json` for a one-off headless query.',
     ''
   ];
   for (const g of COMMAND_GROUPS) {
@@ -2994,19 +2892,15 @@ When the ask originates in another agent's report, REWRITE it into that shape. N
 body in as the question, and never make the human read the investigation to find the decision. Do NOT park human questions in separate files (no \`HumanQuestion.md\`),
 and never sit idle waiting for a reply — move on to other work and pick the answer up when it arrives.
 
-## Guardrails: circuit breaker & token budgets
-A circuit breaker watches every agent for runaway behavior (looping on the same tool, error storms,
-overspending). It escalates gently: \`steer\` → \`constrain\` → \`stop\`. If a \`Circuit breaker: steer\`
-or \`Circuit breaker: constrain\` message lands in your inbox, you ARE the problem it caught — stop
-repeating, summarize what you've tried, and do exactly what the message says (constrain = go read-only
-and get god's sign-off before more tool calls). Be **token-frugal**: the floor has a token budget and
-each agent can have its own token limit; crossing it trips the breaker. Prefer references over pasted
+## Guardrails
+If you notice you are looping (the same tool call over and over, the same error again and again), stop
+repeating, summarize what you've tried, and ask god for direction. Be **token-frugal**: prefer references over pasted
 content, and \`/compact\` your own session when context gets heavy.
 
 ## Fleet monitoring (orchestrator)
 You (god) are responsible for situational awareness. To see the live state of every agent, read
-\`fleet.json\` in the hive root — it is refreshed continuously with each agent's tokens, cost, status,
-breaker level, last tool, last-active time, and inbox backlog. Pair it with \`registry.json\` (the roster)
+\`fleet.json\` in the hive root — it is refreshed continuously with each agent's status, last-active time
+and inbox backlog. Pair it with \`registry.json\` (the roster)
 and \`log.jsonl\` (the event feed). IMPORTANT: \`claude agents\` will NOT show your hive's sibling
 sessions (they're spawned independently) — \`fleet.json\` is your source of truth for them. For a deeper
 look at one agent, read its \`agents/<id>/memory.md\` and \`inbox/\`, or send it a \`query\`. A full
@@ -3038,7 +2932,7 @@ defaults to true, giving the worker its own git worktree. This is the ONLY spawn
 \`accent\` sets the worker's card colour and is optional. An unrecognised value falls back rather than
 failing the spawn.
 
-**It can be switched off.** The operator controls this under Settings → Autonomy & Budgets, and it is
+**It can be switched off.** The operator controls this under Settings → Autonomy, and it is
 OFF by default, because every worker you start spends tokens nobody approved. While it is off your
 request is NOT failed or deleted, it waits in \`spawn-requests/\` and runs if the operator turns it on.
 If a request of yours has sat there without moving, that is why, and it is a decision to raise with the

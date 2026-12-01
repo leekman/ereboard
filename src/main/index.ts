@@ -42,19 +42,16 @@ import { TabModel } from './tabModel';
 import { serializeLayout, planRestore, type FloorLayout } from './floorLayout';
 import { tabLabel, isOutside } from '../shared/tabs';
 import { missionTargets, planLastRunMigration } from './missionTargets';
-import type { BreakerInput } from './breaker';
-import { CumulativeSampleGate, type UsageProvider } from './usage';
 import type { MemoryStatus } from './memory';
 import { KnowledgeManager } from './knowledge';
 import { PersistStore } from './db';
-import { readAgentUsage, readContextTokens, seedSessionTranscript, resolveSessionCwd, projectDir } from './transcript';
+import { readContextTokens, seedSessionTranscript, resolveSessionCwd, projectDir } from './transcript';
 import { readConversation } from './conversation';
 import { listIssues } from './github';
 import {
   DEFAULT_CONTEXT_TRIGGER,
   type ContextRule, type ContextTriggerConfig
 } from '../shared/triggers';
-import { TelemetryCollector } from './telemetry';
 import { IntegrationBroker } from './integrationBroker';
 import * as integrations from './integrations';
 import { validateBaseUrl, buildAuthHeaders, resolveUpstreamUrl, secretRefFor, INTEGRATION_TEMPLATES } from '../shared/integrations';
@@ -66,7 +63,7 @@ import { releaseBackgroundSession } from './claudeBackground';
 import { runAgentDraft, runTeamAnalysis, writeTeamHires, hiresDir, sanitizeAgentDraftInput, sanitizeTeamInput, TEAM_INPUT_CAPS } from './teamComposer';
 import { buildTeamPrompt, type TeamPromptInput } from '../shared/teamPrompt';
 import { buildWorkerLaunch } from './workerLaunch';
-import { WORKER_WAKE_REPORT_MS, activityEvidenceAt, type WorkerWakeFacts } from './workerWake';
+import { WORKER_WAKE_REPORT_MS, type WorkerWakeFacts } from './workerWake';
 import { inboxNudgeText } from '../shared/hiveNudge';
 import { ptyIdFor, isPtyIdOfHive } from '../shared/ptyIds';
 import { resolveTerminalTheme } from '../shared/terminalTheme';
@@ -245,13 +242,10 @@ const pendingInstallRelaunch = new Map<string, { opts: AgentSpawnOptions; owner:
 
 // ─── Hive runtimes ──────────────────────────────────────────────────────────
 // Everything that belongs to ONE hive (hive manager, hook socket, memory,
-// reflector, operator control, breaker, worker-wake watchdog, cost totals and
+// reflector, operator control, worker-wake watchdog and
 // the per-hive PTY/worktree/worker bookkeeping) lives on a HarnessRuntime, one
 // per hive home. Each floor (window) is attached to the runtime of its hive;
 // the first floor starts it, the last one to leave stops it.
-
-/** The telemetry collector's OTLP URL once it has bound (app-global). */
-let otlpEndpoint: string | null = null;
 
 /** Live webContents of the floors bound to `home`. */
 function floorSinks(home: string): Electron.WebContents[] {
@@ -264,7 +258,6 @@ const harnesses = new HarnessRegistry<HarnessRuntime>((home) => {
   const rt = new HarnessRuntime(home, {
     sinks: () => floorSinks(home),
     getConfig: () => readConfig(),
-    otlpUrl: () => otlpEndpoint,
     standingGoal: standingGoalFromRoster,
     appInfo: () => ({ version: app.getVersion(), packaged: app.isPackaged, appPath: app.getAppPath() })
   });
@@ -309,29 +302,6 @@ function senderHomeSync(wc: Electron.WebContents): string | null {
 function senderPtyRuntime(wc: Electron.WebContents, id: string): HarnessRuntime | null {
   const rt = runtimeForSender(wc);
   return rt && runtimeForPty(id) === rt ? rt : null;
-}
-
-/** Agent ids a hive knows: its registry plus the agents with a live PTY in it. */
-function hiveAgentIds(rt: HarnessRuntime): Set<string> {
-  const ids = new Set<string>(rt.ptyToAgent.values());
-  try { for (const id of Object.keys(rt.hive.registry().agents)) ids.add(id); } catch { /* unreadable registry */ }
-  return ids;
-}
-
-/** The runtime an app-global agent-keyed signal (telemetry) belongs to. With the
- *  `hive.key` the agent's OTel resource carries it is exact (null when that
- *  hive is not running: never guessed into another hive). Without one (an agent
- *  spawned before the attribute existed) it is the legacy guess: the hive whose
- *  live PTY runs that agent, else the hive whose registry knows it, else the
- *  only running hive. */
-function runtimeOwningAgent(agentId: string, hiveKey?: string): HarnessRuntime | null {
-  const all = harnesses.all();
-  if (hiveKey) return all.find((rt) => rt.key === hiveKey) ?? null;
-  for (const rt of all) if (ptyForAgent(rt, agentId)) return rt;
-  for (const rt of all) {
-    try { if (rt.hive.registry().agents[agentId]) return rt; } catch { /* unreadable registry */ }
-  }
-  return all.length === 1 ? all[0] : null;
 }
 
 /** The attach in flight per floor, with its normalized target home (the
@@ -484,38 +454,6 @@ function releaseRuntimePtys(rt: HarnessRuntime): void {
   syncKeepAwake();
 }
 
-// Stage 7A — the live observability tap. Receives Claude Code's first-party OTel
-// over loopback OTLP/JSON and exposes the locked usage-provider seam. App-global
-// (one collector); resolveCwd lets the transcript fallback find an agent's cwd
-// from the registry of the hive that runs it.
-const telemetry = new TelemetryCollector({
-  emit: (channel, payload) => {
-    const p = (payload ?? {}) as { agentId?: unknown; hiveKey?: unknown; span?: { agentId?: unknown }; sample?: { agentId?: unknown } };
-    const agentId = p.agentId ?? p.span?.agentId ?? p.sample?.agentId;
-    const hiveKey = typeof p.hiveKey === 'string' && p.hiveKey ? p.hiveKey : undefined;
-    const rt = typeof agentId === 'string' ? runtimeOwningAgent(agentId, hiveKey) : (harnesses.all().length === 1 ? harnesses.all()[0] : null);
-    rt?.emit(channel, payload);
-  },
-  resolveCwd: (agentId, hiveKey) => runtimeOwningAgent(agentId, hiveKey)?.hive.registry().agents[agentId]?.cwd ?? null,
-  // D11: scopes the transcript fallback to this agent's own session instead of
-  // summing every transcript in a (routinely shared) cwd.
-  resolveSessionId: (agentId, hiveKey) => runtimeOwningAgent(agentId, hiveKey)?.hive.lastSession(agentId)
-});
-// Usage provider (Seam 1): the telemetry collector IS the provider. Same
-// getAgentUsage(agentId) pull seam, so the breaker + cost ledger consumers are
-// untouched; telemetry has a transcript fallback built in, so it works before any
-// live OTel arrives.
-const usageProvider: UsageProvider = telemetry;
-// Grok agents are costed from a cumulative file snapshot (telemetry.ts
-// `grokFallback`), so an idle one re-reads identical totals every beat. Their
-// session id is real, so the liveness gate below cannot filter that — this
-// does, by admitting a row only when the numbers move. Claude's live OTel path
-// does not consult it.
-const grokLedgerGate = new CumulativeSampleGate();
-// Feed the breaker's api_error-storm trip from Ori's OTel api_error spans —
-// Balin's one breaker input with no on-branch source (telemetry.onApiError seam),
-// routed to the breaker of the hive that runs the agent.
-telemetry.onApiError((agentId, hiveKey) => runtimeOwningAgent(agentId, hiveKey)?.breaker.recordError(agentId));
 // Legacy shared roster.json: no window reads or writes it any more (each floor
 // has its own per-repo roster, see `rosterForRepo`); kept for the reset archive.
 // Standing goals (re-read by HookServer on every UserPromptSubmit) search every
@@ -553,7 +491,7 @@ const hosts = new Map<number, HostWindow>();
 const floorViews = new Map<number, Electron.WebContentsView>();
 /** Pending « ask me » count per floor, keyed by the floor's webContents id. */
 const askCounts = new Map<number, number>();
-/** The sink for process-global events (missions, breaker, hires): the active
+/** The sink for process-global events (missions, hires): the active
  *  floor of the most-recently-focused host, so global events follow the user. */
 let activeFloor: Electron.WebContents | null = null;
 /** The PRIMARY floor: the default session and the default PTY sink. Handed to
@@ -649,13 +587,6 @@ function teardownPty(rt: HarnessRuntime, id: string, opts: { keepWorktree?: bool
     rt.ptyToAgent.delete(id);
     // Drop watchdog state so a dead agent can't get nudged or leak its grace.
     try { rt.workerWake.forget(agentId, id); } catch { /* best-effort */ }
-    // Drop breaker state so a dead agent can't leak/zombie a tripped level.
-    try { rt.breaker.forget(agentId); } catch { /* best-effort */ }
-    // A replacement using this id needs a new usage counter, not the dead PTY's.
-    try { telemetry.forgetAgent(agentId, rt.key); } catch { /* best-effort */ }
-    // Same reason, for the Grok ledger gate: a respawned agent's first sample
-    // must be admitted rather than matched against the dead one's last row.
-    try { grokLedgerGate.forget(agentId, rt.key); } catch { /* best-effort */ }
     // W1 — kill this agent's proxy-bridge sidecar (qwen), if any, so a dead
     // PTY never leaves an orphan loopback listener. No-op for non-proxy agents.
     try { rt.hive.stopProxyBridge(agentId); } catch (e) { console.error('[hive] stopProxyBridge failed:', e); }
@@ -1267,7 +1198,7 @@ function ensureDefaultMissions(): void {
   }
 }
 
-// ─── Heartbeat (Lane A #1) + circuit-breaker beat (#6.6b) ────────────────────
+// ─── Heartbeat (Lane A #1) ───────────────────────────────────────────────────
 
 /** Is the floor quiet? Derived ONLY from signals the main process owns or can
  *  stat — log.jsonl mtime (the master signal: every routed msg/drain/spawn/task
@@ -1311,47 +1242,6 @@ function lastCoordinationAt(rt: HarnessRuntime, agentId: string): number {
   pushMtime(join(dir, 'outbox'));
   pushMtime(join(dir, 'outbox', '.sent'));
   pushMtime(join(dir, 'memory.md'));
-  return Math.max(...times);
-}
-
-/** Newest mtime of the agent's OWN WORKING DIRECTORY — the work
- *  `lastCoordinationAt` cannot see. 0 when there is nothing to read.
- *
- *  Provider neutral by construction: `cwd` is the agent's registry entry, the
- *  same field every supported CLI is spawned into, and none of the paths below
- *  is specific to any one of them. An agent whose `cwd` is not a git checkout
- *  simply falls back to the directory's own mtime; an agent with no `cwd` at
- *  all returns 0 and behaves exactly as it does today.
- *
- *  Cheap by construction: a handful of `stat` calls on fixed paths, never a
- *  directory walk. This runs for every agent on every beat, and a working
- *  directory can hold hundreds of thousands of files. Git is what makes it
- *  affordable — each of these is rewritten by ordinary work:
- *
- *    cwd                  a file or directory added or removed at the top level
- *    .git/index           any `git add`, `git status`, `git checkout`
- *    .git/logs/HEAD       the reflog: commit, checkout, reset, merge, rebase
- *    .git/FETCH_HEAD      fetch and pull
- *    .git/packed-refs     and `.git/refs/remotes`: a push updating a tracking ref
- *
- *  Its honest limit: editing a file deep in the tree while running no git
- *  command moves none of these. That case is already covered by the breaker's
- *  own distinct-tool clock, so the two signals are complementary rather than
- *  redundant — this one exists for the window where tool events do not reach
- *  the breaker but the work is unmistakably real.
- */
-function lastWorkAt(rt: HarnessRuntime, agentId: string): number {
-  const cwd = rt.hive.registry().agents[agentId]?.cwd;
-  if (!cwd) return 0;
-  const times: number[] = [0];
-  const pushMtime = (p: string): void => { try { times.push(statSync(p).mtimeMs); } catch { /* missing */ } };
-  pushMtime(cwd);
-  const git = join(cwd, '.git');
-  pushMtime(join(git, 'index'));
-  pushMtime(join(git, 'logs', 'HEAD'));
-  pushMtime(join(git, 'FETCH_HEAD'));
-  pushMtime(join(git, 'refs', 'remotes'));
-  pushMtime(join(git, 'packed-refs'));
   return Math.max(...times);
 }
 
@@ -1408,7 +1298,7 @@ function buildHeartbeatDigest(rt: HarnessRuntime, quietMs: number, actionable = 
 }
 
 /** Senders whose mail is the scheduler's OWN noise (heartbeat beats, ops-standup
- *  via 'scheduler', breaker steers, generic 'system') — never a reason to wake
+ *  via 'scheduler', legacy breaker steers, generic 'system') — never a reason to wake
  *  god. Everything else (a worker agent id, a human reply) is real
  *  mail god must act on. Kept narrow so any future real sender counts by default. */
 const SYSTEM_SENDERS = new Set(['heartbeat', 'scheduler', 'breaker', 'system']);
@@ -1436,96 +1326,11 @@ function reengageGod(rt: HarnessRuntime, digest: string): void {
   rt.hive.send({ to: 'god', act: 'request', subject: 'Heartbeat', body: digest }, 'heartbeat');
 }
 
-/** A native toast for breaker constrain/stop, gated on the notifications setting. */
-function breakerToast(title: string, body: string): void {
+/** A native toast, gated on the notifications setting. */
+function nativeToast(title: string, body: string): void {
   if (!readConfig().notifications) return;
   try { if (Notification.isSupported()) new Notification({ title, body }).show(); }
   catch { /* unsupported platform */ }
-}
-
-/** One circuit-breaker beat: pull a fresh usage sample per active agent, append
- *  it to the durable cost ledger (the SOLE durable cost store), tick the breaker,
- *  emit each BreakerState on control:breakerState (Seam 2), and enforce any
- *  escalation. God is in the LEDGER (cost visibility) but NOT the breaker inputs
- *  (the heartbeat manages god; we never auto-steer/kill the orchestrator). */
-function runBreakerBeat(rt: HarnessRuntime, progressWindowMs: number): void {
-  if (!rt.hive.enabled()) return;
-  const reg = rt.hive.registry();
-  const now = Date.now();
-  const inputs: BreakerInput[] = [];
-  for (const [id, a] of Object.entries(reg.agents)) {
-    if (a.archived) continue;
-    // #57/#58: skip assistant + orphaned shells. The breaker must only evaluate
-    // live, real agents. An assistant entry (e.g. the pre-acc13a3 headless
-    // 'Fili') or any orphaned entry left archived:false with NO live PTY would
-    // otherwise be steered, and that steer bounces to GOD as a requires_reply GOD
-    // can't clear → inbox flood. ptyForAgent(id) === undefined means no live PTY.
-    // God is exempt from this orphan check (it keeps its own flow + the godId skip
-    // below) so its ledger row is unaffected. Live real agents always own a PTY
-    // (ptyToAgent is set at spawn), so their breaker behavior is unchanged.
-    if (a.isAssistant) continue;
-    if (id !== reg.godId && !ptyForAgent(rt, id)) continue;
-    const sample = usageProvider.getAgentUsage(id, rt.key);
-    // #56: only append a ledger row for a LIVE session sample. A dead/orphaned
-    // agent with a frozen transcript still yields a sample via the transcript
-    // fallback, but with an EMPTY sessionId (aggregateLive returns null → no live
-    // OTel session). Appending it every ~30s rewrote the identical row forever
-    // (2,417 dupes observed). A truthy sessionId is set only by a live session
-    // (aggregateLive picks the most-recent live session id), so this gates on
-    // "is there a live session" without changing any live-agent behavior.
-    if (sample?.sessionId) {
-      // A Grok sample's session id is always truthy, so for that provider #56's
-      // duplicate-row risk moves from "is there a live session" to "did anything
-      // change". Short-circuits before the gate for everyone else, leaving the
-      // live-OTel path exactly as it was.
-      const moved = a.provider !== 'grok' || grokLedgerGate.admits(sample, rt.key);
-      if (moved) rt.hive.appendCostLedger(sample); // ledger covers everyone incl. god
-    }
-    // Second source for the resume key. recordSession() is otherwise reachable
-    // ONLY from the hook shim, so any window where hooks don't land leaves the
-    // registry with no sessionId and "Restart & Continue" refuses to continue —
-    // while this very sample proves the app knew the live session id all along
-    // (it was already being written to the cost ledger one line above). Same id,
-    // same liveness gate; recordSession writes only on change, so this is a
-    // no-op once the hooks are flowing.
-    if (sample?.sessionId) rt.hive.recordSession(id, sample.sessionId);
-    if (id === reg.godId) continue;            // breaker skips god
-    // Progress = fresh coordination files OR a recent OTel tool span. The span
-    // leg closes the background-work blind spot: subagent/Workflow tool calls
-    // never reach the parent session's PostToolUse hook (so the breaker's own
-    // distinct-tool clock stays stale) but their spans DO flow through the
-    // collector under this agent's id — an idle parent supervising a hard-
-    // working background fleet is progressing, not wedged. Observed live: the
-    // one residual no-progress false positive after the #109 fixes.
-    const spans = telemetry.getSpans(id, rt.key);
-    const lastSpanAt = spans.length ? spans[spans.length - 1].ts : 0;
-    inputs.push({
-      agentId: id,
-      sample,
-      progressing: now - lastCoordinationAt(rt, id) < progressWindowMs || now - lastSpanAt < progressWindowMs,
-      // Work, as distinct from coordination. The breaker decides what to do
-      // with it; the beat only reports it.
-      lastWorkAt: lastWorkAt(rt, id)
-    });
-  }
-  for (const d of rt.breaker.tick(inputs, now)) {
-    rt.emit('control:breakerState', d.state);
-    if (d.action === 'none') continue;
-    const name = reg.agents[d.state.agentId]?.name ?? d.state.agentId;
-    const reason = d.state.reason;
-    if (d.action === 'steer') {
-      rt.hive.send({ to: d.state.agentId, act: 'request', subject: 'Circuit breaker: steer',
-        body: `Automated guardrail: ${reason}. Re-check your approach — if you're looping or stuck, STOP repeating, summarize what you've tried, and ask god for direction.` }, 'breaker');
-    } else if (d.action === 'constrain') {
-      rt.hive.send({ to: d.state.agentId, act: 'request', subject: 'Circuit breaker: constrain',
-        body: `Automated guardrail escalated: ${reason}. Stop active work now: switch to read-only/plan, write a short plan of your next step, and send it to god for sign-off BEFORE running more tools.` }, 'breaker');
-      breakerToast(`${name} constrained`, reason);
-    } else if (d.action === 'stop') {
-      const ptyId = ptyForAgent(rt, d.state.agentId);
-      if (ptyId) { try { ptyManager.kill(ptyId); } catch { /* already gone */ } teardownPty(rt, ptyId); }
-      breakerToast(`${name} stopped by circuit breaker`, reason);
-    }
-  }
 }
 
 /** Build + write the live fleet snapshot the orchestrator reads (`<hive>/fleet.json`).
@@ -1535,36 +1340,21 @@ function writeFleetSnapshot(rt: HarnessRuntime): void {
   if (!rt.hive.enabled()) return;
   try {
     const reg = rt.hive.registry();
-    const snap = telemetry.snapshot(rt.key);
-    const usageById = new Map(snap.usage.map((u) => [u.agentId, u]));
     const now = Date.now();
-    // Async + incremental; returns immediately and never throws into the timer.
-    // Lifetime spend (rt.costTotals), folded from cost-ledger.jsonl: telemetry's
-    // usd counter restarts at ~0 on every app restart. See costLifetime.ts.
-    const hiveRoot = rt.hive.root();
-    if (hiveRoot) void rt.costTotals.refresh(join(hiveRoot, 'cost-ledger.jsonl'));
     const agents = Object.entries(reg.agents)
       .filter(([, a]) => !a.archived)
       .map(([id, a]) => {
-        const u = usageById.get(id);
-        const spans = snap.spans[id] ?? [];
-        const tokens = u ? u.input + u.output + u.cacheRead + u.cacheCreation : 0;
-        // `usd` is LIFETIME (reset-corrected). Until the first fold completes we
-        // fall back to the session figure rather than publishing a cold $0.
-        const lifetime = rt.costTotals.usdFor(id);
-        const sessionUsd = u ? Number(u.usd.toFixed(4)) : 0;
+        // Last activity = the agent's terminal output (null: no live PTY or no
+        // output yet).
+        const ptyId = ptyForAgent(rt, id);
+        const lastOutputAt = ptyId ? ptyManager.lastOutputAt(ptyId) ?? 0 : 0;
         return {
           id,
           name: a.name,
           role: a.role ?? (a.isGod ? 'orchestrator' : 'agent'),
           cwd: a.cwd,
           isGod: !!a.isGod,
-          breaker: rt.breaker.levelFor(id),
-          tokens,
-          usd: lifetime === null ? sessionUsd : Number(lifetime.toFixed(4)),
-          sessionUsd,
-          lastTool: spans.length ? spans[spans.length - 1].tool : null,
-          lastActiveSecAgo: u ? Math.round((now - u.ts) / 1000) : null,
+          lastActiveSecAgo: lastOutputAt > 0 ? Math.round((now - lastOutputAt) / 1000) : null,
           inboxBacklog: rt.hive.inboxBacklog(id),
           onHold: !!a.onHold
         };
@@ -1578,9 +1368,8 @@ function writeFleetSnapshot(rt: HarnessRuntime): void {
 }
 
 /** Arm the heartbeat with an adaptive, self-rescheduling cadence (recursive
- *  setTimeout instead of a fixed setInterval). Each beat runs the cost/breaker
- *  pass, re-engages a quiet floor, stamps lastFiredAt, then re-arms: ~base on a
- *  normal beat, base/4 (min 30s) when an agent looks stuck, base*2.5 right after
+ *  setTimeout instead of a fixed setInterval). Each beat re-engages a quiet
+ *  floor, stamps lastFiredAt, then re-arms: ~base on a normal beat, base/4 (min 30s) when an agent looks stuck, base*2.5 right after
  *  a re-engage. Registered into missionTimers so shutdown tears it down. */
 function armHeartbeat(m: ScheduledMission): void {
   const base = m.intervalMs;
@@ -1588,7 +1377,6 @@ function armHeartbeat(m: ScheduledMission): void {
   const beat = (): void => {
     let next = base;
     try {
-      // (the breaker beat + cost ledger now run on their own always-on timer)
       // Re-engage god when the floor is quiet OR when real agent/human mail is
       // waiting in god's inbox — the latter is independent of floor-quiet so a
       // worker's reply doesn't sit unread while other agents keep the floor busy.
@@ -2882,17 +2670,13 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
       );
       opts.args = [...(opts.args ?? []), ...inj.args];
       seedPrompt = inj.seedPrompt;
-      // A degraded spawn (proxy bridge never bound) is told to the user the same
-      // way breaker escalations are: a native toast, gated on the notifications
-      // setting. The hive already logged it and pushed hive:degraded to the floor.
-      if (inj.degraded) breakerToast('Agent running degraded', inj.degraded);
+      // A degraded spawn (proxy bridge never bound) is told to the user with a
+      // native toast, gated on the notifications setting. The hive already
+      // logged it and pushed hive:degraded to the floor.
+      if (inj.degraded) nativeToast('Agent running degraded', inj.degraded);
       // Point the agent's mempalace CLI at the shared palace + the `kg` CLI at the
       // enterprise knowledge store (both no-ops / empty when their flags are off).
       opts.env = { ...(opts.env ?? {}), ...inj.env, ...rt.memory.env(), ...knowledge.env() };
-      // Telemetry is one app-global collector: tag every sample with its hive.
-      if (opts.env.OTEL_RESOURCE_ATTRIBUTES) {
-        opts.env.OTEL_RESOURCE_ATTRIBUTES = [opts.env.OTEL_RESOURCE_ATTRIBUTES, `hive.key=${rt.key}`].join(',');
-      }
     } catch (e) {
       // Hive provisioning is best-effort; never block a spawn on it.
       console.error('[hive] ensureAgent failed:', e);
@@ -4565,7 +4349,6 @@ function teardownAndQuit(): void {
   // hook socket, memory, reflector, proxy sidecars) and kills its PTYs quietly
   // (appQuitting) — no archive storm, no worktree removal while we go down.
   stopRuntimesForQuit();
-  try { telemetry.stop(); } catch (e) { console.error('[quit] telemetry.stop:', e); }
   try { persist.close(); } catch (e) { console.error('[quit] persist.close:', e); }
   // Final sweep for a PTY no hive claimed (none expected): the app is exiting.
   try { ptyManager.killAll(); } catch (e) { console.error('[quit] killAll:', e); }
@@ -4708,7 +4491,6 @@ ipcMain.handle('app:resetAll', async () => {
   // Stops each hive's router, hook socket, memory, reflector, worker watcher,
   // beats, and kills its PTYs quietly.
   await stopAllRuntimesQuietly();
-  try { telemetry.stop(); } catch (e) { console.error('[reset] telemetry.stop:', e); }
   try { persist.close(); } catch (e) { console.error('[reset] persist.close:', e); }
   try { ptyManager.killAll(); } catch (e) { console.error('[reset] killAll:', e); }
   for (const rt of runtimes) {
@@ -4743,21 +4525,6 @@ ipcMain.handle('app:resetAll', async () => {
   app.exit(0);
 });
 
-// ─── IPC: token telemetry (real usage + est. cost from CC transcripts) ───────
-// Reconciler/fallback path: per-cwd transcript sum, now priced PER MODEL (cost
-// bug #1 fixed in pricing.ts). Kept for back-compat with the existing UsageRow.
-// Only a cwd an agent of the sender's hive runs in (registry cwd or isolated
-// worktree): the renderer's path is never trusted on its own.
-ipcMain.handle('hive:agentUsage', async (evt, cwd: unknown) => {
-  if (typeof cwd !== 'string' || !cwd) return null;
-  const rt = await runtimeForSenderReady(evt.sender);
-  if (!rt) return null;
-  let known = [...rt.worktreePaths.values()].includes(cwd);
-  if (!known) {
-    try { known = Object.values(rt.hive.registry().agents).some((a) => a?.cwd === cwd); } catch { /* unreadable registry */ }
-  }
-  return known ? readAgentUsage(cwd) : null;
-});
 // Current context size (tokens) of an agent's LIVE session — the transcript
 // path is learned from the agent's hook payloads (SessionStart fires right at
 // spawn), so this works even when several agents share one cwd. Null until the
@@ -4789,45 +4556,6 @@ ipcMain.handle('hive:agentConversation', async (evt, agentId: unknown, offset: u
   const from = typeof offset === 'number' && Number.isFinite(offset) && knownPath === tp ? offset : -1;
   const chunk = readConversation(tp, from);
   return chunk ? { path: tp, ...chunk } : null;
-});
-
-// ─── IPC: live telemetry (the OTel collector — the locked usage-provider seam) ─
-// The fleet grid + span waterfall (#7B) read these; Lane A's breaker (#6)
-// consumes getAgentUsage in-process via the provider, not over IPC.
-// The collector is app-global and keys agents `key:agentId`; a floor reads its
-// own hive's entries (the sender's runtime key) and only agents that hive knows.
-ipcMain.handle('telemetry:usage', async (evt, agentId: unknown) => {
-  if (typeof agentId !== 'string') return null;
-  const rt = await runtimeForSenderReady(evt.sender);
-  return rt && hiveAgentIds(rt).has(agentId) ? telemetry.getAgentUsage(agentId, rt.key) : null;
-});
-ipcMain.handle('telemetry:spans', async (evt, agentId: unknown) => {
-  if (typeof agentId !== 'string') return [];
-  const rt = await runtimeForSenderReady(evt.sender);
-  return rt && hiveAgentIds(rt).has(agentId) ? telemetry.getSpans(agentId, rt.key) : [];
-});
-ipcMain.handle('telemetry:snapshot', async (evt) => {
-  const rt = await runtimeForSenderReady(evt.sender);
-  if (!rt) return { usage: [], spans: {} };
-  const ids = hiveAgentIds(rt);
-  const snap = telemetry.snapshot(rt.key);
-  return {
-    usage: snap.usage.filter((u) => ids.has(u.agentId)),
-    spans: Object.fromEntries(Object.entries(snap.spans).filter(([id]) => ids.has(id)))
-  };
-});
-
-// ─── IPC: circuit-breaker state (Lane A #6 policy → this lane's avatars/meter) ─
-// Lane A's breaker calls this with a BreakerState; we fan it out to the renderer
-// on `control:breakerState`, where the avatar adapter gives it precedence over
-// hook-derived status (#5C looping/zombie). Defined here so the channel exists
-// before Balin's policy lands; he produces, this lane consumes.
-ipcMain.handle('control:setBreakerState', async (evt, state: unknown) => {
-  // Echoed to every floor of the sender's hive, never to another hive.
-  const rt = await runtimeForSenderReady(evt.sender);
-  if (!rt) return { ok: false, error: 'no hive' };
-  rt.emit('control:breakerState', state);
-  return { ok: true };
 });
 
 // ─── IPC: operator control over agents (#7C.1–7C.3) ─────────────────────────
@@ -5234,16 +4962,6 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
   archiveRequest(rt, filePath, '.done');
 }
 
-/** Total tokens (input+output+cache) a worker has burned so far, from the usage
- *  provider — 0 when unknown. Mirrors the breaker's `tokensOf`. Used only by the
- *  (default-off) per-worker token cap. */
-function workerTokensUsed(rt: HarnessRuntime, workerId: string): number {
-  // Only a worker of this hive, read under this hive's telemetry key.
-  if (!rt.liveWorkers.has(workerId)) return 0;
-  const s = usageProvider.getAgentUsage(workerId, rt.key);
-  return s ? s.input + s.output + s.cacheRead + s.cacheCreation : 0;
-}
-
 /** Throttle for the GC sweep — git checks are cheap but pointless every 1.5s tick. */
 const GC_SWEEP_MS = 60_000;
 
@@ -5423,7 +5141,6 @@ interface WorkerSnapshot {
   spawnedAt: number;
   ageMs: number;
   idleMs: number | null;        // null = PTY already gone
-  tokensUsed: number;
   releasing: boolean;
   status: 'releasing' | 'working';
 }
@@ -5450,7 +5167,6 @@ ipcMain.handle('workers:list', async (evt): Promise<{ live: WorkerSnapshot[]; pr
       spawnedAt: rec.spawnedAt,
       ageMs: Math.max(0, now - rec.spawnedAt),
       idleMs: idle === undefined ? null : idle,
-      tokensUsed: workerTokensUsed(rt, rec.workerId),
       releasing: !!rec.releasing,
       status: rec.releasing ? 'releasing' : 'working'
     };
@@ -5484,8 +5200,8 @@ ipcMain.handle('workers:stop', async (evt, workerId: string): Promise<{ ok: bool
 });
 
 /** App-global services, started once the first hive starts (a fresh install
- *  with no harnessHome runs none of them, as before): the integration broker,
- *  the telemetry collector, and the mission / context-trigger schedulers
+ *  with no harnessHome runs none of them, as before): the integration broker
+ *  and the mission / context-trigger schedulers
  *  (which iterate over the running hives when they fire). The per-hive part of
  *  the old bootstrap lives in HarnessRuntime.start() and armRuntime(). */
 let appServicesStarted = false;
@@ -5503,18 +5219,6 @@ function ensureAppServices(): void {
     syncMissions(); // arm recurring auto-dispatch missions
     syncContextTriggers(); // …and the context trigger's own compact/clear cadences
   } catch (e) { console.error('[scheduler] arm:', e); }
-  // Bind the telemetry collector BEFORE the renderer spawns any agent, then point
-  // every hive at it so each subsequent spawn is instrumented (a runtime started
-  // later reads otlpEndpoint in its start()). Best-effort — a bind failure just
-  // leaves telemetry off (transcript reconciler stays). No breaker.start(): the
-  // breaker is POLICY-only, ticked by the breaker beat.
-  void telemetry.start().then((r) => {
-    if (r.ok && r.endpoint) {
-      otlpEndpoint = r.endpoint;
-      for (const rt of harnesses.all()) rt.hive.setOtelEndpoint(r.endpoint);
-      console.log('[telemetry] collector listening', r.endpoint);
-    } else console.error('[telemetry] collector failed to start:', r.error);
-  });
 }
 
 /** Cadence of the worker inbox-wake watchdog (#151). Well under the renderer's
@@ -5565,15 +5269,12 @@ function runWorkerWakeBeat(rt: HarnessRuntime): void {
     const snap = rt.control.snapshot(agentId);
     const mail = rt.hive.inbox(agentId);
     // Oldest pending message: the stall rule measures how long the worker has
-    // ignored its mail, and telemetry says whether it has done ANY turn since.
+    // ignored its mail, and the hooks say whether it has done ANY turn since.
     let oldestMailAt = 0;
     for (const m of mail) {
       const t = Date.parse(m.created_at ?? '');
       if (Number.isFinite(t) && (oldestMailAt === 0 || t < oldestMailAt)) oldestMailAt = t;
     }
-    // One telemetry read per worker per beat: with no live OTel the collector
-    // falls back to the transcript (registry + transcript directory reads).
-    const usage = telemetry.getAgentUsage(agentId, rt.key);
     facts.push({
       agentId,
       isGod: agentId === reg.godId,
@@ -5583,13 +5284,7 @@ function runWorkerWakeBeat(rt: HarnessRuntime): void {
       autoDeliveryPaused: snap.autoDeliveryPaused,
       paused: snap.paused,
       halted: snap.halted,
-      // A turn the CLI demonstrably took: a tool span, or a usage sample WITH
-      // tokens. The zero-token sample stamped at session start is not one —
-      // but it does prove the CLI exports telemetry (Claude Code only), which
-      // is what lets the stall rule read "no turn" as evidence. Other engines
-      // show their turns through hook events, which the watchdog hears itself.
-      lastActivityAt: activityEvidenceAt({ usage, spans: telemetry.getSpans(agentId, rt.key) }),
-      hasTelemetry: usage !== null,
+      // Turns show through hook events, which the watchdog hears itself.
       oldestMailAt
     });
   }
@@ -5622,12 +5317,12 @@ function runWorkerWakeBeat(rt: HarnessRuntime): void {
 }
 
 /** A runtime's always-on beat handles, kept so a re-arm can clear them. */
-interface RuntimeBeats { fleet: NodeJS.Timeout; breaker: NodeJS.Timeout; wake: NodeJS.Timeout; hooks: NodeJS.Timeout }
+interface RuntimeBeats { fleet: NodeJS.Timeout; wake: NodeJS.Timeout; hooks: NodeJS.Timeout }
 const runtimeBeats = new WeakMap<HarnessRuntime, RuntimeBeats>();
 
 /** (Re)arm one hive's always-on beats (decoupled from the optional heartbeat):
- *  the live fleet snapshot the orchestrator reads (~8s), the breaker/cost-ledger beat
- *  (~30s), the worker inbox-wake watchdog and the hook-socket health check.
+ *  the live fleet snapshot the orchestrator reads (~8s), the worker inbox-wake
+ *  watchdog and the hook-socket health check.
  *  Registered on the runtime (its stop() clears them) and clear-then-set, so a
  *  powerMonitor resume can't stack duplicates — these are setInterval handles
  *  that freeze during true system sleep and must be re-armed on wake. */
@@ -5637,7 +5332,6 @@ function armRuntimeBeats(rt: HarnessRuntime): void {
   writeFleetSnapshot(rt);
   const beats: RuntimeBeats = {
     fleet: setInterval(() => writeFleetSnapshot(rt), 8_000),
-    breaker: setInterval(() => { try { runBreakerBeat(rt, 300_000); } catch (e) { console.error('[breaker beat]', e); } }, 30_000),
     wake: setInterval(() => { try { runWorkerWakeBeat(rt); } catch (e) { console.error('[worker-wake beat]', e); } }, WORKER_WAKE_POLL_MS),
     // The hook socket is the whole control plane; a session where it is silently
     // unbound looks exactly like "no workers have spawned yet" (#277). Verify it
@@ -5678,7 +5372,7 @@ function healthCheckPtys(rt: HarnessRuntime, reason: string, awayMs: number | nu
   const away = awayMs != null ? ` (away ~${Math.round(awayMs / 1000)}s)` : '';
   if (dead.length) {
     console.warn(`[power] ${reason}${away} (${rt.key}): ${dead.length}/${ptys.length} PTY(s) look wedged (process gone):`, dead.join(', '));
-    breakerToast('Agents need a restart', `${dead.length} agent terminal(s) didn't survive sleep — re-open them to resume.`);
+    nativeToast('Agents need a restart', `${dead.length} agent terminal(s) didn't survive sleep — re-open them to resume.`);
   } else {
     console.log(`[power] ${reason}${away} (${rt.key}): ${ptys.length} PTY(s) healthy`);
   }

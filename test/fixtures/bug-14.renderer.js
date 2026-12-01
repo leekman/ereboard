@@ -87,10 +87,6 @@
     listPtys: async () => [],
     controlSnapshot: async () => ({ autoDeliveryPaused: false }),
     controlAutoDelivery: async () => ({}),
-    telemetrySnapshot: async () => ({ usage: [], spans: {} }),
-    onTelemetryEvent: () => () => {},
-    onBreakerState: () => () => {},
-    telemetrySpans: async () => [],
     hiveRegistry: async () => ({
       godId: null,
       agents: Object.fromEntries(AGENT_IDS.map((id) => [id, {

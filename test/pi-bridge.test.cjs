@@ -9,7 +9,6 @@ const vm = require('node:vm');
 const loadTs = require('./load-ts.cjs');
 
 const { HiveManager } = loadTs('src/main/hive.ts');
-const { CircuitBreaker } = loadTs('src/main/breaker.ts');
 
 async function installedPiBridge(t) {
   const hiveHome = fs.mkdtempSync(path.join(os.tmpdir(), 'md-pi-bridge-hive-'));
@@ -97,25 +96,7 @@ function runBridge(source, options = {}) {
   };
 }
 
-function makeBreaker() {
-  return new CircuitBreaker(() => ({
-    enabled: true,
-    hardStop: false,
-    repeatedToolLimit: 8,
-    errorStormLimit: 5,
-    tokenVelocityPerMin: 60_000
-  }));
-}
-
-function tick(breaker, now) {
-  return breaker.tick([{
-    agentId: 'pi-bridge-test',
-    sample: null,
-    progressing: true
-  }], now)[0];
-}
-
-test('generated Pi bridge preserves tool identity and breaker semantics', async (t) => {
+test('generated Pi bridge preserves tool identity', async (t) => {
   const { source, manifest } = await installedPiBridge(t);
 
   await t.test('installs the repaired bridge manifest', () => {
@@ -249,9 +230,8 @@ test('generated Pi bridge preserves tool identity and breaker semantics', async 
     }), false);
   });
 
-  await t.test('keeps 13 distinct Pi calls healthy through the real breaker', async () => {
+  await t.test('keeps 13 distinct Pi calls distinct', async () => {
     const bridge = runBridge(source);
-    const breaker = makeBreaker();
     for (let i = 1; i <= 13; i += 1) {
       bridge.handlers.get('tool_result')({
         toolName: 'bash',
@@ -261,27 +241,5 @@ test('generated Pi bridge preserves tool identity and breaker semantics', async 
     await bridge.flush();
     const postFrames = bridge.frames.filter((frame) => frame.hook_event_name === 'PostToolUse');
     assert.equal(new Set(postFrames.map((frame) => JSON.stringify([frame.tool_name, frame.tool_input]))).size, 13);
-    for (const frame of postFrames) {
-      breaker.recordToolUse('pi-bridge-test', frame.tool_name, frame.tool_input);
-    }
-    assert.equal(tick(breaker, 1_000_000).state.level, 'healthy');
-    assert.equal(tick(breaker, 1_030_000).state.level, 'healthy');
-  });
-
-  await t.test('still constrains eight genuinely identical Pi calls', async () => {
-    const bridge = runBridge(source);
-    const breaker = makeBreaker();
-    for (let i = 0; i < 8; i += 1) {
-      bridge.handlers.get('tool_result')({ toolName: 'bash', input: { command: 'git status' } });
-    }
-    await bridge.flush();
-    for (const frame of bridge.frames) {
-      breaker.recordToolUse('pi-bridge-test', frame.tool_name, frame.tool_input);
-    }
-    const first = tick(breaker, 1_000_000);
-    const second = tick(breaker, 1_030_000);
-    assert.equal(first.state.level, 'steering');
-    assert.equal(second.state.level, 'constrained');
-    assert.match(second.state.reason, /8× identical tool call \(bash\)/);
   });
 });

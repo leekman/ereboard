@@ -58,11 +58,10 @@ export const WORKER_WAKE_HITL_REARM_MS = 5 * 60_000;
  *  transcript until the human typed "read your inbox" by hand; this watchdog
  *  never fired.
  *
- *  "Session activity" is a tool span or a usage sample with tokens (telemetry,
- *  which only Claude Code exports) OR a hook event that proves a turn
+ *  "Session activity" is a hook event that proves a turn
  *  (UserPromptSubmit / PreToolUse / PostToolUse / Stop — every engine the
  *  harness shims sends those). The rule is OFF for an agent that has produced
- *  neither a telemetry sample nor a single hook event: with no channel that
+ *  not a single hook event: with no channel that
  *  could ever show a turn, "no activity" is not evidence of anything, and a
  *  Codex/Gemini/grok worker would otherwise read as stalled forever and be
  *  nudged every cooldown while working — the repeated nudging #368 removed. */
@@ -94,7 +93,7 @@ export function classifyHook(event: string | undefined, message: string | undefi
 
 /** A hook event that proves the CLI took a turn — the activity signal every
  *  engine the harness shims produces (Codex, Gemini, grok, … are mapped onto
- *  these names in hive.ts), unlike telemetry, which only Claude Code exports.
+ *  these names in hive.ts).
  *  SessionStart is the CLI coming up, not a turn: a worker whose boot nudge was
  *  lost has exactly that and nothing else. Notification is the CLI waiting. */
 export function isTurnHook(event: string | undefined): boolean {
@@ -129,14 +128,9 @@ export interface WorkerWakeFacts {
   autoDeliveryPaused: boolean;
   paused: boolean;
   halted: boolean;
-  /** When telemetry last showed the CLI doing a turn — a tool span, or a usage
-   *  sample WITH tokens (activityEvidenceAt) — or 0/undefined when it never has. */
+  /** When the CLI last demonstrably did a turn, or 0/undefined when unknown.
+   *  The watchdog merges in its own hook evidence (turnHookAt). */
   lastActivityAt?: number;
-  /** True when the telemetry collector holds ANY usage sample for the agent
-   *  (even the zero-token one stamped at session start): its CLI exports
-   *  telemetry, so a missing turn there means something. Only Claude Code
-   *  does; for every other engine the hooks are the activity channel. */
-  hasTelemetry?: boolean;
   /** created_at of the OLDEST undrained inbox message, or 0/undefined when
    *  unknown (the stall rule then stays off — fail closed, as before). */
   oldestMailAt?: number;
@@ -161,30 +155,6 @@ export function isStalledWorker(f: WorkerWakeFacts, now = Date.now()): boolean {
   if (mailAt <= 0 || liveInboxIds(f).size === 0) return false;
   if (now - mailAt < WORKER_WAKE_STALL_MS) return false;
   return (f.lastActivityAt ?? 0) < mailAt;
-}
-
-/** The subset of telemetry the activity rule reads. Structural so the beat can
- *  hand it the collector's own types and tests can hand it literals. */
-export interface ActivityEvidence {
-  /** The agent's latest usage sample (cumulative counters, ts = last update). */
-  usage?: { ts: number; input: number; output: number } | null;
-  /** Tool spans the agent has run, in arrival order. */
-  spans?: ReadonlyArray<{ ts: number }> | null;
-}
-
-/** When the CLI last demonstrably did a turn, or 0 when it never has.
- *
- *  A usage sample only counts when it carries tokens: the collector stamps a
- *  sample at session start with every counter at zero, and a boot-time sample
- *  is exactly what a worker that never took its first turn has. A tool span is
- *  always a turn. Observed live 2026-09-07: a worker with 0 tokens, no tool and
- *  no transcript read as "last activity 63s ago" and was held as mid-turn. */
-export function activityEvidenceAt(ev: ActivityEvidence): number {
-  const u = ev.usage;
-  const worked = u && (Number(u.input) || 0) + (Number(u.output) || 0) > 0 ? Number(u.ts) || 0 : 0;
-  let span = 0;
-  for (const s of ev.spans ?? []) if (s && Number(s.ts) > span) span = Number(s.ts);
-  return Math.max(worked, span);
 }
 
 export class WorkerWakeWatchdog {
@@ -213,7 +183,7 @@ export class WorkerWakeWatchdog {
 
   /** Feed hook events (from HookServer): a HITL prompt blocks nudges, and any
    *  turn-proving event is activity the stall rule credits — the one channel
-   *  every engine has, telemetry being Claude-only. */
+   *  every engine has. */
   noteHook(agentId: string | undefined, event: string | undefined, message: string | undefined, at = Date.now()): void {
     if (!agentId) return;
     this.hookSeenAt.set(agentId, at);
@@ -226,12 +196,12 @@ export class WorkerWakeWatchdog {
     return this.lastTurnHookAt.get(agentId) ?? 0;
   }
 
-  /** The stall rule on everything known: the beat's telemetry evidence plus
-   *  the hooks' — and OFF for an agent that has produced neither a telemetry
-   *  sample nor a single hook event, because such an agent cannot show a turn
-   *  even when it takes one (see WORKER_WAKE_STALL_MS). */
+  /** The stall rule on everything known: the facts' evidence plus the
+   *  hooks' — and OFF for an agent that has produced not a single hook event,
+   *  because such an agent cannot show a turn even when it takes one (see
+   *  WORKER_WAKE_STALL_MS). */
   private isStalled(f: WorkerWakeFacts, now: number): boolean {
-    const observable = !!f.hasTelemetry || this.hookSeenAt.has(f.agentId);
+    const observable = this.hookSeenAt.has(f.agentId);
     if (!observable) return false;
     const lastActivityAt = Math.max(f.lastActivityAt ?? 0, this.turnHookAt(f.agentId));
     return isStalledWorker({ ...f, lastActivityAt }, now);

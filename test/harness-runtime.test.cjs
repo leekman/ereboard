@@ -45,7 +45,7 @@ function fakeWc() {
 }
 
 function makeRuntime(home, sinks = []) {
-  return new HarnessRuntime(home, { sinks: () => sinks, getConfig: () => CONFIG, otlpUrl: () => null });
+  return new HarnessRuntime(home, { sinks: () => sinks, getConfig: () => CONFIG });
 }
 
 async function waitFor(pred, ms = 2000) {

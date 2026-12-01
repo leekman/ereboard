@@ -91,8 +91,8 @@ test('a config.json that is null or not an object does not crash readConfig', ()
   }
 });
 
-test('spending caps are gone from main, preload and breaker', () => {
-  for (const f of ['src/main/config.ts', 'src/main/index.ts', 'src/preload/index.ts', 'src/main/breaker.ts']) {
+test('spending caps are gone from main and preload', () => {
+  for (const f of ['src/main/config.ts', 'src/main/index.ts', 'src/preload/index.ts']) {
     assert.doesNotMatch(fs.readFileSync(path.join(root, f), 'utf8'), /costCapUsd|costCapTokens|agentTokenCap/, f);
   }
   assert.ok(!fs.existsSync(path.join(root, 'test/agent-token-cap.test.cjs')), 'agent-token-cap test must be deleted');
@@ -104,14 +104,15 @@ test('a config carrying legacy spending caps still loads and drops them on write
     harnessHome: home,
     costCapUsd: 5,
     costCapTokens: 4000000,
-    agentTokenCaps: { balin: 2000000 }
+    agentTokenCaps: { balin: 2000000 },
+    circuitBreaker: { enabled: true, hardStop: false, tokenVelocityPerMin: 200000 }
   }));
   let cfg;
   assert.doesNotThrow(() => { cfg = readConfig(); });
   assert.equal(cfg.harnessHome, home);
-  for (const k of ['costCapUsd', 'costCapTokens', 'agentTokenCaps']) assert.ok(!(k in cfg), k);
+  for (const k of ['costCapUsd', 'costCapTokens', 'agentTokenCaps', 'circuitBreaker']) assert.ok(!(k in cfg), k);
   writeConfig({ maxTurns: 3 });
   const onDisk = JSON.parse(fs.readFileSync(path.join(userData, 'config.json'), 'utf8'));
   assert.equal(onDisk.harnessHome, home);
-  for (const k of ['costCapUsd', 'costCapTokens', 'agentTokenCaps']) assert.ok(!(k in onDisk), k);
+  for (const k of ['costCapUsd', 'costCapTokens', 'agentTokenCaps', 'circuitBreaker']) assert.ok(!(k in onDisk), k);
 });

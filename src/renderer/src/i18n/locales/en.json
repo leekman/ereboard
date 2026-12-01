@@ -90,9 +90,6 @@
   "commandBar": {
     "send": "send"
   },
-  "costHud": {
-    "tok": "tok"
-  },
   "badge": {
     "idle": "idle",
     "thinking": "working",
@@ -179,8 +176,7 @@
   "sidebar": {
     "terminal": "terminal",
     "git": "git",
-    "messages": "messages",
-    "traces": "traces"
+    "messages": "messages"
   },
   "conversation": {
     "modeConversation": "Conversation",
@@ -256,15 +252,6 @@
     "removeReaction": "Remove this reaction",
     "jumpToLatest": "Jump to the latest message"
   },
-  "toolWaterfall": {
-    "fresh": "fresh {{tokens}}t",
-    "cache": "cache {{tokens}}t ({{pct}}%)",
-    "total": "{{tokens}}t total",
-    "noTelemetry": "no live telemetry yet — spawn / respawn this agent to instrument it",
-    "empty": "No tool calls captured yet. Each tool the agent runs appears here with its real duration.",
-    "barOk": "{{tool}} · {{ms}}ms · ok",
-    "barFailed": "{{tool}} · {{ms}}ms · failed"
-  },
   "agentDetail": {
     "open": "open",
     "opening": "...",
@@ -296,7 +283,7 @@
       "general": "General",
       "prerequisites": "Prerequisites",
       "agentsModels": "Agents & Models",
-      "autonomyBudgets": "Autonomy & Budgets",
+      "autonomy": "Autonomy",
       "connections": "Connections",
       "memoryKnowledge": "Memory & Knowledge",
       "storage": "Storage"
@@ -350,19 +337,7 @@
       "autoOff": "Ask-first — agents pause for tool approval",
       "autoDesc": "Applies to newly spawned agents (each agent's command can still override).",
       "autonomous": "autonomous",
-      "askFirst": "ask-first",
-      "breaker": "Circuit breaker",
-      "breakerDesc": "Guard against runaway agents. The breaker steers, then constrains, then stops an agent that crosses these.",
-      "velocity": "token velocity (tok/min)",
-      "velocityPlaceholder": "e.g. 200000",
-      "repeatedLimit": "repeated-tool limit",
-      "errorStormLimit": "error-storm limit",
-      "defaultPlaceholder": "default",
-      "hardStop": "Hard stop",
-      "hardStopDesc": "When tripped, KILL the agent instead of just constraining it. Off = steer-first (recommended).",
-      "killOnTrip": "kill on trip",
-      "steerFirst": "steer first",
-      "saved": "saved"
+      "askFirst": "ask-first"
     },
     "memory": {
       "semanticMemory": "Semantic memory",
@@ -498,10 +473,6 @@
     "logEscalate": "escalated to human: {{subject}}",
     "logApprovalGranted": "approval granted",
     "logApprovalDenied": "approval denied",
-    "fleetTokens": "Σ {{value}} tok",
-    "fleetInputs": "inputs {{value}} (cache {{pct}}%)",
-    "fleetRate": "{{value}} tok/min",
-    "telemetryNote": "live from each agent's OpenTelemetry · token counts per agent",
     "openIssue": "GitHub Issue #{{num}}: {{title}}",
     "deliveryResumeAria": "Resume automatic delivery for the whole floor",
     "deliveryHoldAria": "Hold automatic delivery for the whole floor",
@@ -668,7 +639,7 @@
         },
         "guardrails": {
           "label": "Guardrails",
-          "desc": "Per-agent token budgets, a steer→constrain→stop circuit breaker, and human approvals.",
+          "desc": "Ask-first autonomy, operator pause and halt, and human approvals.",
           "descPlain": "Safety stops keep agents in check — and they can ask you before big actions."
         },
         "hires": {
@@ -994,8 +965,6 @@
     "idleTitle": "time since last terminal output",
     "ptyGone": "pty gone",
     "idle": "idle {{age}}",
-    "tokensTitle": "cumulative tokens (input+output+cache)",
-    "tokens": "tokens {{value}}",
     "preserved": "Preserved worktrees ({{count}})",
     "preservedIntro": "Finished workers whose worktree held un-integrated work — kept (never auto-discarded) and auto-reclaimed once the work lands in its base branch.",
     "keptAgo": "kept {{age}} ago"

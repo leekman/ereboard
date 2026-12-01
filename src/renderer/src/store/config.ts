@@ -36,15 +36,6 @@ export interface ScheduledMission {
   quietThresholdMs?: number;
 }
 
-/** Circuit-breaker thresholds (mirrors src/main/config.ts CircuitBreakerConfig). */
-export interface CircuitBreakerConfig {
-  enabled?: boolean;
-  hardStop?: boolean;
-  repeatedToolLimit?: number;
-  errorStormLimit?: number;
-  tokenVelocityPerMin?: number;
-}
-
 /** Enterprise Knowledge Graph config (mirrors src/main/config.ts KnowledgeGraphConfig). */
 export interface KnowledgeGraphConfig {
   enabled?: boolean;
@@ -91,7 +82,6 @@ export interface HarnessConfig {
   strongKeepalive?: boolean;
   autoDeliveryPausedAgents?: string[];
   maxTurns?: number;
-  circuitBreaker?: CircuitBreakerConfig;
   /** Enterprise Knowledge Graph (multimodal context for agents). Default OFF. */
   knowledgeGraph?: KnowledgeGraphConfig;
   /** Per-CLI-provider local/self-hosted base URL (Ollama/LM Studio/vLLM, …) for the

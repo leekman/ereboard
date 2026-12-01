@@ -57,7 +57,6 @@ src/
     worktreeStorage.ts       Settings → Storage: disk usage + worktree purge
     memory.ts · reflect.ts   semantic memory CLI wrapper, memory condensation
     knowledge.ts · kg-core.cjs   knowledge graph
-    telemetry.ts · usage.ts · breaker.ts   usage telemetry and circuit breaker
     config.ts · db.ts        config.json persistence, SQLite kv store
     github.ts · git.ts · fs.ts   gh issues, git and filesystem bridges
   preload/                   contextBridge → typed window.cth (index.ts), tab bar API (tabs.ts)

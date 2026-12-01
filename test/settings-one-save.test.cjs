@@ -29,7 +29,7 @@ test('the one writer is saveAll, and it sends a single merged patch', () => {
   const body = MODAL.slice(i, MODAL.indexOf('\n  };', i));
   assert.match(body, /window\.cth\.updateConfig\(patch\)/,
     'saveAll must write one patch, not several calls');
-  for (const part of ['maxTurnsPatch()', 'budgetPatch()', '...pending']) {
+  for (const part of ['maxTurnsPatch()', '...pending']) {
     assert.ok(body.includes(part), `saveAll does not include ${part}`);
   }
 });

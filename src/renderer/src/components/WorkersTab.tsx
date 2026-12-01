@@ -29,12 +29,6 @@ function relAge(ms: number): string {
   return h < 48 ? `${h}h` : `${Math.round(h / 24)}d`;
 }
 
-function fmtTokens(n: number): string {
-  if (n < 1000) return String(n);
-  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`;
-  return `${(n / 1_000_000).toFixed(2)}M`;
-}
-
 const card: React.CSSProperties = {
   background: 'var(--cth-paper-100)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)',
   padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6
@@ -132,9 +126,6 @@ export function WorkersTab() {
                   <span title={t('workersTab.upSinceTitle')}>{t('workersTab.up', { age: relAge(w.ageMs) })}</span>
                   <span title={t('workersTab.idleTitle')}>
                     {w.idleMs === null ? t('workersTab.ptyGone') : t('workersTab.idle', { age: relAge(w.idleMs) })}
-                  </span>
-                  <span title={t('workersTab.tokensTitle')}>
-                    {t('workersTab.tokens', { value: fmtTokens(w.tokensUsed) })}
                   </span>
                 </div>
               </div>

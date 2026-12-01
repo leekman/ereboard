@@ -16,7 +16,6 @@ import { acquireTerminal, disposeTerminal, resetTerminal } from './terminalPool'
 import { terminalInstanceKey } from './terminalRecovery';
 import { Icon } from './Icon';
 import { MemoryGraphPanel } from './MemoryGraphPanel';
-import { useFleetTelemetry } from '@/hooks/useTelemetry';
 import { COMMAND_GROUPS } from '@shared/claudeCommands';
 import { roleForHiveSpawn } from '@shared/agentRole';
 import { useStore, type Agent } from '@/store/store';
@@ -310,10 +309,6 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
   const select = useStore((s) => s.select);
   const updateAgent = useStore((s) => s.updateAgent);
   const toolCounts = useStore((s) => s.toolCounts);
-  // Live OpenTelemetry per agent — merged into each agent card below (the old
-  // standalone Fleet tab folded in here so the roster shows identity + controls
-  // AND live cost/usage in one place).
-  const { samples, spark, rate, lastTool, breakers } = useFleetTelemetry();
   const [repos, setRepos] = useState<string[]>([]);
   const [restarting, setRestarting] = useState<string | null>(null);
   const [engineProvider, setEngineProvider] = useState<AgentProvider>('claude');
@@ -559,19 +554,6 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
     setDispatchTo(''); // the orchestrator decomposes and assigns — no more broadcast blasts
   };
 
-  // Fleet totals across the roster (for the AGENTS summary band).
-  let sumTokens = 0, sumInput = 0, sumCacheRead = 0, sumRate = 0;
-  for (const a of agents) {
-    const s = samples[a.id];
-    if (s) {
-      sumTokens += s.input + s.output + s.cacheRead + s.cacheCreation;
-      sumInput += s.input + s.cacheRead + s.cacheCreation;
-      sumCacheRead += s.cacheRead;
-    }
-    sumRate += rate[a.id] ?? 0;
-  }
-  const fleetCachePct = sumInput > 0 ? Math.round((sumCacheRead / sumInput) * 100) : 0;
-
   return (
     <Scroll>
       <Section title={t('commandCenter.dispatchViaGod', { godName: godName })}>
@@ -606,23 +588,13 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
         {agents.map((a) => {
           const agentProvider = inferAgentProvider(a.command, a.provider);
           const agentPreset = providerPreset(agentProvider);
-          const sample = samples[a.id];
-          const breaker = breakers[a.id];
-          const armed = !!breaker && (breaker.level === 'constrained' || breaker.level === 'stopped');
-          const tokens = sample ? sample.input + sample.output + sample.cacheRead + sample.cacheCreation : 0;
-          // Sparkline only when the agent is actually burning tokens; otherwise the
-          // flat baseline is just a mystery line. Label it with the live rate.
-          const sparkSeries = spark[a.id] ?? [];
-          const hasSpark = sparkSeries.some((v) => v > 0);
-          const rateVal = Math.round(rate[a.id] ?? 0);
-          const rateLabel = rateVal > 0 ? `${fmtTokens(rateVal)}/m` : 'rate';
           const currentModelKnown = modelsForProvider(agentProvider)
             .some((model) => model.id === a.model);
           return (
           <div key={a.id} style={{
             display: 'flex', flexDirection: 'column', gap: 4,
             padding: 6, marginBottom: 6,
-            background: armed ? 'var(--cth-coral-light)' : 'var(--cth-paper-100)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)'
+            background: 'var(--cth-paper-100)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <AgentMonogram name={a.name} accent={a.accent} size={24} />
@@ -633,36 +605,15 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
                   fontFamily: 'var(--cth-font-ui)', fontSize: 12, color: 'var(--cth-ink-900)'
                 }}
               >{a.name}{a.isGod ? t('commandCenter.godTag') : ''}</button>
-              <PixelBadge status={armed ? 'looping' : a.status} />
-              {armed && <span title={breaker?.reason} style={{ color: 'var(--cth-coral)', fontSize: 12 }}>⚠</span>}
+              <PixelBadge status={a.status} />
               <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--cth-ink-500)' }}>
                 {t('commandCenter.toolCalls', { count: toolCounts[a.id] ?? 0 })}
               </span>
             </div>
             <div style={{ fontSize: 11, color: 'var(--cth-ink-500)', wordBreak: 'break-all' }}>{a.cwd}</div>
-            {/* Live telemetry (folded in from the old Fleet tab) */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              {hasSpark ? (
-                <span style={{ flex: 1, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-500)', flexShrink: 0 }}>{rateLabel}</span>
-                  <Sparkline series={sparkSeries} />
-                </span>
-              ) : (
-                <span style={{ flex: 1 }} />
-              )}
-              {lastTool[a.id] && (
-                <span style={{
-                  fontSize: 11, lineHeight: '14px', padding: '0 5px', flexShrink: 0,
-                  background: 'var(--cth-paper-200)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)', color: 'var(--cth-ink-700)'
-                }}>{lastTool[a.id]}</span>
-              )}
-              <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-300)', flexShrink: 0 }}>{t('costHud.tok')}</span>
-              <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-900)', width: 56, textAlign: 'right' }}>{fmtTokens(tokens)}</span>
-            </div>
             {/* Context window — the SAME exact statusLine-fed numbers as the
                 avatar-card gauge (tokens currently in the window vs the real
-                200k/1M size). Distinct from the cumulative token count above:
-                that one is spend, this one is headroom before compaction. */}
+                200k/1M size): headroom before compaction. */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ flex: 1 }} />
               <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-300)', flexShrink: 0 }}>{t('commandCenter.ctx')}</span>
@@ -832,21 +783,6 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
           </div>
           );
         })}
-        {/* Fleet summary band */}
-        <div style={{
-          display: 'flex', gap: 14, marginTop: 2, padding: '6px 8px',
-          background: 'var(--cth-cream-200)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)',
-          fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-900)', flexWrap: 'wrap'
-        }}>
-          <span>Σ <strong>{fmtTokens(sumTokens)}</strong> {t('costHud.tok')}</span>
-          <span style={{ color: 'var(--cth-ink-700)' }}>{t('commandCenter.fleetInputs', { value: fmtTokens(sumInput), pct: fleetCachePct })}</span>
-          <span style={{ color: 'var(--cth-ink-700)' }}>{t('commandCenter.fleetRate', { value: Math.round(sumRate).toLocaleString() })}</span>
-        </div>
-        <div style={{ marginTop: 6 }}>
-          <Muted>
-            {t('commandCenter.telemetryNote')}
-          </Muted>
-        </div>
       </Section>
 
       <ArchivedSection />
@@ -1056,22 +992,6 @@ function MemoryTab({ godId, who: controlledWho, onWho }: { godId: string; who?: 
         <Pre>{mem || t('commandCenter.noMemory')}</Pre>
       </Section>
     </Scroll>
-  );
-}
-
-// ─── Fleet telemetry bits (folded into the Floor AGENTS cards) ───────────────
-
-/** Block-character sparkline of recent token deltas — neo-brutalist mono. */
-function Sparkline({ series }: { series: number[] }) {
-  const blocks = '▁▂▃▄▅▆▇█';
-  const max = Math.max(1, ...series);
-  const text = series.length
-    ? series.map((v) => blocks[Math.min(blocks.length - 1, Math.round((v / max) * (blocks.length - 1)))]).join('')
-    : '▁▁▁▁▁▁';
-  return (
-    <span style={{ flex: 1, fontFamily: 'var(--cth-font-mono)', fontSize: 12, lineHeight: '16px', color: 'var(--cth-sky)', whiteSpace: 'nowrap', overflow: 'hidden', minWidth: 0 }}>
-      {text}
-    </span>
   );
 }
 

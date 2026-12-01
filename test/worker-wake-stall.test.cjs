@@ -5,9 +5,8 @@
 // order — 0 tokens, no transcript, mail unread — and the watchdog never fired.
 // Its rules infer "busy" from PTY output and "booting" from no output, but a
 // TUI redraws its chrome without doing any work and the boot sequence itself is
-// output. Session activity is the CLI's own evidence of a turn — telemetry (a
-// tool span or a usage sample with tokens; Claude Code only) or a turn-proving
-// hook event (every shimmed engine): mail older than WORKER_WAKE_STALL_MS with
+// output. Session activity is the CLI's own evidence of a turn — a
+// turn-proving hook event (every shimmed engine): mail older than WORKER_WAKE_STALL_MS with
 // no such evidence since it landed is a stalled worker (as long as the agent
 // has a channel that could show one at all), and the nudge goes in whatever
 // the terminal is printing — and again
@@ -20,7 +19,6 @@ const loadTs = require('./load-ts.cjs');
 const {
   WorkerWakeWatchdog,
   isStalledWorker,
-  activityEvidenceAt,
   isTurnHook,
   WORKER_WAKE_IDLE_MS,
   WORKER_WAKE_STALL_MS,
@@ -31,8 +29,7 @@ const {
 const NOW = 10_000_000; // far enough from epoch that "20 minutes ago" stays positive
 
 /** A Claude worker whose terminal is chatty (output 1s ago) — the shape that
- *  used to read as "mid-turn" forever. Claude Code exports telemetry, so the
- *  collector holds a sample for it (the zero-token boot one at least). */
+ *  used to read as "mid-turn" forever. */
 function chatty(overrides = {}) {
   return {
     agentId: 'dori',
@@ -42,21 +39,21 @@ function chatty(overrides = {}) {
     autoDeliveryPaused: false,
     paused: false,
     halted: false,
-    hasTelemetry: true,
     ...overrides
   };
 }
 
-/** The same worker on an engine that exports no telemetry (Codex, Gemini,
- *  grok, …): the collector never sees a sample, so `lastActivityAt` is always
- *  0 and the hooks are the only activity channel. */
+/** Another worker whose hooks the watchdog has not heard yet: `lastActivityAt`
+ *  is 0 and the hooks are the only activity channel. */
 function codex(overrides = {}) {
-  return chatty({ agentId: 'kili', ptyId: 'pty-kili', hasTelemetry: false, lastActivityAt: 0, ...overrides });
+  return chatty({ agentId: 'kili', ptyId: 'pty-kili', lastActivityAt: 0, ...overrides });
 }
 
 function watchdog() {
   const w = new WorkerWakeWatchdog();
   w.noteSpawn('pty-dori', NOW - 20 * 60_000); // spawned 20 minutes ago
+  // Its hooks are alive (the CLI came up), so a missing turn means something.
+  w.noteHook('dori', 'SessionStart', undefined, NOW - 20 * 60_000);
   return w;
 }
 
@@ -69,26 +66,6 @@ test('isStalledWorker: old mail with no activity since it landed', () => {
   assert.equal(isStalledWorker(chatty({ oldestMailAt: undefined, lastActivityAt: 0 }), NOW), false, 'unknown mail age → rule off (fail closed)');
   assert.equal(isStalledWorker(chatty({ oldestMailAt: 0, lastActivityAt: 0 }), NOW), false);
   assert.equal(isStalledWorker(chatty({ oldestMailAt: mailAt, lastActivityAt: 0, inboxIds: [] }), NOW), false, 'no mail, nothing to stall on');
-});
-
-test('activityEvidenceAt: only a turn counts — a zero-token sample at session start does not', () => {
-  assert.equal(activityEvidenceAt({}), 0);
-  assert.equal(activityEvidenceAt({ usage: null, spans: [] }), 0);
-  assert.equal(activityEvidenceAt({ usage: { ts: 5_000, input: 0, output: 0 } }), 0, 'the boot-time sample');
-  assert.equal(activityEvidenceAt({ usage: { ts: 5_000, input: 12, output: 0 } }), 5_000);
-  assert.equal(activityEvidenceAt({ usage: { ts: 5_000, input: 0, output: 3 } }), 5_000);
-  assert.equal(activityEvidenceAt({ usage: { ts: 5_000, input: 0, output: 0 }, spans: [{ ts: 7_000 }, { ts: 6_000 }] }), 7_000, 'a tool span is always a turn');
-  assert.equal(activityEvidenceAt({ usage: { ts: 9_000, input: 1, output: 1 }, spans: [{ ts: 7_000 }] }), 9_000);
-});
-
-test('a worker whose only "activity" is the zero-token boot sample is stalled (the worker-holly case)', () => {
-  const w = watchdog();
-  const mailAt = NOW - 2 * 60_000;
-  const bootSample = { ts: mailAt + 1_000, input: 0, output: 0 }; // stamped AFTER the mail
-  const f = chatty({ oldestMailAt: mailAt, lastActivityAt: activityEvidenceAt({ usage: bootSample, spans: [] }) });
-  assert.equal(f.lastActivityAt, 0);
-  assert.equal(w.explain(f, NOW), null);
-  assert.deepEqual(w.decide([f], NOW), ['dori']);
 });
 
 test('a stalled worker is nudged even though its terminal is chatty (the 17-minute case)', () => {
@@ -140,13 +117,11 @@ test('isTurnHook: prompt submits, tool boundaries and stops prove a turn; boot, 
   }
 });
 
-// Activity evidence used to come from telemetry alone, and only Claude Code
-// exports it. For a Codex / Gemini / grok worker it was always 0, so once its
-// mail was 90 s old the stall rule fired on every tick and the worker was nudged
-// every cooldown WHILE WORKING, until the file moved to .done — the repeated
-// nudging #368 removed. Now the hooks (which every shimmed engine sends) are
-// evidence too, and an agent with neither channel is never called stalled.
-test('an engine with no telemetry and no hook event is never stalled: the pre-stall rules apply unchanged (fail closed, #368)', () => {
+// An agent with no activity channel used to be nudged every cooldown WHILE
+// WORKING once its mail was 90 s old, until the file moved to .done — the
+// repeated nudging #368 removed. The hooks (which every shimmed engine sends)
+// are the evidence, and an agent without one is never called stalled.
+test('an agent with no hook event is never stalled: the pre-stall rules apply unchanged (fail closed, #368)', () => {
   const w = new WorkerWakeWatchdog();
   w.noteSpawn('pty-kili', NOW - 20 * 60_000);
   const working = codex({ oldestMailAt: NOW - 10 * 60_000 });
@@ -184,7 +159,7 @@ test('a turn hook after the mail is activity: the worker is working it, not stal
   assert.equal(w.explain(f, NOW), 'mid-turn');
   assert.deepEqual(w.decide([f], NOW), []);
   assert.equal(w.turnHookAt('kili'), NOW - 5_000, 'the beat can log when the hooks last proved a turn');
-  // Hook evidence also covers a Claude worker whose telemetry is dead.
+  // Hook evidence covers a Claude worker just the same.
   const c = new WorkerWakeWatchdog();
   c.noteSpawn('pty-dori', NOW - 20 * 60_000);
   c.noteHook('dori', 'UserPromptSubmit', undefined, NOW - 3_000);
@@ -224,6 +199,7 @@ test('the stall rule never overrides paused / halted / HITL / cooldown / boot gr
 
   const fresh = new WorkerWakeWatchdog();
   fresh.noteSpawn('pty-dori', NOW - 10_000);
+  fresh.noteHook('dori', 'SessionStart', undefined, NOW - 9_000);
   assert.equal(fresh.explain(chatty(stalled), NOW), 'boot-grace');
 });
 

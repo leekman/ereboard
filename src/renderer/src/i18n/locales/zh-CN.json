@@ -90,9 +90,6 @@
   "commandBar": {
     "send": "发送"
   },
-  "costHud": {
-    "tok": "tok"
-  },
   "badge": {
     "idle": "空闲",
     "thinking": "工作中",
@@ -179,8 +176,7 @@
   "sidebar": {
     "terminal": "终端",
     "git": "Git",
-    "messages": "消息",
-    "traces": "追踪"
+    "messages": "消息"
   },
   "conversation": {
     "modeConversation": "对话",
@@ -256,15 +252,6 @@
     "removeReaction": "移除此回应",
     "jumpToLatest": "跳到最新消息"
   },
-  "toolWaterfall": {
-    "fresh": "新计 {{tokens}}t",
-    "cache": "缓存 {{tokens}}t（{{pct}}%）",
-    "total": "共 {{tokens}}t",
-    "noTelemetry": "尚无实时遥测——生成/重新生成该智能体以接入",
-    "empty": "尚未捕获到工具调用。智能体运行的每个工具都会以真实耗时显示在这里。",
-    "barOk": "{{tool}} · {{ms}}ms · 成功",
-    "barFailed": "{{tool}} · {{ms}}ms · 失败"
-  },
   "agentDetail": {
     "open": "打开",
     "opening": "...",
@@ -296,7 +283,7 @@
       "general": "通用",
       "prerequisites": "前置条件",
       "agentsModels": "智能体与模型",
-      "autonomyBudgets": "自主权与预算",
+      "autonomy": "自主权",
       "connections": "连接",
       "memoryKnowledge": "记忆与知识",
       "storage": "存储"
@@ -350,19 +337,7 @@
       "autoOff": "先询问——智能体在工具批准前暂停",
       "autoDesc": "适用于新生成的智能体（每个智能体的命令仍可覆盖）。",
       "autonomous": "自主",
-      "askFirst": "先询问",
-      "breaker": "断路器",
-      "breakerDesc": "防范失控智能体。断路器会对越界的智能体先引导、再约束、最后停止。",
-      "velocity": "令牌速度（tok/分）",
-      "velocityPlaceholder": "例如 200000",
-      "repeatedLimit": "重复工具上限",
-      "errorStormLimit": "错误风暴上限",
-      "defaultPlaceholder": "默认",
-      "hardStop": "硬停止",
-      "hardStopDesc": "触发时直接终止智能体，而不仅是约束。关闭 = 先引导（推荐）。",
-      "killOnTrip": "触发即终止",
-      "steerFirst": "先引导",
-      "saved": "已保存"
+      "askFirst": "先询问"
     },
     "memory": {
       "semanticMemory": "语义记忆",
@@ -498,10 +473,6 @@
     "logEscalate": "升级给人类：{{subject}}",
     "logApprovalGranted": "批准通过",
     "logApprovalDenied": "批准被拒",
-    "fleetTokens": "Σ {{value}} tok",
-    "fleetInputs": "输入 {{value}}（缓存 {{pct}}%）",
-    "fleetRate": "{{value}} tok/分",
-    "telemetryNote": "来自每个智能体 OpenTelemetry 的实时数据 · 每个智能体的令牌数",
     "openIssue": "GitHub Issue #{{num}}：{{title}}",
     "deliveryResumeAria": "恢复整个楼层的自动投递",
     "deliveryHoldAria": "暂停整个楼层的自动投递",
@@ -668,7 +639,7 @@
         },
         "guardrails": {
           "label": "护栏",
-          "desc": "按智能体的令牌预算、引导→约束→停止的断路器，以及人工批准。",
+          "desc": "先询问的自主模式、操作员暂停与终止，以及人工批准。",
           "descPlain": "安全停止让智能体保持受控——它们在大动作前还能先问你。"
         },
         "hires": {
@@ -994,8 +965,6 @@
     "idleTitle": "自上次终端输出以来的时间",
     "ptyGone": "PTY 已消失",
     "idle": "空闲 {{age}}",
-    "tokensTitle": "累计令牌（输入+输出+缓存）",
-    "tokens": "令牌 {{value}}",
     "preserved": "保留的工作树（{{count}}）",
     "preservedIntro": "已完成工人的工作树中保留着未整合的工作——保留（绝不自动丢弃），并在工作合入其基础分支后自动回收。",
     "keptAgo": "{{age}} 前保留"

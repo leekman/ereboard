@@ -10,9 +10,7 @@ import { HookServer } from './hooks';
 import { MemoryManager } from './memory';
 import { MemoryReflector, type ReflectSettings } from './reflect';
 import { ControlRegistry } from './control';
-import { CircuitBreaker } from './breaker';
 import { WorkerWakeWatchdog } from './workerWake';
-import { CostLedgerTotals } from './costLifetime';
 
 /** A live god-triggered ephemeral worker, tracked from spawn to teardown. */
 export interface WorkerRec {
@@ -56,10 +54,6 @@ export interface RuntimeDeps {
   sinks: () => RuntimeSink[];
   /** The app config, read live (settings changes apply on the next read). */
   getConfig: () => HarnessConfig;
-  /** The telemetry collector's OTLP URL (app-global), or null when it is off.
-   *  Read at start(); index.ts must call `hive.setOtelEndpoint` again if the
-   *  collector binds later. */
-  otlpUrl: () => string | null;
   /** Standing goal of an agent of this hive (from the rosters under `home`).
    *  Optional: without it no goal is injected by the hook server. */
   standingGoal?: (home: string, agentId: string) => string | null;
@@ -83,8 +77,8 @@ function reflectSettingsFrom(c: HarnessConfig): ReflectSettings {
 
 /**
  * Everything that belongs to ONE hive (one harness home): the hive manager, its
- * hook socket, memory + reflector loops, operator control, breaker, worker-wake
- * watchdog, cost totals and the per-hive bookkeeping maps. Several runtimes run
+ * hook socket, memory + reflector loops, operator control, worker-wake
+ * watchdog and the per-hive bookkeeping maps. Several runtimes run
  * side by side, one per home; each emits only to the floors bound to it.
  */
 export class HarnessRuntime implements RuntimeLike {
@@ -95,9 +89,7 @@ export class HarnessRuntime implements RuntimeLike {
   readonly memory: MemoryManager;
   readonly reflector: MemoryReflector;
   readonly control: ControlRegistry;
-  readonly breaker: CircuitBreaker;
   readonly workerWake: WorkerWakeWatchdog;
-  readonly costTotals: CostLedgerTotals;
   /** Live PTY id → its hive agent id, recorded at spawn. */
   readonly ptyToAgent = new Map<string, string>();
   /** Agent/pty id → its isolated git worktree path. */
@@ -125,14 +117,12 @@ export class HarnessRuntime implements RuntimeLike {
 
     this.hive = new HiveManager(getHome, (channel, payload) => this.emit(channel, payload));
     this.control = new ControlRegistry();
-    this.breaker = new CircuitBreaker(() => deps.getConfig().circuitBreaker ?? {});
     this.workerWake = new WorkerWakeWatchdog();
     this.hookServer = new HookServer(
       this.hive,
       (channel, payload) => { this.emit(channel, payload); },
       () => deps.getConfig(),
       this.control,
-      this.breaker,
       (agentId) => deps.standingGoal?.(this.home, agentId) ?? null,
       (agentId, event, message) => this.workerWake.noteHook(agentId, event, message)
     );
@@ -147,7 +137,6 @@ export class HarnessRuntime implements RuntimeLike {
       () => reflectSettingsFrom(deps.getConfig()),
       (event) => { try { this.hive.appendLog(event); } catch { /* best-effort */ } }
     );
-    this.costTotals = new CostLedgerTotals();
   }
 
   /** Send to this hive's floors only. True when at least one floor received it. */
@@ -198,7 +187,6 @@ export class HarnessRuntime implements RuntimeLike {
     const info = this.deps.appInfo?.();
     if (info) this.hive.setRuntimeInfo(info);
     this.hive.setOrchestratorMaySpawn(c.orchestratorMaySpawn === true);
-    this.hive.setOtelEndpoint(this.deps.otlpUrl());
     if (info) {
       this.hive.appendLog({
         kind: 'app-start',
