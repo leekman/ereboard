@@ -34,7 +34,7 @@ export async function loadFloorScope(): Promise<void> {
 
 function notParkedNotice(names: string[]): string {
   const n = names.length;
-  return `${n} agent${n > 1 ? "s n'ont" : " n'a"} pas pu être mis de côté : ${names.join(', ')}`;
+  return `${n} agent${n > 1 ? 's' : ''} could not be set aside: ${names.join(', ')}`;
 }
 
 export type ApplyResult = { ok: true } | { ok: false; error: string; stale?: true };

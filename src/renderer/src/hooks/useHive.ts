@@ -2,9 +2,7 @@ import { useEffect, useRef } from 'react';
 import { floorRepo, useStore, type Agent, type QueuedMessage } from '@/store/store';
 import {
   buildSpawnCommand,
-  ASSISTANT_MODEL,
   inferAgentProvider,
-  isClaudeProvider,
   tokenizeCommand,
   type HarnessConfig
 } from '@/store/config';
@@ -187,17 +185,6 @@ function submitToPty(
   return next;
 }
 
-/** Wrap a user message as an enrich task for the assistant. The assistant's
- *  system prompt has the full instructions; this just frames the one task. */
-function enrichTaskPrompt(text: string): string {
-  return [
-    `ENRICH TASK: ${text}`,
-    '',
-    '(Identify the relevant project, cd in, gather READ-ONLY context, then send the improved,',
-    'self-contained prompt to the orchestrator via an outbox message with "to":"god". Do not do the task yourself.)'
-  ].join('\n');
-}
-
 function terminalWorkOrderPrompt(msg: {
   id: string;
   from: string;
@@ -306,13 +293,6 @@ export function useHive(config: HarnessConfig | null): void {
   // 'working' (there's a short window where it still reads 'idle' right after we
   // type into it). One message per cooldown keeps delivery strictly one-by-one.
   const lastFlush = useRef<Record<string, number>>({});
-  // Queue-drain delivery tracking (#36): a message now stays IN the queue until
-  // its PTY write chain resolves, so `inFlightSends` (message ids mid-write)
-  // stops a store-update burst from double-sending the head, and `sendFailures`
-  // bounds retries — after MAX_SEND_ATTEMPTS failed writes the message is
-  // dropped WITH a console.warn instead of being silently destroyed.
-  const inFlightSends = useRef<Set<string>>(new Set());
-  const sendFailures = useRef<Record<string, number>>({});
   // In-flight spawn guard so a re-render / StrictMode double-mount can't spawn
   // the orchestrator twice (the window between the listPtys check and spawnPty is racy).
   const godSpawning = useRef(false);
@@ -329,24 +309,6 @@ export function useHive(config: HarnessConfig | null): void {
   // mid-revive) within REVIVE_DEBOUNCE_MS is skipped. Set BEFORE the async spawn
   // so a re-entrant event can't race a second respawn for the same id.
   const reviving = useRef<Record<string, number>>({});
-  // Reactive so the assistant bootstrap (effect #1b) re-runs once the orchestrator is ready.
-  const godStatus = useStore((s) => s.godStatus);
-  // Per-pty `lastOutputAt`, refreshed by the quiescence sweep (#2e) and read by
-  // the queue drain (#4) so it can tell a terminal parked at its prompt from one
-  // mid-turn. Kept here rather than fetched again in #4 — #2e already polls
-  // listPtys on exactly the cadence the drain needs, and one reading keeps the
-  // two loops from disagreeing about whether an agent is quiet.
-  const ptyLastOutput = useRef<Record<string, number>>({});
-    /** How long this terminal has been silent, or null when we have no reading
-   *  (never polled, PTY gone, or it has emitted nothing at all). canDeliverToAgent
-   *  fails closed on null — unmeasured silence is not evidence of silence.
-   *  Hook-level (not effect-local) because both the drain effect and the
-   *  context-trigger effect gate delivery through the same check. */
-  const ptyQuietMs = (ptyId: string, now: number): number | null => {
-    const last = ptyLastOutput.current[ptyId];
-    return typeof last === 'number' && last > 0 ? now - last : null;
-  };
-
   // 0) Heal roster `description` from hive `role` when the floor caption was
   //    overwritten by a status string ("on standby") after hire.
   useEffect(() => {
@@ -617,10 +579,6 @@ export function useHive(config: HarnessConfig | null): void {
       const ptys = await window.cth.listPtys().catch(() => []);
       const lastOut: Record<string, number> = {};
       for (const p of ptys) lastOut[p.id] = p.lastOutputAt;
-      // Publish BEFORE the early return and before the 'working' filter below,
-      // so the drain (#4) also gets a reading for non-working agents — and so
-      // a vanished PTY clears its entry instead of leaving a stale one.
-      ptyLastOutput.current = lastOut;
       if (!ptys.length) return;
       const now = Date.now();
       const { agents, updateAgent } = useStore.getState();
@@ -769,7 +727,7 @@ export function useHive(config: HarnessConfig | null): void {
       // Idle, or breaker-pinned with a terminal that has genuinely gone quiet.
       // This gate is a don't-type-mid-stream safety check, so `manual` does NOT
       // bypass it — "send now" releases the auto-delivery PAUSE below, not this.
-      if (!canDeliverToAgent(target.status, ptyQuietMs(target.ptyId, now), QUIESCE_IDLE_MS)) {
+      if (!canDeliverToAgent(target.status)) {
         return { sent: false };
       }
       const control = await window.cth.controlSnapshot(target.id);
@@ -851,13 +809,10 @@ export function useHive(config: HarnessConfig | null): void {
 
     const flush = () => {
       const { agents, messageQueues } = useStore.getState();
-      const byId = (id: string) => agents.find((a) => a.id === id);
-      const now = Date.now();
-
       for (const a of agents) {
         // Same gate as dispatch() — this pre-filter runs first, so relaxing only
         // the one inside dispatch would have changed nothing.
-        if (!a.ptyId || !canDeliverToAgent(a.status, ptyQuietMs(a.ptyId, now), QUIESCE_IDLE_MS)) continue;
+        if (!a.ptyId || !canDeliverToAgent(a.status)) continue;
         if (!messageQueues[a.id]?.length) continue;
                 void dispatch(a.id, a).then(({ sent, message }) => {
           // Write the compact latch only once delivery genuinely happened — see
@@ -946,7 +901,6 @@ export function useHive(config: HarnessConfig | null): void {
 
        const fire = (action: 'compact' | 'clear', rule: ContextRule): void => {
       const { agents, messageQueues, enqueueMessage } = useStore.getState();
-      const now = Date.now();
       for (const a of agents) {
         if (!a.ptyId) continue;
         // Gate #109-2: don't enqueue a context command for an agent that cannot
@@ -955,7 +909,7 @@ export function useHive(config: HarnessConfig | null): void {
         // collapsed every subsequent hourly attempt against, forever — the exact
         // same check the drain itself uses immediately before typing, so a
         // command is never queued in a state the drain would refuse to deliver.
-        if (!canDeliverToAgent(a.status, ptyQuietMs(a.ptyId, now), QUIESCE_IDLE_MS)) continue;
+        if (!canDeliverToAgent(a.status)) continue;
         const provider = inferAgentProvider(a.command, a.provider);
         const command = action === 'clear'
           ? clearCommandForProvider(provider, rule.message)

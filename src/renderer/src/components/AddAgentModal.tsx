@@ -22,7 +22,6 @@ import {
   providerPreset,
   isClaudeProvider
 } from '@/store/config';
-import { useRtl } from '@/i18n/useDirection';
 import { floorPtyId } from '@/store/floorPty';
 import { existingAgentsOf, modelIdsByProvider, repoSubPath, seedHireCwd, workdirOf } from './composeTeamFlow';
 
@@ -91,7 +90,6 @@ export interface AddAgentModalProps {
 
 export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModalProps) {
   const { t: tr } = useTranslation();
-  const rtl = useRtl();
   const addAgent = useStore(s => s.addAgent);
   // A composed team's hires share one FIFO. The head alone seeds the form;
   // every item still requires an explicit spawn or skip.
@@ -784,7 +782,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                       </div>
                       {floorRepo && scopePaths.length >= 2 && (
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
-                          <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>Sous-projets du périmètre :</span>
+                          <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>{tr('addAgent.scopeSubprojects')}</span>
                           {[floorRepo, ...scopePaths.map((p) => repoSubPath(floorRepo as string, p))].map((dir, i) => (
                             <button
                               key={dir}
@@ -1004,7 +1002,6 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
 
                     <Row label={tr('addAgent.goal')}>
                       <textarea
-                        dir={rtl ? 'auto' : undefined}
                         value={goal}
                         onChange={(e) => setGoal(e.target.value)}
                         placeholder={tr('addAgent.goalPlaceholder')}

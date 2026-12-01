@@ -3,7 +3,7 @@
  *
  * Killing the PTYs mid-thought loses whatever the agents were holding in
  * working memory: uncommitted WIP, unrecorded decisions, half-updated
- * memory.md files. "Closing time" closes the floor the way a real office
+ * memory.md files. "Closing time" closes the floor the way a real workplace
  * does: the human announces it, every worker packs up and confirms, the
  * manager locks the door.
  *
@@ -139,7 +139,7 @@ export class ClosingTimeController {
       'CLOSING TIME was pressed by the human: pause your current work at the next sensible point and drain your inbox NOW — a shutdown brief is waiting there. Coordinate the floor shutdown before anything else.');
     for (const id of this.workers) {
       this.control?.steer(id,
-        'CLOSING TIME — the office is shutting down. Finish your current step but do NOT start new work. Park or commit your work-in-progress safely, append your current state + concrete next steps to your memory.md, then reply to god with a message whose subject is exactly "CLOSING-TIME-ACK".');
+        'CLOSING TIME — the floor is shutting down. Finish your current step but do NOT start new work. Park or commit your work-in-progress safely, append your current state + concrete next steps to your memory.md, then reply to god with a message whose subject is exactly "CLOSING-TIME-ACK".');
     }
 
     this.armTimeout();

@@ -26,11 +26,7 @@ export function SidebarSplitter({
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
       if (!startRef.current) return;
-      // The column sits on the inline-start side: in an RTL document the row is
-      // mirrored, so a LEFT drag grows it there.
-      const rtl = document.documentElement.dir === 'rtl';
-      const dx = e.clientX - startRef.current.clientX;
-      const delta = rtl ? -dx : dx; // drag away from the column = grow it
+      const delta = e.clientX - startRef.current.clientX; // drag away from the column = grow it
       const clampMax = Math.min(max, Math.max(min, viewportWidth - 360));
       const next = Math.min(clampMax, Math.max(min, startRef.current.width + delta));
       onChange(next);

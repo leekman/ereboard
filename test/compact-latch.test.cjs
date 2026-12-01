@@ -22,23 +22,18 @@ const loadTs = require('./load-ts.cjs');
 // latch depends on run for real here.
 const { canDeliverToAgent, deliverWithAcknowledgement } = loadTs('src/renderer/src/hooks/queueDelivery.ts');
 
-const QUIESCE = 30_000;
-
 // ── (a) the gate that decides "undeliverable" ────────────────────────────────
 
 test('(a) an agent blocked on a human prompt is undeliverable', () => {
   // The exact scenario #270 names: god 'blocked' on a human prompt. Enqueuing
   // anyway left a stuck /compact at the head of the queue that dedupe then
   // collapsed every later hourly attempt against, forever.
-  assert.equal(canDeliverToAgent('blocked', 0, QUIESCE), false);
+  assert.equal(canDeliverToAgent('blocked'), false);
 });
 
-test('(a) idle delivers; a busy loop only delivers once it has gone quiet', () => {
-  assert.equal(canDeliverToAgent('idle', null, QUIESCE), true);
-  assert.equal(canDeliverToAgent('looping', QUIESCE - 1, QUIESCE), false);
-  assert.equal(canDeliverToAgent('looping', QUIESCE, QUIESCE), true);
-  // never polled / no output at all is not "quiet", it is unknown
-  assert.equal(canDeliverToAgent('looping', null, QUIESCE), false);
+test('(a) only an idle agent delivers', () => {
+  assert.equal(canDeliverToAgent('idle'), true);
+  assert.equal(canDeliverToAgent('working'), false);
 });
 
 // ── (b) the delivery result the latch is gated on ────────────────────────────
@@ -75,7 +70,7 @@ const hive = fs.readFileSync(
 );
 
 test('(a) fire() refuses an undeliverable agent BEFORE it enqueues', () => {
-  assert.match(hive, /if \(!canDeliverToAgent\(a\.status, ptyQuietMs\(a\.ptyId, now\), QUIESCE_IDLE_MS\)\) continue;/);
+  assert.match(hive, /if \(!canDeliverToAgent\(a\.status\)\) continue;/);
   // the gate must sit ahead of the enqueue, not after it
   const gate = hive.indexOf("Gate #109-2");
   const enqueue = hive.indexOf('enqueueMessage', gate);

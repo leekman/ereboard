@@ -11,10 +11,7 @@
     "saving": "saving...",
     "copy": "copy",
     "delete": "delete",
-    "hide": "hide",
-    "show": "show",
     "search": "search",
-    "tokens": "tokens",
     "restarting": "restarting…",
     "add": "add"
   },
@@ -40,7 +37,27 @@
     "hiveOpening": "opening…",
     "hiveSwitch": "switch →",
     "hiveErrorTitle": "This floor's hive could not start.",
-    "hiveErrorPick": "Choose a repo again"
+    "hiveErrorPick": "Choose a repo again",
+    "scopeChipTip": "{{repo}} — scope",
+    "scopeChipTipOff": "{{repo}} — monorepo mode off",
+    "autoModeOn": "auto mode on",
+    "autoModeOff": "auto mode off",
+    "lightTheme": "Light theme",
+    "darkTheme": "Dark theme",
+    "toggleTheme": "Toggle dark mode",
+    "settings": "Settings",
+    "focusMode": "Focus mode",
+    "exitFocusMode": "Exit focus mode (Esc)",
+    "toggleFocusMode": "Toggle focus mode",
+    "dismissNotice": "Dismiss",
+    "addAgent": "add agent",
+    "emptyTitle": "Empty floor",
+    "emptyBody": "No agents on this floor yet. Compose a team, or add an agent to see its terminal stream in here.",
+    "noSelectionTitle": "No agent selected",
+    "noSelectionLine1": "Pick an agent in the column on the left.",
+    "noSelectionLine2": "Its terminal and command bar will land here.",
+    "bootingTitle": "Clocking in",
+    "bootingBody": "{{godName}} is taking his seat and getting the floor ready. Hang tight…"
   },
   "team": {
     "button": "Compose the team",
@@ -85,7 +102,8 @@
     "modelDefault": "CLI default",
     "fieldEffort": "Effort",
     "effortDefault": "Default",
-    "effortUnsupported": "This provider does not take an effort level"
+    "effortUnsupported": "This provider does not take an effort level",
+    "saveFailed": "The team could not be remembered for this scope ({{error}}). The agent files are written: you can still import them."
   },
   "commandBar": {
     "send": "send"
@@ -99,7 +117,6 @@
     "success": "done",
     "ghost": "gone",
     "compacting": "compacting",
-    "looping": "looping",
     "typing": "your draft"
   },
   "agentControl": {
@@ -306,24 +323,13 @@
       "notifications": "Notifications",
       "desktopNotifications": "Desktop notifications",
       "desktopNotificationsDesc": "Native toasts when an agent finishes or needs your input.",
-      "autoUpdate": "Auto-update",
-      "autoUpdateDesc": "Check GitHub releases and download updates in the background; you choose when to restart. Never restarts on its own.",
-      "telemetry": "Anonymous usage stats",
-      "telemetryDesc": "A handful of anonymous events (app opened, agent spawned, feature used) — never prompts, code, paths, or agent output. Full list in TELEMETRY.md.",
-      "language": "Language",
-      "languageDesc": "Choose the language for the app interface. English is the default.",
       "dangerZone": "Danger zone",
       "dangerDesc": "Reset wipes {{godName}}'s memories, the entire hive (every agent, message, task, and the board), and all settings - then takes you back to onboarding.",
-      "resetStartOver": "reset & start over",
-      "arabicTerminal": "Arabic / RTL text in terminals",
-      "arabicTerminalDesc": "Renders terminals with the browser's text engine so Arabic joins and reads right-to-left (xterm has no bidi of its own). Off is the GPU renderer: faster, but RTL-blind. Applies to open terminals and new ones alike.",
-      "arabicTerminalFollowsLanguage": "Following your app language. Switch it here to override that either way — the choice sticks even if you change language again."
+      "resetStartOver": "reset & start over"
     },
     "agentsModels": {
       "defaultModel": "Default agent model",
       "defaultModelDesc": "Every newly spawned Claude agent ({{godName}} included) starts on this model unless picked per-agent. Marked \"· default\" in the model pickers.",
-      "savedNote": "saved — applies to newly spawned agents",
-      "saveFailed": "save failed",
       "advanced": "Advanced",
       "maxTurns": "Max turns per run",
       "unlimited": "unlimited",
@@ -335,7 +341,12 @@
       "autoOff": "Ask-first — agents pause for tool approval",
       "autoDesc": "Applies to newly spawned agents (each agent's command can still override).",
       "autonomous": "autonomous",
-      "askFirst": "ask-first"
+      "askFirst": "ask-first",
+      "whoCanAdd": "Who can add agents",
+      "whoCanAddGod": "{{godName}} can hire on his own. Every agent he starts spends tokens you did not approve.",
+      "whoCanAddMe": "Only you. {{godName}} can still ask, and his request waits in the queue instead of failing.",
+      "meAndGod": "me and {{godName}}",
+      "onlyMe": "only me"
     },
     "saved": "Saved",
     "saving": "Saving…",
@@ -415,7 +426,6 @@
     "agents": "Agents",
     "godTag": " (god)",
     "toolCalls": "{{count}} tool calls",
-    "rate": "rate",
     "ctx": "ctx",
     "contextTitle": "Context window: {{used}} of {{limit}} tokens ({{pct}}%)",
     "noStatusTick": "no status tick yet",
@@ -425,7 +435,6 @@
     "engine": "engine:",
     "apply": "apply",
     "confirmRestartEngine": "This restarts {{name}}; a conversation on a different engine can't be resumed.",
-    "restartFailed": "Restart failed.",
     "archived": "Archived ({{count}})",
     "showClosed": "show closed agents",
     "hideClosed": "hide closed agents",
@@ -435,8 +444,6 @@
     "issues": "Issues",
     "fetching": "fetching…",
     "fetchIssues": "Fetch issues",
-    "noRepoSelected": "No repo selected.",
-    "fetchFailed": "Failed to fetch issues.",
     "noIssues": "No issues fetched yet.",
     "assign": "Assign",
     "textSearch": "TEXT SEARCH (board, tasks, memory)",
@@ -444,7 +451,6 @@
     "nothingMatched": "Nothing matched.",
     "memoryFile": "Memory file",
     "noMemory": "No memory recorded yet.",
-    "openIssue": "GitHub Issue #{{num}}: {{title}}",
     "deliveryResumeAria": "Resume automatic delivery for the whole floor",
     "deliveryHoldAria": "Hold automatic delivery for the whole floor",
     "openIdeAria": "Open the IDE"
@@ -540,12 +546,13 @@
     "skipHire": "skip hire",
     "effort": "Effort",
     "effortDefault": "CLI default",
-    "effortUnsupported": "This engine does not take an effort level."
+    "effortUnsupported": "This engine does not take an effort level.",
+    "scopeSubprojects": "Sub-projects in scope:"
   },
   "onboarding": {
     "titles": {
       "persona": "Welcome to Ereboard",
-      "welcome": "Meet your office",
+      "welcome": "Meet your floor",
       "home": "Step 1 of 4 · Harness home",
       "homePlain": "Step 1 of 4 · A home for the app",
       "orchestrator": "Step 2 of 4 · Your clone's engine",
@@ -557,7 +564,7 @@
     },
     "persona": {
       "headline": "A clone of you, working 24/7",
-      "body": "Ereboard turns the CLI agent you already use into a clone of you — one that runs an office of long-running agents and keeps working while you're away. It manages everything around them: context, memory, tasks, triggers, environment, files, and integrations.",
+      "body": "Ereboard turns the CLI agent you already use into a clone of you — one that runs a floor of long-running agents and keeps working while you're away. It manages everything around them: context, memory, tasks, triggers, environment and files.",
       "bodyLocal": " Everything runs on this machine.",
       "ask": "FIRST — WHO ARE YOU? (we'll tailor the setup)",
       "technicalTitle": "I'm technical",
@@ -567,7 +574,7 @@
     },
     "welcome": {
       "headline": "Your clone and the floor it runs",
-      "descPlain": "Your clone runs a small office of AI workers, and you watch it all from one screen. Here's what's inside:",
+      "descPlain": "Your clone runs a small team of AI workers, and you watch it all from one screen. Here's what's inside:",
       "desc": "Your clone coordinates a hive of AI coding agents — persistent, watchable, all local. Here's what's inside:",
       "features": {
         "engines": {
@@ -654,16 +661,13 @@
       "notificationsDesc": "Get pinged when an agent needs you or a terminal needs reviving — even while you're away. Your system may ask permission the first time one fires.",
       "openAtLogin": "Open at login",
       "openAtLoginDesc": "Relaunch the harness after a reboot so scheduled missions resume on their own. No prompt — applies immediately.",
-      "shareStats": "Share anonymous usage stats",
-      "shareStatsDesc": "A handful of anonymous events (app opened, agent spawned, feature used) that help improve Ereboard — never prompts, code, file paths, or agent output. Full list in TELEMETRY.md; change anytime in Settings.",
       "stayAwake": "Stay awake on power (manual)",
       "stayAwakeDescMac": "macOS only lets you set this one yourself. In Battery → Options, turn on \"Prevent automatic sleeping when the display is off\" (on power adapter) so timers keep firing with the display asleep. Without a sleep-preventing setting the Mac still truly sleeps — work survives and catches up on wake.",
       "stayAwakeDescWindows": "Windows only lets you set this one yourself. In Settings → System → Power & battery → Screen, blank & sleep, set \"On battery power, put my device to sleep\" and \"When plugged in\" to Never (or increase them) so timers keep firing. Without a sleep-preventing setting Windows still truly sleeps — work survives and catches up on wake.",
       "stayAwakeDescLinux": "Your desktop environment only lets you set this one yourself. Look for a Power Settings panel (e.g. GNOME Settings → Power, or KDE System Settings → Power Management) and disable automatic sleep/suspend while on power. Without a sleep-preventing setting your machine still truly sleeps — work survives and catches up on wake.",
       "openBatteryMac": "open Battery settings",
       "openBatteryWindows": "open Power settings",
-      "setItUp": "set it up",
-      "next": "next"
+      "setItUp": "set it up"
     },
     "errPickHome": "Pick a harness home folder first.",
     "errCreateHome": "could not create harness home",
@@ -975,5 +979,45 @@
     "viewSource": "view source",
     "loading": "loading image…",
     "decodeFailed": "could not decode this image — the file may be corrupt or misnamed"
+  },
+  "scope": {
+    "title": "Scope — {{repo}}",
+    "monorepo": "Monorepo",
+    "filter": "filter…",
+    "refresh": "Refresh",
+    "loading": "Looking for sub-projects…",
+    "none": "No sub-project detected.",
+    "root": "(root)",
+    "missing": "not found",
+    "truncated": "List truncated: too many sub-projects.",
+    "tooMany": "At most {{max}} sub-projects per scope ({{count}} checked).",
+    "teamChanged": "The team changed: check the list before confirming.",
+    "cancel": "Cancel",
+    "parking": "Setting aside…",
+    "parkAndApply": "Set aside and apply",
+    "applying": "Applying…",
+    "apply": "Apply",
+    "leaveOne": "This agent leaves the floor:",
+    "leaveMany": "These {{count}} agents leave the floor:",
+    "busy": "working",
+    "openTasksOne": "1 open task is assigned to them; it stays as it is.",
+    "openTasksMany": "{{count}} open tasks are assigned to them; they stay as they are.",
+    "parkedNote": "These agents are set aside with their conversation and their worktree. You can resume this team later.",
+    "godWorkersStay": "{{godName}}'s workers stay on the floor."
+  },
+  "knownTeam": {
+    "meta": "{{agents}} · composed {{created}} · used {{used}}",
+    "agentsOne": "1 agent",
+    "agentsMany": "{{count}} agents",
+    "title": "Known team for {{scope}}",
+    "resuming": "Resuming…",
+    "resumeThis": "Resume this team",
+    "startOver": "Start from scratch",
+    "older": "Previous teams ({{count}})",
+    "resume": "Resume",
+    "forgetTip": "Forget this team",
+    "forgetConfirm": "Forget this team? Its agents can no longer be resumed.",
+    "forget": "Forget",
+    "cancel": "Cancel"
   }
 }

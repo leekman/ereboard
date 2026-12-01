@@ -8,14 +8,6 @@ import { SetupPanel } from './SetupPanel';
 import { Icon } from './Icon';
 import { McpDefaultsSettings } from './McpDefaultsSettings';
 import { StorageSettings } from './StorageSettings';
-import {
-  isArabicTerminalEnabled,
-  isArabicTerminalFollowingLanguage,
-  setArabicTerminalEnabled
-} from '@/terminal/arabicSetting';
-import { notifyArabicTerminalChangeAll } from '@/components/terminalPool';
-import { isComposingKey } from '@shared/imeGuard';
-import { LANGUAGES, setLanguage } from '@/i18n';
 
 export interface SettingsModalProps {
   config: HarnessConfig;
@@ -63,7 +55,6 @@ const sectionHead = {
   color: 'var(--cth-ink-500)', marginBottom: 10
 } as const;
 /** Same heading with no bottom margin at all. */
-const sectionHeadFlush = { ...sectionHead, marginBottom: 0 } as const;
 
 export type Section = 'General' | 'Prerequisites' | 'Agents & Models' | 'Autonomy' | 'Connections' | 'Storage';
 const NAV_SECTIONS: Section[] = ['General', 'Prerequisites', 'Agents & Models', 'Autonomy', 'Connections', 'Storage'];
@@ -79,7 +70,7 @@ const NAV_SECTION_KEYS: Record<Section, string> = {
 };
 
 export function SettingsModal({ config, onClose, initialSection }: SettingsModalProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const godName = useStore((s) => s.agents.find((a) => a.isGod)?.name) ?? 'the orchestrator';
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -137,18 +128,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     stage({ strongKeepalive: next } as Partial<HarnessConfig>);
   };
   const [simpleMode, setSimpleMode] = useState<boolean>(cfgX.audience === 'non-technical');
-  // Renderer-local, not part of HarnessConfig — it only changes how this window
-  // paints pty output. Read once; the setter keeps localStorage in step.
-  const [arabicTerminal, setArabicTerminal] = useState(isArabicTerminalEnabled);
-  // Whether that value is the language's default or a choice the user made.
-  // Shown as a note rather than a second control: the toggle already IS the
-  // override, so the only thing missing is telling them which one they are
-  // looking at. Re-read on every language change, because the default moves.
-  const [arabicFollowsLanguage, setArabicFollowsLanguage] = useState(isArabicTerminalFollowingLanguage);
-  useEffect(() => {
-    setArabicTerminal(isArabicTerminalEnabled());
-    setArabicFollowsLanguage(isArabicTerminalFollowingLanguage());
-  }, [i18n.language]);
   const toggleSimpleMode = async () => {
     const next = !simpleMode;
     setSimpleMode(next);
@@ -465,63 +444,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                               {simpleMode ? t('common.on') : t('common.off')}
                             </PixelButton>
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
-                                {t('settings.general.arabicTerminal')}
-                              </span>
-                              <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                                {t('settings.general.arabicTerminalDesc')}
-                              </span>
-                              {arabicFollowsLanguage && (
-                                <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                                  {t('settings.general.arabicTerminalFollowsLanguage')}
-                                </span>
-                              )}
-                            </div>
-                            <PixelButton
-                              variant={arabicTerminal ? 'primary' : 'secondary'}
-                              size="sm"
-                              onClick={() => {
-                                const next = !arabicTerminal;
-                                setArabicTerminalEnabled(next);
-                                setArabicTerminal(next);
-                                setArabicFollowsLanguage(false);
-                                // Reach the terminals that are already open, the
-                                // same way a language switch does.
-                                notifyArabicTerminalChangeAll();
-                              }}
-                            >
-                              {arabicTerminal ? t('common.on') : t('common.off')}
-                            </PixelButton>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div style={{ height: 1, background: 'var(--cth-ink-300)' }} />
-
-                      {/* Language — app UI language (i18n) */}
-                      <div>
-                        <div style={sectionHead}>
-                          {t('settings.general.language')}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>{t('settings.general.language')}</span>
-                            <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                              {t('settings.general.languageDesc')}
-                            </span>
-                          </div>
-                          <select
-                            value={i18n.language}
-                            onChange={(e) => setLanguage(e.target.value)}
-                            style={inputStyle}
-                            aria-label={t('settings.general.language')}
-                          >
-                            {LANGUAGES.map((l) => (
-                              <option key={l.code} value={l.code}>{l.label}</option>
-                            ))}
-                          </select>
                         </div>
                       </div>
 
@@ -637,16 +559,16 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                             <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
-                              Who can add agents
+                              {t('settings.autonomy.whoCanAdd')}
                             </span>
                             <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
                               {orchSpawnOn
-                                ? `${godName} can hire on his own. Every agent he starts spends tokens you did not approve.`
-                                : `Only you. ${godName} can still ask, and his request waits in the queue instead of failing.`}
+                                ? t('settings.autonomy.whoCanAddGod', { godName })
+                                : t('settings.autonomy.whoCanAddMe', { godName })}
                             </span>
                           </div>
                           <PixelButton variant={orchSpawnOn ? 'primary' : 'secondary'} size="sm" onClick={toggleOrchSpawn}>
-                            {orchSpawnOn ? `me and ${godName}` : 'only me'}
+                            {orchSpawnOn ? t('settings.autonomy.meAndGod', { godName }) : t('settings.autonomy.onlyMe')}
                           </PixelButton>
                         </div>
                       </div>

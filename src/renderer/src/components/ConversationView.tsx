@@ -14,7 +14,6 @@ import type { Agent } from '@/store/store';
 import { MarkdownPreview } from '@/markdown/MarkdownPreview';
 import { derivePlan, findAgentMentions, foldConversation, type ConversationEntry, type PlanStep } from '@shared/conversation';
 import { useStore } from '@/store/store';
-import { PixelBadge } from './PixelBadge';
 import { AskMeTab } from './AskMeTab';
 import { HighlightedText, type CodeKind } from './CodeHighlight';
 import { waitsOnHuman, type HiveTask } from './TasksKanban';

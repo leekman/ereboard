@@ -1,7 +1,7 @@
 # The Hive — autonomous multi-agent layer
 
-> How Ereboard turns a room full of independent `claude`
-> processes into a collaborating, self-coordinating team with persistent memory,
+> How Ereboard turns a floor of independent agent CLI
+> processes (Claude Code, Codex, Gemini CLI, OpenCode, custom) into a collaborating, self-coordinating team with persistent memory,
 > a shared blackboard, and a "god" orchestrator that runs the floor.
 
 This document is the design source of truth for the agent-collaboration layer. It
@@ -12,8 +12,9 @@ sits alongside [`DESIGN.md`](./DESIGN.md) (visual system). Code is the source of
 
 ## 1. What we're building (and what it's called)
 
-Each spawned agent is a real `claude` CLI process with a filesystem, a system
-prompt, and a hook lifecycle. We layer four classic patterns on top:
+Each spawned agent is a real agent CLI process (`claude`, `codex`, `gemini`,
+`opencode` or a custom command) with a filesystem, a system prompt, and a hook
+lifecycle. We layer four classic patterns on top:
 
 | Behaviour the user asked for | Pattern (the name) |
 | --- | --- |
@@ -24,9 +25,7 @@ prompt, and a hook lifecycle. We layer four classic patterns on top:
 | A "god" agent that runs the floor and clarifies for others | **Orchestrator / supervisor** (LangGraph-supervisor-style) |
 
 The umbrella term is a **multi-agent system (MAS)** with **autonomous agent
-loops**. The closest academic analogue to this app is Stanford's *Generative
-Agents* (Park et al., 2023): Sims-style avatars in a 2D world with a memory
-stream, retrieval, reflection, and planning.
+loops**.
 
 ---
 
@@ -41,8 +40,7 @@ stream, retrieval, reflection, and planning.
    `agents/<id>/` directory. Cross-agent delivery happens by the **router**
    (main process) moving messages from a sender's `outbox/` into a recipient's
    `inbox/`. No file is ever written by two processes.
-3. **God-mode autonomy, native HITL.** A privileged **god agent** (lives in
-   the lead's room) adjudicates cross-agent traffic. Routine requests
+3. **God-mode autonomy, native HITL.** A privileged **god agent** adjudicates cross-agent traffic. Routine requests
    (clarifications, data asks, plan tweaks) it resolves itself and the system
    keeps running fully autonomously. **Critical** items (destructive ops, spend,
    scope changes, unresolvable conflicts) route to the god, who surfaces them to
@@ -66,7 +64,7 @@ Lives under `<harnessHome>/hive/`, a git repo committed only by the main process
 ```
 hive/
   PROTOCOL.md            # the agent-facing contract (how to remember + message)
-  registry.json          # roster: every agent, role, capabilities, status, seat
+  registry.json          # roster: every agent, role, capabilities, status
   board.md               # shared blackboard / co-authored plans
   tasks.json             # task ledger (id, assignee, spec, status, result ref)
   log.jsonl              # append-only event feed (read by the god's heartbeat)
@@ -145,8 +143,8 @@ set each agent's live status and action line.
 
 ## 6. The god agent (orchestrator)
 
-A fixed, always-on agent seated at `desk-ceo` (the lead's room), named Durin
-by default, flagged `isGod`. It is an ordinary `claude` process — the *intelligence*
+A fixed, always-on agent, named Durin by default (renamable), flagged `isGod`.
+It is an ordinary agent CLI process — the *intelligence*
 — while the main process is the *mechanism* (git, sockets, routing). It owns:
 
 - **Roster & routing** (`registry.json`): who exists, their capabilities, status.
@@ -171,9 +169,9 @@ is the primary control surface — tune the prompt, not the code.
 - **Phase 1 — Autonomy** ✅: `hooks.ts` UDS server + `cth-hook` shim (attached per
   agent via `--settings`) + `Stop`-loop so agents drain their inbox automatically
   and keep running (guarded by `stop_hook_active` + cursor); hook events stream to
-  the renderer to drive avatars.
-- **Phase 2 — God mode** ✅: the god agent auto-spawns into the lead's room
-  (`desk-ceo` reserved) and, on a fresh spawn, is started with `/remote-control`
+  the renderer to drive the agent cards.
+- **Phase 2 — God mode** ✅: the god agent auto-spawns on the floor and, on a
+  fresh spawn, is started with `/remote-control`
   (best-effort) plus an orientation prompt so it begins running the floor on its
   own. The router routes `to:"human"` traffic to the god (the human's proxy);
   there is no separate approval queue — human-in-the-loop is native to each
@@ -181,9 +179,8 @@ is the primary control surface — tune the prompt, not the code.
   phone). Idle agents are woken when they hold unread inbox messages.
 - **Phase 3 — Memory condensation** ✅: `reflect.ts` bounds each agent's
   `memory.md` (pinned facts + rolling summary + newest sections, via Haiku).
-  The semantic-memory layer (MemPalace CLI) was removed: it was never installed
-  in practice, so it was a silent no-op. The Command Center's Memory tab keeps
-  full-text search and each agent's `memory.md`.
+  The Command Center's Memory tab offers full-text search and each agent's
+  `memory.md`.
 
 ---
 
@@ -205,5 +202,4 @@ is the primary control surface — tune the prompt, not the code.
 - Anthropic — *Building a multi-agent research system* (lead/subagent, plan-to-memory).
 - LangGraph supervisor (structured routing + handoff registry + checkpoints).
 - FIPA-ACL / KQML (speech acts).
-- Stanford *Generative Agents* (memory stream, reflection, 2D world).
 - Claude Code hooks reference (`Stop`, `PreToolUse`, `UserPromptSubmit`; `stop_hook_active`).

@@ -2271,7 +2271,6 @@ function forgetDeadPtyHive(id: string, rt: HarnessRuntime): void {
  *  fresh isolated worktree (no work in it yet), the bookkeeping, and the PTY's
  *  hive record. */
 async function rollBackStoppedHiveSpawn(id: string, rt: HarnessRuntime): Promise<void> {
-  const agentId = rt.ptyToAgent.get(id);
   rt.ptyToAgent.delete(id);
   const wtPath = rt.worktreePaths.get(id);
   const origCwd = rt.worktreeOrigins.get(id) ?? wtPath;

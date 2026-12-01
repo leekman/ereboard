@@ -13,8 +13,13 @@ son vrai terminal travailler.
 - **Monorepo et périmètres.** Une équipe par sous-projet.
 - **Conversations et inbox.** Une vue conversation par agent, à côté du terminal (xterm + PTY).
 - **Worktrees isolés.** Les agents en parallèle ne se marchent pas dessus.
+- **Tâches et déclencheurs.** Un kanban de tâches partagé, des missions planifiées et des
+  déclencheurs sur la taille du contexte (`/compact`, `/clear`).
+- **IDE et git intégrés.** Éditeur, diff, arbre de fichiers et graphe de commits par agent.
+- **Stockage.** Vue disque des worktrees et purge des worktrees sans risque.
 - **Local, sans compte, sans télémétrie.** Rien ne sort de ta machine, à part ce que tes
   agents envoient à leurs propres fournisseurs.
+- **Interface en anglais.** Une seule langue, les textes restent dans `en.json`.
 
 ## Démarrer
 

@@ -92,7 +92,6 @@ Saturated and warm. Each avatar gets one — the strip badge, the agent's chat s
 | `status-success` | `#6BCF7F` | Just finished |
 | `status-ghost` | `#D9CFE0` | Pane closed, fading out |
 | `status-compacting` | `#9B7EDE` | Boxing up context (PreCompact/PostCompact) |
-| `status-looping` | `#FF9F43` | Circuit breaker armed — runaway |
 | `status-typing` | `#E8A33D` | **Not an agent state.** *You* have unsent text on that agent's prompt, which is holding its message queue |
 
 ### 3.5 World (the floor itself)
@@ -278,7 +277,7 @@ Destructive: fill = coral, text = cream-50
 ```
 Props:
   status    'idle' | 'thinking' | 'working' | 'waiting' | 'blocked' | 'success'
-            | 'ghost' | 'compacting' | 'looping' | 'typing'
+            | 'ghost' | 'compacting' | 'typing'
   label     string
   icon?     IconName
 

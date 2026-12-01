@@ -82,9 +82,9 @@ export interface HarnessConfig {
   triggersMigratedV1?: boolean;
 }
 
-/** The Sonnet model with the 1M-token context window — used for the orchestrator's prep
- *  assistant (cheap, large-context context gathering). Mirrors ASSISTANT_MODEL
- *  in src/main/assistant.ts; keep the two in sync. */
+/** The Sonnet model with the 1M-token context window. No longer wired to a
+ *  dedicated assistant; kept because test/model-catalog asserts the Claude
+ *  model list still offers it. */
 export const ASSISTANT_MODEL = 'claude-sonnet-4-6[1m]';
 
 export interface ModelOption {

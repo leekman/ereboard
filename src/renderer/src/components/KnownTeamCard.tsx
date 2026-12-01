@@ -1,4 +1,6 @@
 import { CSSProperties, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useStore } from '@/store/store';
 import type { HarnessConfig } from '@/store/config';
 import { resumeTeam } from '@/store/scopeActions';
@@ -11,16 +13,21 @@ type TeamAgent = { name?: string; description?: string };
 
 function day(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '?' : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+  return Number.isNaN(d.getTime()) ? '?' : d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' });
 }
 
-function meta(team: SavedTeam): string {
+function meta(team: SavedTeam, t: TFunction): string {
   const n = team.agents.length;
-  return `${n} agent${n > 1 ? 's' : ''} · composée le ${day(team.createdAt)} · utilisée le ${day(team.usedAt)}`;
+  return t('knownTeam.meta', {
+    agents: n === 1 ? t('knownTeam.agentsOne') : t('knownTeam.agentsMany', { count: n }),
+    created: day(team.createdAt),
+    used: day(team.usedAt)
+  });
 }
 
-/** « Équipe déjà connue » : the remembered teams of the floor's scope, most recent first. */
+/** Known team card: the remembered teams of the floor's scope, most recent first. */
 export function KnownTeamCard({ scopeName, config }: { scopeName: string; config: HarnessConfig | null }) {
+  const { t } = useTranslation();
   const teams = useStore((s) => s.knownTeams);
   const setComposeTeamOpen = useStore((s) => s.setComposeTeamOpen);
   const [showOlder, setShowOlder] = useState(false);
@@ -58,8 +65,8 @@ export function KnownTeamCard({ scopeName, config }: { scopeName: string; config
 
   return (
     <PixelPanel variant="active" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ ...textStyle, fontWeight: 600 }}>Équipe déjà connue pour {scopeName}</div>
-      <div style={mutedStyle}>{meta(lead)}</div>
+      <div style={{ ...textStyle, fontWeight: 600 }}>{t('knownTeam.title', { scope: scopeName })}</div>
+      <div style={mutedStyle}>{meta(lead, t)}</div>
       {lead.summary && <p style={{ margin: 0, ...textStyle }}>« {lead.summary} »</p>}
       <ul style={{ margin: 0, paddingInlineStart: 18, ...textStyle }}>
         {(lead.agents as TeamAgent[]).map((a, i) => (
@@ -68,28 +75,28 @@ export function KnownTeamCard({ scopeName, config }: { scopeName: string; config
       </ul>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <PixelButton variant="primary" size="sm" disabled={resuming} onClick={() => void resume(lead)}>
-          {resuming ? 'Reprise…' : 'Reprendre cette équipe'}
+          {resuming ? t('knownTeam.resuming') : t('knownTeam.resumeThis')}
         </PixelButton>
         <PixelButton variant="secondary" size="sm" disabled={resuming} onClick={() => setComposeTeamOpen(true, 'scratch')}>
-          Repartir de zéro
+          {t('knownTeam.startOver')}
         </PixelButton>
       </div>
       {older.length > 0 && (
         <button type="button" onClick={() => setShowOlder((v) => !v)} style={linkStyle}>
-          Équipes précédentes ({older.length}) {showOlder ? '▴' : '▾'}
+          {t('knownTeam.older', { count: older.length })} {showOlder ? '▴' : '▾'}
         </button>
       )}
       {showOlder && older.map((team) => (
         <PixelPanel key={team.id} variant="inset" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ ...mutedStyle, flex: 1 }}>{meta(team)}</span>
+            <span style={{ ...mutedStyle, flex: 1 }}>{meta(team, t)}</span>
             <PixelButton variant="secondary" size="sm" disabled={resuming} onClick={() => void resume(team)}>
-              Reprendre
+              {t('knownTeam.resume')}
             </PixelButton>
             <button
               type="button"
-              title="Oublier cette équipe"
-              aria-label="Oublier cette équipe"
+              title={t('knownTeam.forgetTip')}
+              aria-label={t('knownTeam.forgetTip')}
               onClick={() => setForgetId(team.id)}
               style={iconBtnStyle}
             >
@@ -99,9 +106,9 @@ export function KnownTeamCard({ scopeName, config }: { scopeName: string; config
           {team.summary && <span style={textStyle}>« {team.summary} »</span>}
           {forgetId === team.id && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ ...textStyle, flex: 1 }}>Oublier cette équipe ? Ses agents ne pourront plus être repris.</span>
-              <PixelButton variant="destructive" size="sm" onClick={() => void forget(team)}>Oublier</PixelButton>
-              <PixelButton variant="ghost" size="sm" onClick={() => setForgetId(null)}>Annuler</PixelButton>
+              <span style={{ ...textStyle, flex: 1 }}>{t('knownTeam.forgetConfirm')}</span>
+              <PixelButton variant="destructive" size="sm" onClick={() => void forget(team)}>{t('knownTeam.forget')}</PixelButton>
+              <PixelButton variant="ghost" size="sm" onClick={() => setForgetId(null)}>{t('knownTeam.cancel')}</PixelButton>
             </div>
           )}
         </PixelPanel>

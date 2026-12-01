@@ -440,7 +440,7 @@ export function ComposeTeamModal({ onClose }: { onClose: () => void }) {
                 )}
                 {saveNotice && (
                   <p style={hintStyle}>
-                    L'équipe n'a pas pu être mémorisée pour ce périmètre ({saveNotice}). Les fiches sont écrites : tu peux quand même les importer.
+                    {t('team.saveFailed', { error: saveNotice })}
                   </p>
                 )}
                 <Row>

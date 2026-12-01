@@ -4,8 +4,6 @@ import { useStore, selectedAgent, floorRepo } from '@/store/store';
 import type { HarnessConfig } from '@/store/config';
 import { useHive } from '@/hooks/useHive';
 import { useGodNameSync } from '@/i18n/useGodNameSync';
-import { useDirectionSync } from '@/i18n/useDirection';
-import { useArabicTerminalSync } from '@/terminal/useArabicTerminalSync';
 import { AgentDetailPanel } from '@/components/AgentDetailPanel';
 import { AgentStrip } from '@/components/AgentStrip';
 import { AddAgentModal } from '@/components/AddAgentModal';
@@ -69,10 +67,6 @@ function readAgentColumnWidth(): number {
 export function App() {
   // Point every {{godName}} string at the orchestrator's real, renameable name.
   useGodNameSync();
-  // Mirror the document only for a user who has picked an RTL app language.
-  useDirectionSync();
-  // Let terminals that are ALREADY open follow a language switch too.
-  useArabicTerminalSync();
   const agent = useStore(selectedAgent);
   const agents = useStore(s => s.agents);
   const agentCount = agents.length;
@@ -115,7 +109,6 @@ export function App() {
     });
   }, []);
   const ideOpen = useStore(s => s.ideOpen);
-  const setIdeOpen = useStore(s => s.setIdeOpen);
 
   const [config, setConfig] = useState<HarnessConfig | null>(null);
   // The harness switcher (header button). There is no launch-time harness
@@ -323,11 +316,11 @@ export function App() {
         />
         <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>v{window.cth.version}</span>
         {floorScope ? (
-          // Scope chip: opens the « Périmètre » panel (also how monorepo mode is turned on).
+          // Scope chip: opens the Scope panel (also how monorepo mode is turned on).
           <button
             className="cth-titlebar-nodrag cth-settings-btn"
             onClick={() => setScopePanelOpen(true)}
-            title={floorScope.enabled ? `${floorRepo} — périmètre` : `${floorRepo} — mode monorepo désactivé`}
+            title={floorScope.enabled ? t('floor.scopeChipTip', { repo: floorRepo }) : t('floor.scopeChipTipOff', { repo: floorRepo })}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 4,
               height: 24, padding: '0 8px', maxWidth: 360,
@@ -398,7 +391,7 @@ export function App() {
           fontSize: 13,
           color: 'var(--cth-ink-500)'
         }}>
-          {config.autoMode ? 'auto mode on' : 'auto mode off'}
+          {config.autoMode ? t('floor.autoModeOn') : t('floor.autoModeOff')}
         </span>
         {/* v0.3.4: theme + fullscreen live HERE (top right), not buried in the
             terminal header — and the theme darkens the whole app, terminals
@@ -420,8 +413,8 @@ export function App() {
             // harness agents — the user's global Claude theme is never touched.
             void window.cth.updateConfig({ terminalTheme: next });
           }}
-          data-tip={appThemeNow === 'dark' ? 'Light theme' : 'Dark theme'}
-          aria-label="Toggle dark mode"
+          data-tip={appThemeNow === 'dark' ? t('floor.lightTheme') : t('floor.darkTheme')}
+          aria-label={t('floor.toggleTheme')}
           style={{
             marginLeft: 'auto',
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
@@ -439,8 +432,8 @@ export function App() {
         <button
           className="cth-titlebar-nodrag cth-settings-btn cth-tip"
           onClick={() => { setSettingsSection(undefined); setSettingsOpen(true); }}
-          data-tip="Settings"
-          aria-label="Settings"
+          data-tip={t('floor.settings')}
+          aria-label={t('floor.settings')}
           style={{
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
             width: 28, height: 28, padding: 0,
@@ -466,8 +459,8 @@ export function App() {
               ?? all.find((x) => x.ptyId);
             if (target) useStore.getState().setFullscreen(target.id);
           }}
-          data-tip={fullscreenAgentId ? 'Exit focus mode (Esc)' : 'Focus mode'}
-          aria-label="Toggle focus mode"
+          data-tip={fullscreenAgentId ? t('floor.exitFocusMode') : t('floor.focusMode')}
+          aria-label={t('floor.toggleFocusMode')}
           style={{
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
             width: 28, height: 28, padding: 0,
@@ -522,7 +515,7 @@ export function App() {
               <span style={{ fontSize: 13, color: 'var(--cth-ink-700)' }}>{scopeNotice}</span>
               <button
                 type="button"
-                aria-label="Fermer"
+                aria-label={t('floor.dismissNotice')}
                 onClick={() => useStore.getState().setScopeNotice(null)}
                 style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--cth-ink-500)', padding: 4, display: 'inline-flex' }}
               >
@@ -546,7 +539,7 @@ export function App() {
                   <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
                     <PixelButton variant="secondary" size="sm" onClick={() => setAddAgentOpen(true)}>
                       <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                        <Icon name="plus" /> add agent
+                        <Icon name="plus" /> {t('floor.addAgent')}
                       </span>
                     </PixelButton>
                     <PixelButton variant="primary" size="sm" onClick={() => setComposeTeamOpen(true)}>
@@ -569,10 +562,10 @@ export function App() {
             }}>
               <div style={{ pointerEvents: 'auto', width: 360, display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {knownTeamCard}
-                <PixelPanel variant="dialog" title="Empty floor" noPadding>
+                <PixelPanel variant="dialog" title={t('floor.emptyTitle')} noPadding>
                   <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <p style={{ margin: 0, fontSize: 13, lineHeight: '20px' }}>
-                      No agents on the floor yet. Spawn one to see real claude output stream in here.
+                      {t('floor.emptyBody')}
                     </p>
                     <PixelButton variant="primary" size="md" onClick={() => setComposeTeamOpen(true)}>
                       <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
@@ -581,7 +574,7 @@ export function App() {
                     </PixelButton>
                     <PixelButton variant="secondary" size="md" onClick={() => setAddAgentOpen(true)}>
                       <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                        <Icon name="plus" /> add agent
+                        <Icon name="plus" /> {t('floor.addAgent')}
                       </span>
                     </PixelButton>
                   </div>
@@ -597,14 +590,14 @@ export function App() {
               <div style={{
                 fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '14px',
                 color: 'var(--cth-ink-500)'
-              }}>No agent selected</div>
+              }}>{t('floor.noSelectionTitle')}</div>
               <p style={{ margin: 0, fontSize: 13, textAlign: 'center', color: 'var(--cth-ink-700)' }}>
-                Pick an agent in the column on the left.<br />
-                Its terminal and command bar will land here.
+                {t('floor.noSelectionLine1')}<br />
+                {t('floor.noSelectionLine2')}
               </p>
               <PixelButton variant="secondary" size="md" onClick={() => setAddAgentOpen(true)}>
                 <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                  <Icon name="plus" /> add agent
+                  <Icon name="plus" /> {t('floor.addAgent')}
                 </span>
               </PixelButton>
             </PixelPanel>

@@ -40,6 +40,9 @@ bound to one repo and to that repo's hive. Two data planes feed each floor:
   idle/inbox wakeups keep workers draining their mail.
 - **Hives in parallel.** `harnessRegistry.ts` / `harnessRuntime.ts` run one runtime per hive home;
   every hive-bound IPC handler resolves the sending floor's hive (`runtimeForSender`).
+- **Providers.** Claude Code, Codex, Gemini CLI, OpenCode, or any command as a `custom`
+  provider (`src/shared/agentProvider.ts`). Agents run on the user's own CLI subscriptions.
+- **Local only.** No telemetry, no account, no auto-updater; the UI is English only.
 
 ## Project structure
 
@@ -68,9 +71,8 @@ src/
       components/            AgentStrip, AgentDetailPanel, CommandCenterPanel, SettingsModal, …
       components/triggers/   Triggers tab (schedules, context)
       ide/ · components/git/ Monaco editor / diff, file tree, commit graph
-      terminal/              Arabic shaping for xterm
       store/ · hooks/        zustand store, hive event loop, PTY parser
-      i18n/                  react-i18next setup + locales (en, zh-CN, ar)
+      i18n/                  react-i18next setup + the English strings (locales/en.json)
       tabs/                  tab bar renderer
       assets/                fonts/ (Geist, JetBrains Mono) + brand/logo.png
 docs/                        architecture, design notes, specs and plans (docs/superpowers/)

@@ -7,7 +7,6 @@ import { clearTerminalDraft, dismissTerminalPicker, terminalAutomationBlockFor }
 import type { TerminalAutomationBlock } from './terminalAutomation';
 import { useTerminalFontSize } from './terminalFontSize';
 import { isComposingKey } from '@shared/imeGuard';
-import { useRtl } from '@/i18n/useDirection';
 import { supportsConversation, useTerminalViewMode } from './ConversationView';
 import { ChatPlusMenu } from './ChatPlusMenu';
 import { parseInboxNudge } from '@shared/hiveNudge';
@@ -35,7 +34,6 @@ export interface MessageQueueComposerProps {
  */
 export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
   const { t } = useTranslation();
-  const rtl = useRtl();
   // In the Conversation view the composer is part of the chat: same surface,
   // a rounded input with attach (+) on the left and a send arrow on the right.
   const viewMode = useTerminalViewMode();
@@ -274,7 +272,6 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
           {attachmentChips}
           <textarea
             ref={chatInputRef}
-            dir={rtl ? 'auto' : undefined}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKey}
@@ -486,7 +483,6 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
           with file/image attachment chips + paste-to-attach (rich-composer). */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <textarea
-          dir={rtl ? 'auto' : undefined}
           className="cth-input"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -570,7 +566,6 @@ function QueuedMessageRow(
   }
 ) {
   const { t } = useTranslation();
-  const rtl = useRtl();
   const [expanded, setExpanded] = useState(false);
   const [clipped, setClipped] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -606,7 +601,6 @@ function QueuedMessageRow(
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
         <div
           ref={bodyRef}
-          dir={rtl ? 'auto' : undefined}
           title={expanded || nudgeIds ? undefined : message.text}
           style={{
             fontSize: 12, lineHeight: '18px',

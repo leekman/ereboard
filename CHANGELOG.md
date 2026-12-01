@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Nettoyage du fork (non publié, version inchangée)
+
+- Code mort, dépendances et restes du fork supprimés ; MemPalace, knowledge graph,
+  intégrations REST, clés BYOK, deep link hire, suivi des coûts, télémétrie et circuit
+  breaker retirés. Fournisseurs : Claude Code, Codex, Gemini CLI, OpenCode et custom.
+- Interface en anglais uniquement : locales chinoise et arabe, sélecteur de langue et
+  support RTL/arabe (UI et terminaux) retirés.
+- Derniers textes en dur (périmètre, équipes connues, barre de titre, état vide)
+  passés dans `en.json` et traduits ; vocabulaire « office » remplacé par « floor ».
+- Clés anciennes de `config.json` toujours ignorées au chargement.
+
 ### Changed
 
 - **Ereboard is a standalone app.** Its own name, app id (`dev.ereboard.app`) and logo. Analytics, the auto-updater and the remote hire catalog are gone;

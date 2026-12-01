@@ -23,9 +23,9 @@ function labelOf(path: string, items: readonly Subproject[]): string {
   return items.find((i) => i.path === path)?.label ?? path.split('/').filter(Boolean).pop() ?? path;
 }
 
-/** Header chip text: 'tout le repo', 'live', 'live + core', 'live + core + 1'. */
+/** Header chip text: 'whole repo', 'live', 'live + core', 'live + core + 1'. */
 export function scopeLabel(scope: readonly string[], items: readonly Subproject[]): string {
-  if (scope.length === 0) return 'tout le repo';
+  if (scope.length === 0) return 'whole repo';
   const head = scope.slice(0, 2).map((p) => labelOf(p, items)).join(' + ');
   return scope.length > 2 ? `${head} + ${scope.length - 2}` : head;
 }
@@ -78,11 +78,11 @@ export function showsKnownTeams(fs: Pick<FloorScope, 'enabled' | 'scope'> | null
   return !!fs && (fs.enabled || fs.scope.length === 0);
 }
 
-/** Fallback team summary: `N agents : <nom> — <description> ; …`, ≤ 300 chars. */
+/** Fallback team summary: `N agents: <name> — <description>; …`, ≤ 300 chars. */
 export function localSummary(agents: readonly { name: string; description?: string }[]): string {
   const n = agents.length;
-  const list = agents.map((a) => (a.description?.trim() ? `${a.name} — ${a.description.trim()}` : a.name)).join(' ; ');
-  return `${n} agent${n > 1 ? 's' : ''} : ${list}`.slice(0, SUMMARY_MAX);
+  const list = agents.map((a) => (a.description?.trim() ? `${a.name} — ${a.description.trim()}` : a.name)).join('; ');
+  return `${n} agent${n > 1 ? 's' : ''}: ${list}`.slice(0, SUMMARY_MAX);
 }
 
 /** Non-final statuses of the hive board (`HiveTask.status` = todo | doing | blocked | done).
@@ -171,7 +171,7 @@ export async function switchScope<A extends FloorAgent>(
   // (1) Snapshot BEFORE anything is cut: entries + their pending queues.
   const { toPark } = planScopeSwitch(deps.agents());
   if (!sameScope(toPark.map((a) => a.id), confirmedIds)) {
-    return { ok: false, stale: true, error: "L'équipe a changé depuis la confirmation." };
+    return { ok: false, stale: true, error: 'The team changed since you confirmed.' };
   }
   const allQueues = deps.queues();
   const queuesOf = (list: A[]): Record<string, unknown[]> => {
@@ -315,7 +315,7 @@ export async function resumeSavedTeam<E extends { id: string; name: string }, A 
       if ((r.error ?? '').includes('already exists') && deps.isOnFloor(a.id)) {
         alreadyHere++;
       } else {
-        failures.push(`${a.name} : ${r.error ?? 'échec du lancement'}`);
+        failures.push(`${a.name}: ${r.error ?? 'launch failed'}`);
       }
       return null;
     }
@@ -352,9 +352,9 @@ export async function resumeSavedTeam<E extends { id: string; name: string }, A 
   }
 
   const notes: string[] = [];
-  if (fresh) notes.push(fresh > 1 ? `${fresh} agents repartent sans historique` : '1 agent repart sans historique');
-  if (workdirGone) notes.push(`sous-projet introuvable : démarré à la racine${workdirGone > 1 ? ` (${workdirGone} agents)` : ''}`);
-  if (worktreeGone) notes.push(`worktree introuvable : démarré dans le repo${worktreeGone > 1 ? ` (${worktreeGone} agents)` : ''}`);
-  if (failures.length) notes.push(`non relancé${failures.length > 1 ? 's' : ''} — ${failures.join(' ; ')}`);
+  if (fresh) notes.push(fresh > 1 ? `${fresh} agents restart without history` : '1 agent restarts without history');
+  if (workdirGone) notes.push(`sub-project not found: started at the repo root${workdirGone > 1 ? ` (${workdirGone} agents)` : ''}`);
+  if (worktreeGone) notes.push(`worktree not found: started in the repo${worktreeGone > 1 ? ` (${worktreeGone} agents)` : ''}`);
+  if (failures.length) notes.push(`not restarted — ${failures.join('; ')}`);
   return notes;
 }

@@ -162,7 +162,7 @@ test('analysisScope: drops the missing paths, refuses when none is left', () => 
   assert.deepEqual(analysisScope({ enabled: true, scope: ['packages/a', 'gone/x'] }, ITEMS), { ok: true, scope: ['packages/a'] });
   const none = analysisScope({ enabled: true, scope: ['gone/x', 'gone/y'] }, ITEMS);
   assert.equal(none.ok, false);
-  assert.equal(none.error, "Aucun sous-projet du périmètre n'existe plus — change le périmètre.");
+  assert.equal(none.error, "None of the scope's sub-projects exist any more — change the scope.");
 });
 
 test('workdirOf: relative path from the floor repo, only strictly inside it', () => {

@@ -3,9 +3,6 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, isAbsolute, join } from 'node:path';
 import { homedir } from 'node:os';
 import {
-  autoModeFlagForProvider,
-  defaultCommandForProvider,
-  inferAgentProvider,
   isAgentProvider,
   providerPreset,
   type AgentProvider
@@ -228,7 +225,7 @@ export interface HarnessConfig {
    *  resume" (see the powerMonitor 'resume' handler), not "stay awake". */
   strongKeepalive?: boolean;
   /** Multi-window "floors": expose a New Floor action that opens additional
-   *  windows, each an independent office with isolated renderer state (its own
+   *  windows, each an independent floor with isolated renderer state (its own
    *  session partition) and per-window PTY routing. ON by default (v0.3.4: code
    *  and comment disagreed; the shipped behavior — enabled — wins) —
    *  the window/PTY-ownership plumbing is always active and single-window-safe,

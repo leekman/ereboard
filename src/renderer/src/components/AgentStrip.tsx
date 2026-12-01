@@ -6,7 +6,6 @@ import { Icon } from './Icon';
 import { useStore, type Agent } from '@/store/store';
 import { type HarnessConfig } from '@/store/config';
 import { useRestoreTeam } from '@/hooks/useRestoreTeam';
-import { useRtl } from '@/i18n/useDirection';
 import { useAgentSendPulses } from '@/hooks/useAgentSendPulses';
 
 export interface AgentStripProps {
@@ -31,7 +30,6 @@ const RESTORE_MENU_MIN_W = 240;
 
 export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: AgentStripProps) {
   const { t } = useTranslation();
-  const rtl = useRtl();
   const agents = useStore(s => s.agents);
   const restorableAgents = useStore(s => s.restorableAgents);
   const selectedId = useStore(s => s.selectedId);
@@ -275,7 +273,6 @@ export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: Age
                       line per bullet) and the fullscreen roster renders every
                       line — an <input> would silently eat the newlines. */}
                   <textarea
-                    dir={rtl ? 'auto' : undefined}
                     autoFocus
                     rows={3}
                     value={a.note ?? ''}

@@ -7,7 +7,7 @@ import { setGodName } from './index';
  *
  * Mounted once, near the root. Reads the live agent (which is what a rename
  * updates) and pushes it into i18next's default variables, so every string that
- * mentions the orchestrator follows the rename immediately, in both locales,
+ * mentions the orchestrator follows the rename immediately,
  * without any of those call sites knowing the name.
  */
 export function useGodNameSync(): void {

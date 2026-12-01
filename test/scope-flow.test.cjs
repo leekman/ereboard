@@ -23,7 +23,7 @@ test('sameScope ignores order', () => {
 });
 
 test('scopeLabel: whole repo, 1, 2, 3 items', () => {
-  assert.equal(scopeLabel([], ITEMS), 'tout le repo');
+  assert.equal(scopeLabel([], ITEMS), 'whole repo');
   assert.equal(scopeLabel(['packages/services/live'], ITEMS), 'live');
   assert.equal(scopeLabel(['packages/services/live', 'packages/services/core'], ITEMS), 'live + core');
   assert.equal(scopeLabel(['packages/services/live', 'packages/services/core', 'packages/sdk/php'], ITEMS), 'live + core + 1');
@@ -168,7 +168,7 @@ test('switchScope reuses currentTeamId and falls back to a local summary', async
   const { deps } = fakeDeps({ currentTeamId: 'T0' });
   await switchScope(deps, FROM, TO, '  ', ALL);
   assert.equal(deps.saved.id, 'T0');
-  assert.equal(deps.saved.summary, '3 agents : balin — desc balin ; dwalin — desc dwalin ; ghost — desc ghost');
+  assert.equal(deps.saved.summary, '3 agents: balin — desc balin; dwalin — desc dwalin; ghost — desc ghost');
 });
 
 test('switchScope with no agents skips save', async () => {
@@ -312,11 +312,11 @@ test('switchScope: a throwing parkPty counts as not parked; nobody parked forget
 });
 
 test('localSummary lists agents and truncates to 300', () => {
-  assert.equal(localSummary([{ name: 'Balin', description: 'sales' }]), '1 agent : Balin — sales');
-  assert.equal(localSummary([{ name: 'Dwalin' }]), '1 agent : Dwalin');
+  assert.equal(localSummary([{ name: 'Balin', description: 'sales' }]), '1 agent: Balin — sales');
+  assert.equal(localSummary([{ name: 'Dwalin' }]), '1 agent: Dwalin');
   const long = localSummary(Array.from({ length: 30 }, (_, i) => ({ name: `Agent${i}`, description: 'x'.repeat(40) })));
   assert.equal(long.length, 300);
-  assert.ok(long.startsWith('30 agents : Agent0'));
+  assert.ok(long.startsWith('30 agents: Agent0'));
 });
 
 test('countOpenTasks counts non-done tasks assigned to the given agents', () => {
@@ -392,7 +392,7 @@ test('resumeSavedTeam gives back the queues of respawned agents and re-saves the
   // Kili failed: his entry and his queue stay in the file.
   assert.deepEqual(deps.saved.agents, TEAM.agents);
   assert.deepEqual(deps.saved.queues, { kili: [{ id: 'qk' }] });
-  assert.deepEqual(notes, ['non relancé — Kili : spawn failed']);
+  assert.deepEqual(notes, ['not restarted — Kili: spawn failed']);
 });
 
 test('resumeSavedTeam: « already exists » with the agent on the floor counts as present', async () => {
@@ -413,7 +413,7 @@ test('resumeSavedTeam: « already exists » without the agent on the floor is a 
     respawn: async () => ({ agent: null, error: 'pty pty-balin already exists' })
   });
   const notes = await resumeSavedTeam(deps, { ...TEAM, agents: [TEAM.agents[0]], queues: { balin: [{ id: 'qj' }] } });
-  assert.deepEqual(notes, ['non relancé — Balin : pty pty-balin already exists']);
+  assert.deepEqual(notes, ['not restarted — Balin: pty pty-balin already exists']);
   // Nobody back: the team is neither made current nor rewritten.
   assert.deepEqual(calls, ['restoreQueues']);
   assert.deepEqual(deps.restored, {});
@@ -426,8 +426,8 @@ test('resumeSavedTeam: no queue to clear -> no re-save; notes for fresh and gone
   const notes = await resumeSavedTeam(deps, { ...TEAM, agents: TEAM.agents.slice(0, 2), queues: {} });
   assert.ok(!calls.includes('teamsSave'));
   assert.deepEqual(notes, [
-    '2 agents repartent sans historique',
-    'sous-projet introuvable : démarré à la racine',
-    'worktree introuvable : démarré dans le repo'
+    '2 agents restart without history',
+    'sub-project not found: started at the repo root',
+    'worktree not found: started in the repo'
   ]);
 });

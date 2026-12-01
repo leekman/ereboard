@@ -34,7 +34,7 @@
   --cth-peach: #ff8b1a;       --cth-peach-light: #fff1e3;
 
   /* Status — working yellow, waiting-for-human orange, idle grey, error red,
-     success green; thinking/compacting/looping keep Orca blue/violet/amber. */
+     success green; thinking/compacting keep Orca blue/violet. */
   --cth-status-idle:       #a1a1a1;
   --cth-status-thinking:   #00a6e0;
   --cth-status-working:    #edb200;
@@ -43,7 +43,6 @@
   --cth-status-success:    #00c758;
   --cth-status-ghost:      #a1a1a1;
   --cth-status-compacting: #8e6bff; /* mid-/compact, "boxing up context" */
-  --cth-status-looping:    #ff8b1a; /* circuit-breaker armed (runaway) */
   --cth-status-typing:     #edb200; /* unsent text on the prompt — queue is held */
 
   /* Focus ring */

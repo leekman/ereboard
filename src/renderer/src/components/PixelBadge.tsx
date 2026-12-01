@@ -3,9 +3,8 @@ import { useTranslation } from 'react-i18next';
 
 export type StatusKind =
   | 'idle' | 'thinking' | 'working' | 'waiting' | 'blocked' | 'success' | 'ghost'
-  // #5C — richer states driven by real events: PreCompact/PostCompact hooks and
-  // the Lane A circuit breaker (#6) respectively.
-  | 'compacting' | 'looping'
+  // #5C — richer state driven by real events: PreCompact/PostCompact hooks.
+  | 'compacting'
   // Not an agent state at all — the USER has unsubmitted text on that agent's
   // prompt, which holds its queue. Never stored on the agent (the pty parser
   // would overwrite it); derived at render, see `hasTerminalDraft`. Without it
@@ -27,7 +26,6 @@ const colorByStatus: Record<StatusKind, string> = {
   success:  'var(--cth-status-success)',
   ghost:    'var(--cth-status-ghost)',
   compacting: 'var(--cth-status-compacting)',
-  looping:    'var(--cth-status-looping)',
   typing:     'var(--cth-status-typing)'
 };
 
@@ -43,7 +41,6 @@ const labelKeyByStatus: Record<StatusKind, string> = {
   success:  'badge.success',
   ghost:    'badge.ghost',
   compacting: 'badge.compacting',
-  looping:    'badge.looping',
   // Reads as "you are typing", not "the agent is typing" — it is your text
   // sitting on the prompt, and it is why nothing is being delivered.
   typing:     'badge.typing'

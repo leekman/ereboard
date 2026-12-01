@@ -11,8 +11,7 @@
  * review.
  *
  * `terminalPool.ts` imports xterm and React, so it cannot be require()d here.
- * This reads it as source, the same approach test/arabic-terminal.test.cjs uses
- * for this exact file.
+ * This reads it as source.
  */
 
 const test = require('node:test');

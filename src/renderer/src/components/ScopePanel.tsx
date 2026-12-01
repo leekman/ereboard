@@ -1,4 +1,5 @@
 import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useStore, floorRepo } from '@/store/store';
 import { MAX_SCOPE } from '@shared/scopeLimits';
 import { applyFloorScope } from '@/store/scopeActions';
@@ -10,8 +11,9 @@ import {
 
 type Confirm = { ids: string[]; names: { name: string; busy: boolean }[]; openTasks: number | null; staying: number };
 
-/** « Périmètre » panel: monorepo toggle + sub-project selection of the floor. */
+/** Scope panel: monorepo toggle + sub-project selection of the floor. */
 export function ScopePanel({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   const current = useStore((s) => s.floorScope) ?? { enabled: false, scope: [] };
   const [enabled, setEnabled] = useState(current.enabled);
   const [selected, setSelected] = useState<string[]>(current.scope);
@@ -35,7 +37,7 @@ export function ScopePanel({ onClose }: { onClose: () => void }) {
       setLoading(false);
     }
   };
-  // First open uses main's cache; « Rafraîchir » rescans.
+  // First open uses main's cache; Refresh rescans.
   useEffect(() => { void load(false); }, []);
 
   const target = { enabled, scope: enabled ? selected : [] };
@@ -67,7 +69,7 @@ export function ScopePanel({ onClose }: { onClose: () => void }) {
       // The floor changed under the confirmation: show the new team, never auto-run.
       const plan = planScopeSwitch(useStore.getState().agents);
       if (plan.needsConfirm) void askConfirm(plan);
-      setError("L'équipe a changé : vérifie la liste avant de confirmer.");
+      setError(t('scope.teamChanged'));
     } else {
       setError(r.error);
     }
@@ -104,10 +106,10 @@ export function ScopePanel({ onClose }: { onClose: () => void }) {
   return (
     <div style={overlayStyle}>
       <div style={{ width: 640, maxWidth: '95vw' }}>
-        <PixelPanel variant="dialog" title={`Périmètre — ${repo}`} noPadding>
+        <PixelPanel variant="dialog" title={t('scope.title', { repo })} noPadding>
           <label style={{ position: 'absolute', top: 9, right: 14, display: 'flex', alignItems: 'center', gap: 6, ...textStyle }}>
             <input type="checkbox" checked={enabled} disabled={busy || !!confirm} onChange={(e) => setEnabled(e.target.checked)} />
-            Monorepo
+            {t('scope.monorepo')}
           </label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16, maxHeight: '80vh', overflowY: 'auto' }}>
             {confirm ? (
@@ -118,20 +120,20 @@ export function ScopePanel({ onClose }: { onClose: () => void }) {
                   <input
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
-                    placeholder="filtrer…"
+                    placeholder={t('scope.filter')}
                     disabled={!enabled}
                     style={inputStyle}
                   />
                   <PixelButton variant="secondary" size="sm" disabled={loading} onClick={() => void load(true)}>
-                    Rafraîchir
+                    {t('scope.refresh')}
                   </PixelButton>
                 </div>
                 <div style={{ opacity: enabled ? 1 : 0.5, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {loading && <span style={mutedStyle}>Recherche des sous-projets…</span>}
-                  {!loading && items.length === 0 && <span style={mutedStyle}>Aucun sous-projet détecté.</span>}
+                  {loading && <span style={mutedStyle}>{t('scope.loading')}</span>}
+                  {!loading && items.length === 0 && <span style={mutedStyle}>{t('scope.none')}</span>}
                   {groups.map(([group, list]) => (
                     <div key={group}>
-                      <div style={{ ...mutedStyle, marginBottom: 4 }}>{group || '(racine)'}</div>
+                      <div style={{ ...mutedStyle, marginBottom: 4 }}>{group || t('scope.root')}</div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 12px' }}>
                         {list.map((it) => (
                           <label key={it.path} title={it.path} style={{ display: 'flex', alignItems: 'center', gap: 6, ...textStyle }}>
@@ -151,30 +153,30 @@ export function ScopePanel({ onClose }: { onClose: () => void }) {
                     <label key={p} style={{ display: 'flex', alignItems: 'center', gap: 6, ...textStyle }}>
                       <input type="checkbox" checked disabled={!enabled || busy} onChange={() => toggle(p, false)} />
                       <s style={{ color: 'var(--cth-ink-500)' }}>{p}</s>
-                      <span style={{ fontSize: 12, color: 'var(--cth-danger)' }}>introuvable</span>
+                      <span style={{ fontSize: 12, color: 'var(--cth-danger)' }}>{t('scope.missing')}</span>
                     </label>
                   ))}
-                  {truncated && <span style={mutedStyle}>Liste tronquée : trop de sous-projets.</span>}
+                  {truncated && <span style={mutedStyle}>{t('scope.truncated')}</span>}
                 </div>
               </>
             )}
             {tooMany && !confirm && (
               <span style={{ fontSize: 12, color: 'var(--cth-danger)' }}>
-                {`Au plus ${MAX_SCOPE} sous-projets par périmètre (${selected.length} cochés).`}
+                {t('scope.tooMany', { max: MAX_SCOPE, count: selected.length })}
               </span>
             )}
             {error && <span style={{ fontSize: 12, color: 'var(--cth-danger)' }}>{error}</span>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <PixelButton variant="secondary" size="md" disabled={busy} onClick={confirm ? () => setConfirm(null) : onClose}>
-                Annuler
+                {t('scope.cancel')}
               </PixelButton>
               {confirm ? (
                 <PixelButton variant="primary" size="md" disabled={busy} onClick={() => void run(confirm.ids)}>
-                  {busy ? 'Mise de côté…' : 'Mettre de côté et appliquer'}
+                  {busy ? t('scope.parking') : t('scope.parkAndApply')}
                 </PixelButton>
               ) : (
                 <PixelButton variant="primary" size="md" disabled={!changed || busy || tooMany} onClick={apply}>
-                  {busy ? 'Application…' : 'Appliquer'}
+                  {busy ? t('scope.applying') : t('scope.apply')}
                 </PixelButton>
               )}
             </div>
@@ -186,33 +188,34 @@ export function ScopePanel({ onClose }: { onClose: () => void }) {
 }
 
 function ConfirmPark({ confirm }: { confirm: Confirm }) {
+  const { t } = useTranslation();
   const n = confirm.names.length;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <p style={{ margin: 0, ...textStyle }}>
-        {n > 1 ? `Ces ${n} agents quittent l'étage :` : 'Cet agent quitte l\'étage :'}
+        {n > 1 ? t('scope.leaveMany', { count: n }) : t('scope.leaveOne')}
       </p>
       <ul style={{ margin: 0, paddingInlineStart: 18, ...textStyle }}>
         {confirm.names.map((a, i) => (
           <li key={i}>
             {a.name}
-            {a.busy && <span style={{ marginInlineStart: 6, fontSize: 12, color: 'var(--cth-danger)' }}>en cours</span>}
+            {a.busy && <span style={{ marginInlineStart: 6, fontSize: 12, color: 'var(--cth-danger)' }}>{t('scope.busy')}</span>}
           </li>
         ))}
       </ul>
       {!!confirm.openTasks && (
         <p style={{ margin: 0, ...mutedStyle }}>
           {confirm.openTasks > 1
-            ? `${confirm.openTasks} tâches ouvertes leur sont assignées ; elles restent telles quelles.`
-            : '1 tâche ouverte leur est assignée ; elle reste telle quelle.'}
+            ? t('scope.openTasksMany', { count: confirm.openTasks })
+            : t('scope.openTasksOne')}
         </p>
       )}
       <p style={{ margin: 0, ...textStyle }}>
-        Ces agents sont mis de côté avec leur conversation et leur worktree. Tu pourras reprendre cette équipe.
+        {t('scope.parkedNote')}
       </p>
       {confirm.staying > 0 && (
         <p style={{ margin: 0, ...mutedStyle }}>
-          Les workers du god restent à l'étage.
+          {t('scope.godWorkersStay')}
         </p>
       )}
     </div>
