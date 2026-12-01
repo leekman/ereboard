@@ -24,7 +24,7 @@ test('roster IPC routes by the sending window (evt.sender.id)', () => {
   assert.doesNotMatch(read, /\broster\.read\(/);
 });
 
-test('migrateLegacyRoster is awaited before the first createWindow( in whenReady', () => {
+test('migrateLegacyRoster is awaited before the first createFloor( in whenReady', () => {
   const source = main();
   // The helper itself awaits the migration…
   const fn = source.indexOf('async function migrateLegacyRosterOfHome(');
@@ -33,10 +33,10 @@ test('migrateLegacyRoster is awaited before the first createWindow( in whenReady
   // …and whenReady awaits the helper before the first window.
   const start = source.indexOf('app.whenReady().then(');
   assert.ok(start >= 0);
-  // Code only: comments may mention createWindow() before the real call.
+  // Code only: comments may mention createFloor() before the real call.
   const body = source.slice(start).replace(/^\s*\/\/.*$/gm, '');
   const mig = body.indexOf('await migrateLegacyRosterOfHome(');
-  const win = body.indexOf('createWindow(');
+  const win = body.indexOf('createFloor(');
   assert.ok(mig >= 0, 'migration runs at startup');
   assert.ok(win > mig, 'migration precedes the first window');
 });
@@ -84,10 +84,12 @@ test('reset archives every per-repo roster too', () => {
   assert.match(reset, /listRepoRosters\(/);
 });
 
+// The body of the old window 'closed' handler now lives in onFloorClosed (the
+// host's 'closed' handler runs it for each of its floors).
 function closedHandler(source) {
-  const start = source.indexOf("win.on('closed'", source.indexOf('function createWindow('));
-  assert.ok(start >= 0, 'createWindow has a closed handler');
-  return source.slice(start, source.indexOf('\n  });', start));
+  const start = source.indexOf('function onFloorClosed(');
+  assert.ok(start >= 0, 'onFloorClosed exists');
+  return source.slice(start, source.indexOf('\n}\n', start));
 }
 
 test('the closed handler only drops a floor from openFloors on a deliberate close', () => {
@@ -98,10 +100,12 @@ test('the closed handler only drops a floor from openFloors on a deliberate clos
 
 test('on Windows/Linux closing the last window keeps its floor (that close is the quit)', () => {
   const closed = closedHandler(main());
-  assert.match(closed, /process\.platform !== 'darwin' && allWindows\.size === 0/);
+  assert.match(closed, /process\.platform !== 'darwin' && hosts\.size === 0/);
   assert.match(closed, /!lastWindowQuits\) persistOpenFloors\(\)/);
-  const del = closed.indexOf('allWindows.delete(win)');
-  assert.ok(del >= 0 && del < closed.indexOf('allWindows.size === 0'), 'size is read after this window is removed');
+  // The host leaves `hosts` before its floors are cleaned up.
+  const hostClosed = closeHostHandler(main(), "win.on('closed'");
+  const del = hostClosed.indexOf('hosts.delete(host.id)');
+  assert.ok(del >= 0 && del < hostClosed.indexOf('onFloorClosed('), 'size is read after this host is removed');
 });
 
 test('startup migration passes the home floor and registered repos as fallbacks', () => {
@@ -145,32 +149,36 @@ test('team analyses are aborted with their window, on reload, and at quit', () =
   assert.match(source, /teamAnalyses\.set\(repo, \{ ctl, ownerId: evt\.sender\.id \}\)/);
   const closed = closedHandler(source);
   assert.match(closed, /abortTeamAnalyses\(ownerId\)/);
-  const nav = source.slice(source.indexOf("win.webContents.on('did-start-navigation'"));
+  const nav = source.slice(source.indexOf("wc.on('did-start-navigation'"));
   assert.match(nav.slice(0, nav.indexOf('\n  });')), /isMainFrame && !details\.isSameDocument\) abortTeamAnalyses\(ownerId\)/);
   const t = source.indexOf('function teardownAndQuit');
   const teardown = source.slice(t, source.indexOf('\n}', t));
   assert.match(teardown, /abortTeamAnalyses\(\)/);
 });
 
-function closeHandler(source) {
-  const start = source.indexOf("win.on('close', (e)", source.indexOf('function createWindow('));
-  assert.ok(start >= 0, 'createWindow has a close interceptor');
+function closeHostHandler(source, marker) {
+  const start = source.indexOf(marker, source.indexOf('function createHost('));
+  assert.ok(start >= 0, `createHost has ${marker}`);
   return source.slice(start, source.indexOf('\n  });', start));
 }
+const closeHandler = (source) => closeHostHandler(source, "win.on('close', (e)");
 
 test('closing the primary while other windows remain is a plain floor close', () => {
   const source = main();
   const close = closeHandler(source);
-  assert.match(close, /if \(isFloor \|\| allWindows\.size > 1\) \{/);
-  const floorBranch = close.slice(close.indexOf('if (isFloor || allWindows.size > 1)'));
-  assert.ok(floorBranch.indexOf('countByOwner(wc)') < floorBranch.indexOf("app:closeRequested"), 'floor branch first');
+  const marker = 'if (hosts.size > 1 || here.some((wc) => isolatedFloors.has(wc.id))) {';
+  assert.ok(close.includes(marker), 'floor branch for any host but the last');
+  const floorBranch = close.slice(close.indexOf(marker));
+  assert.ok(floorBranch.indexOf('confirmFloorClose(wc)') < floorBranch.indexOf("app:closeRequested"), 'floor branch first');
+  const confirm = source.slice(source.indexOf('function confirmFloorClose('));
+  assert.match(confirm.slice(0, confirm.indexOf('\n}\n')), /countByOwner\(wc\)/);
   const closed = closedHandler(source);
-  assert.match(closed, /if \(isFloor \|\| allWindows\.size > 0\) \{ try \{ ptyManager\.killByOwner\(wc\)/);
+  assert.match(closed, /if \(isFloor \|\| hosts\.size > 0\) \{ try \{ ptyManager\.killByOwner\(wc\)/);
 });
 
 test('the promoted primary becomes the default PTY sink', () => {
   const closed = closedHandler(main());
-  assert.match(closed, /mainWindow = w; ptyManager\.attachWebContents\(w\.webContents\); break;/);
+  assert.match(closed, /primaryFloor = w; ptyManager\.attachWebContents\(w\); break;/);
 });
 
 // Hive choice on open, home move, restore per hive: test/floor-open-hive.test.cjs.

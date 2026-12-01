@@ -1,6 +1,6 @@
 // MUST stay first: carries the pre-rename userData over before anything reads it.
 import './legacyUserData';
-import { app, BrowserWindow, clipboard, webContents, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, screen, shell, Notification } from 'electron';
+import { app, BaseWindow, WebContentsView, clipboard, webContents, dialog, ipcMain, Menu, powerMonitor, powerSaveBlocker, screen, shell, Notification } from 'electron';
 import { spawn } from 'node:child_process';
 import {
   rmSync, existsSync, readFileSync, readdirSync, statSync, cpSync, writeFileSync,
@@ -37,6 +37,9 @@ import { decideFloorOpen, type FloorOpenChoice } from './floorOpen';
 import { migratePausedAgents, withAutoDeliveryPaused, rekeyPausedAgents } from './agentKeys';
 import { moveTargetTaken, mergeLastRun } from './hiveMove';
 import { floorCloseWarning } from './floorClose';
+import { HostWindow, MIN_WIN } from './hostWindow';
+import { TabModel } from './tabModel';
+import { tabLabel } from '../shared/tabs';
 import { missionTargets, planLastRunMigration } from './missionTargets';
 import type { BreakerInput } from './breaker';
 import { CumulativeSampleGate, type UsageProvider } from './usage';
@@ -380,9 +383,9 @@ async function runtimeForSenderReady(wc: Electron.WebContents): Promise<HarnessR
 /** Attach every window bound to a repo that has no hive yet to its repo's hive
  *  (onboarding: the first home is configured while floors may already exist). */
 function attachBoundFloors(): void {
-  for (const w of allWindows) {
-    if (w.isDestroyed() || w.webContents.isDestroyed()) continue;
-    const id = w.webContents.id;
+  for (const view of floorViews.values()) {
+    if (view.webContents.isDestroyed()) continue;
+    const id = view.webContents.id;
     const repo = floors.repoOf(id);
     if (!repo || harnesses.runtimeFor(id) || pendingAttach.has(id)) continue;
     const home = repoHive(repo);
@@ -534,14 +537,25 @@ const knowledge = new KnowledgeManager();
 // Durable harness state (SQLite, main process). Phase A: window bounds (kv) +
 // net-new command history. Opened in whenReady, closed in the teardown blocks.
 const persist = new PersistStore();
-/** The PRIMARY window — the one running the hive/god orchestration and the sink
- *  for process-global timer events (missions, breaker). It is
- *  the most-recently-focused live window, so global events follow the user.
- *  Additional "floor" windows are tracked in `allWindows` below. */
-let mainWindow: BrowserWindow | null = null;
-/** Every open window (primary + floors). A registry, not a single handle, so
- *  multi-window lifecycle (focus tracking, quit fan-out) is correct. */
-const allWindows = new Set<BrowserWindow>();
+/** Which floor sits in which host window, and the active floor of each host.
+ *  Floors are keyed by their webContents.id (the same key as FloorRegistry,
+ *  HarnessRegistry and the per-PTY owner). */
+const tabs = new TabModel();
+/** Every open host window (a BaseWindow holding floor views), by window id. */
+const hosts = new Map<number, HostWindow>();
+/** Every open floor's view (primary + others), by webContents.id. A registry,
+ *  not a single handle, so multi-floor lifecycle (focus tracking, quit fan-out)
+ *  is correct. */
+const floorViews = new Map<number, Electron.WebContentsView>();
+/** The sink for process-global events (missions, breaker, hires): the active
+ *  floor of the most-recently-focused host, so global events follow the user. */
+let activeFloor: Electron.WebContents | null = null;
+/** The PRIMARY floor: the default session and the default PTY sink. Handed to
+ *  another live floor when it closes. */
+let primaryFloor: Electron.WebContents | null = null;
+/** Floors created with their own session partition (not the original primary):
+ *  closing one is always a floor close, never the app-wide quit warning. */
+const isolatedFloors = new Set<number>();
 /** Monotonic floor counter → a stable, unique session partition per floor so
  *  each floor's renderer state (localStorage: agents, queues, selection) is
  *  isolated from every other window's. */
@@ -1598,12 +1612,12 @@ function armHeartbeat(m: ScheduledMission): void {
  *  callbacks are still in flight, and `.send()` on a destroyed webContents
  *  throws "Object has been destroyed" (the main-process crash dialog). */
 function liveWebContents(): Electron.WebContents | null {
-  const wc = mainWindow?.webContents;
+  const wc = activeFloor;
   if (wc && !wc.isDestroyed()) return wc;
-  // Primary gone (closed/destroyed): fall back to any other live window so a
+  // Active floor gone (closed/destroyed): fall back to any other live floor so a
   // global event still reaches a renderer instead of being silently dropped.
-  for (const w of allWindows) {
-    if (!w.isDestroyed() && !w.webContents.isDestroyed()) return w.webContents;
+  for (const view of floorViews.values()) {
+    if (!view.webContents.isDestroyed()) return view.webContents;
   }
   return null;
 }
@@ -1621,7 +1635,6 @@ function skillsResourceDir(): string {
 interface WindowBounds { x?: number; y?: number; width: number; height: number }
 
 const DEFAULT_WIN = { width: 1440, height: 900 };
-const MIN_WIN = { width: 1280, height: 800 };
 
 /** Validate + clamp restored bounds: enforce the minimum size, and drop a
  *  position that no longer lands on any connected display (monitor unplugged) so
@@ -1651,9 +1664,8 @@ function debounce(fn: () => void, ms: number): () => void {
 /** Cascade a new floor off the focused window so it doesn't stack exactly on
  *  top, clamped on-screen (clampBounds drops an off-display position). */
 function floorCascade(): WindowBounds | null {
-  const base = (mainWindow && !mainWindow.isDestroyed())
-    ? mainWindow
-    : [...allWindows].find((w) => !w.isDestroyed());
+  const base = (activeFloor && hostWindowOf(activeFloor))
+    ?? [...hosts.values()].map((h) => h.win).find((w) => !w.isDestroyed());
   if (!base) return null;
   const b = base.getBounds();
   const OFFSET = 36;
@@ -1673,16 +1685,13 @@ const pendingHires: HireManifest[] = [];
 let rendererReadyForHires = false;
 
 function deliverHire(manifest: HireManifest): void {
-  if (rendererReadyForHires && mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.show();
-    mainWindow.focus();
-    mainWindow.webContents.send('hire:import', manifest);
+  const target = activeFloor && !activeFloor.isDestroyed() ? activeFloor : null;
+  if (rendererReadyForHires && target) {
+    focusFloor(target);
+    target.send('hire:import', manifest);
   } else {
     pendingHires.push(manifest);
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.show();
-      mainWindow.focus();
-    }
+    if (target) focusFloor(target);
   }
 }
 
@@ -1692,8 +1701,8 @@ async function handleHireLink(link: string): Promise<void> {
   const res = await fetchHireManifest(src);
   if (!res.ok) {
     console.error('[hire] deep link rejected:', res.error);
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('hire:error', { error: res.error });
+    if (activeFloor && !activeFloor.isDestroyed()) {
+      activeFloor.send('hire:error', { error: res.error });
     }
     return;
   }
@@ -1720,10 +1729,7 @@ if (!gotInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', (_evt, argv) => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    if (activeFloor && !activeFloor.isDestroyed()) focusFloor(activeFloor);
     const link = argv.find((a) => a.startsWith('ereboard://'));
     if (link) void handleHireLink(link);
   });
@@ -1761,34 +1767,212 @@ ipcMain.handle('hire:openFile', async () => {
   };
 });
 
+/** The host window holding this floor, or null (not a floor, or its host is gone). */
+function hostWindowOf(wc: Electron.WebContents): Electron.BaseWindow | null {
+  const id = tabs.hostOf(wc.id);
+  const host = id === null ? undefined : hosts.get(id);
+  return host && !host.win.isDestroyed() ? host.win : null;
+}
+
+/** Bring a floor to the user: its tab active, its host shown, restored, focused. */
+function focusFloor(wc: Electron.WebContents): void {
+  const view = floorViews.get(wc.id);
+  const hostId = tabs.activate(wc.id);
+  const host = hostId === null ? undefined : hosts.get(hostId);
+  if (!view || !host || host.win.isDestroyed()) return;
+  host.show(view);
+  refreshHost(host.id);
+  if (host.win.isMinimized()) host.win.restore();
+  host.win.show();
+  host.win.focus();
+}
+
+/** A host's title follows its active floor; its tab bar gets the tab list
+ *  (hidden while the host holds a single floor). */
+function refreshHost(hostId: number): void {
+  const host = hosts.get(hostId);
+  if (!host || host.win.isDestroyed()) return;
+  const active = tabs.activeOf(hostId);
+  const repo = active === null ? null : floors.repoOf(active);
+  host.win.setTitle(repo ? floorTitle(repo) : 'Ereboard');
+  host.setTabs({
+    tabs: tabs.tabsOf(hostId).map((id) => ({ id, label: tabLabel(floors.repoOf(id)), askCount: 0, active: id === active }))
+  });
+}
+
+/** Create a host window (empty) and wire its window-level lifecycle: focus
+ *  tracking, `window.bounds` persistence for the host holding the primary,
+ *  close interception and the cleanup of its floors once closed. */
+function createHost(geom: WindowBounds | null): HostWindow {
+  const host = new HostWindow({
+    bounds: {
+      width: geom?.width ?? DEFAULT_WIN.width,
+      height: geom?.height ?? DEFAULT_WIN.height,
+      ...(geom && geom.x !== undefined && geom.y !== undefined ? { x: geom.x, y: geom.y } : {})
+    },
+    tabBarPreload: join(__dirname, '../preload/tabs.js'),
+    tabBarUrl: isDev && process.env.ELECTRON_RENDERER_URL
+      ? { url: `${process.env.ELECTRON_RENDERER_URL}/tabs.html` }
+      : { file: join(__dirname, '../renderer/tabs.html') }
+  });
+  const win = host.win;
+  hosts.set(host.id, host);
+  tabs.addHost(host.id);
+
+  // Global timer events follow the user — the active floor of the
+  // most-recently-focused host.
+  win.on('focus', () => {
+    const active = tabs.activeOf(host.id);
+    const view = active === null ? undefined : floorViews.get(active);
+    if (view && !view.webContents.isDestroyed()) activeFloor = view.webContents;
+  });
+
+  // Only the host holding the primary persists geometry (kv `window.bounds`);
+  // other hosts cascade fresh each launch. Skip while maximized/minimized so a
+  // restore doesn't save the fullscreen rect.
+  const holdsPrimary = (): boolean => !!primaryFloor && tabs.hostOf(primaryFloor.id) === host.id;
+  const saveBounds = (): void => {
+    if (win.isDestroyed() || win.isMinimized() || win.isMaximized() || !holdsPrimary()) return;
+    try { persist.setKv('window.bounds', win.getBounds()); } catch { /* DB best-effort */ }
+  };
+  const saveBoundsSoon = debounce(saveBounds, 400);
+  win.on('resized', saveBoundsSoon);
+  win.on('moved', saveBoundsSoon);
+  win.on('close', saveBounds);
+
+  // Close interception when live PTYs exist. The red-X destroys the window;
+  // intercept it the same way before-quit does so PTY users aren't surprised.
+  win.on('close', (e) => {
+    if (allowQuit) return;
+    const here = tabs.tabsOf(host.id)
+      .map((id) => floorViews.get(id)?.webContents)
+      .filter((wc): wc is Electron.WebContents => !!wc && !wc.isDestroyed());
+    if (here.length === 0) return;
+    // Any host but the last one (the primary's included) closes as a floor;
+    // the app-wide quit warning is only for the last window.
+    if (hosts.size > 1 || here.some((wc) => isolatedFloors.has(wc.id))) {
+      // A floor's close is NOT an app quit — confirm only its OWN terminals,
+      // via a self-contained native dialog (no renderer modal). Confirming lets
+      // the window close; its PTYs are stopped in the 'closed' handler.
+      for (const wc of here) {
+        if (!confirmFloorClose(wc)) { e.preventDefault(); return; }
+      }
+      return;
+    }
+    // Last host: existing app-wide quit warning (renderer modal), sent to its
+    // active floor.
+    const count = ptyManager.list().length;
+    if (count === 0) return;
+    e.preventDefault();
+    win.focus();
+    const active = tabs.activeOf(host.id);
+    const target = (active !== null ? floorViews.get(active)?.webContents : undefined) ?? here[0];
+    target.send('app:closeRequested', { ptyCount: count });
+  });
+
+  // Closing a BaseWindow does NOT destroy its views' webContents: clean every
+  // floor up, then close its webContents ourselves.
+  win.on('closed', () => {
+    hosts.delete(host.id);
+    const closing = tabs.removeHost(host.id);
+    for (const id of closing) {
+      const view = floorViews.get(id);
+      if (!view) continue;
+      const wc = view.webContents;
+      onFloorClosed(wc);
+      if (!wc.isDestroyed()) wc.close();
+    }
+  });
+
+  return host;
+}
+
+/** Confirm closing ONE floor: its own terminals, plus its hive's when it is the
+ *  last floor of that hive (closing it stops the hive, orchestrator and agents
+ *  included). Returns false when the user cancels. */
+function confirmFloorClose(wc: Electron.WebContents): boolean {
+  const ownerId = wc.id;
+  const rt = harnesses.runtimeFor(ownerId);
+  const lastOfHive = !!rt && harnesses.floorsOf(rt.home).every((id) => id === ownerId);
+  const warning = floorCloseWarning({
+    owned: ptyManager.countByOwner(wc),
+    lastOfHive,
+    hiveLive: lastOfHive && rt ? ptyManager.list().filter((p) => ptyHive.get(p.id) === rt.home).length : 0
+  });
+  if (!warning) return true;
+  const options: Electron.MessageBoxSyncOptions = {
+    type: 'warning',
+    buttons: ['Close floor', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    ...warning
+  };
+  const win = hostWindowOf(wc);
+  const choice = win ? dialog.showMessageBoxSync(win, options) : dialog.showMessageBoxSync(options);
+  return choice !== 1;
+}
+
+/** Everything a closed floor leaves behind: its repo binding, its terminals,
+ *  its hive membership, the primary / active roles. The caller closes the
+ *  floor's webContents afterwards. */
+function onFloorClosed(wc: Electron.WebContents): void {
+  const ownerId = wc.id;
+  floorViews.delete(ownerId);
+  if (tabs.hostOf(ownerId) !== null) tabs.removeTab(ownerId);
+  const isFloor = isolatedFloors.delete(ownerId);
+  // Unbind the repo; drop it from openFloors only on a deliberate close — a
+  // window closing because the app quits must reopen on the next launch.
+  // On Windows/Linux closing the last window IS the quit (window-all-closed →
+  // teardownAndQuit runs only after this handler), so keep its repo too.
+  const hadRepo = floors.repoOf(ownerId) !== null;
+  const lastWindowQuits = process.platform !== 'darwin' && hosts.size === 0;
+  floors.unbind(ownerId);
+  floorWritesBlocked.delete(ownerId);
+  abortTeamAnalyses(ownerId);
+  if (hadRepo && !appQuitting && !allowQuit && !lastWindowQuits) persistOpenFloors();
+  // A closed floor must not leave its terminals running headless. (Natural
+  // onExit teardown — archive + worktree cleanup — still runs per PTY.)
+  // The primary closing while other windows remain is a floor close too
+  // (the shared god PTY has no owner, so it survives).
+  if (isFloor || hosts.size > 0) { try { ptyManager.killByOwner(wc); } catch { /* best-effort */ } }
+  // Leave the floor's hive: the last floor of a hive stops its runtime (god
+  // and agents included); other hives are untouched. Not on an app quit —
+  // the quit path stops every hive quietly, keeping worktrees for restore.
+  pendingAttach.delete(ownerId);
+  hiveErrors.delete(ownerId);
+  if (!appQuitting && !allowQuit && !lastWindowQuits) {
+    void harnesses.detach(ownerId).catch((e) => console.error('[hive] detach:', e));
+  }
+  const live = [...floorViews.values()].map((v) => v.webContents).filter((w) => !w.isDestroyed());
+  if (activeFloor === wc) activeFloor = live[0] ?? null;
+  if (primaryFloor === wc) {
+    primaryFloor = null;
+    for (const w of live) { primaryFloor = w; ptyManager.attachWebContents(w); break; }
+  }
+  syncKeepAwake();
+}
+
 /**
- * Create a window. The PRIMARY window (no opts) restores saved geometry, uses
- * the default session, runs the hive, and keeps the existing app-quit warning.
- * A FLOOR window (`{ floor: true }`) gets its own persistent session partition
- * — isolating its renderer state (agents/queues/selection) from every other
- * window — cascades its position, and on close stops only its OWN terminals
- * while the app keeps running.
+ * Create a floor (a repo page) as a WebContentsView in a host window. The
+ * PRIMARY floor (no opts) uses the default session, is the default PTY sink,
+ * and its host restores saved geometry. A non-primary floor (`{ floor: true }`)
+ * gets its own persistent session partition — isolating its renderer state
+ * (agents/queues/selection) from every other floor — its new host cascades,
+ * and on close it stops only its OWN terminals while the app keeps running.
+ * `host`: an existing host id, or 'new' (default) for a host of its own.
  */
-function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): BrowserWindow {
+function createFloor(opts: { floor?: boolean; repoRoot?: string; host?: number | 'new' } = {}): Electron.WebContents {
   const isFloor = opts.floor === true;
 
-  // Primary restores saved geometry; floors cascade off the focused window.
-  let saved: WindowBounds | null = null;
-  if (!isFloor) { try { saved = clampBounds(persist.getKv('window.bounds')); } catch { saved = null; } }
-  const cascade = isFloor ? floorCascade() : null;
-  const geom = cascade ?? saved;
+  // Primary restores saved geometry; floors cascade off the focused host.
+  let geom: WindowBounds | null = null;
+  const existing = typeof opts.host === 'number' ? hosts.get(opts.host) : undefined;
+  if (!existing) {
+    if (isFloor) geom = floorCascade();
+    else { try { geom = clampBounds(persist.getKv('window.bounds')); } catch { geom = null; } }
+  }
 
-  const win = new BrowserWindow({
-    width: geom?.width ?? DEFAULT_WIN.width,
-    height: geom?.height ?? DEFAULT_WIN.height,
-    ...(geom && geom.x !== undefined && geom.y !== undefined ? { x: geom.x, y: geom.y } : {}),
-    minWidth: MIN_WIN.width,
-    minHeight: MIN_WIN.height,
-    title: isFloor ? 'Ereboard — Floor' : 'Ereboard',
-    // Dark by default (fork perso), matching the splash — no cream flash at boot.
-    backgroundColor: '#0a0a0a',
-    titleBarStyle: 'hiddenInset',
-    show: false,
+  const view = new WebContentsView({
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       // Keep Chromium's OS renderer sandbox active; privileged work stays behind
@@ -1807,23 +1991,25 @@ function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): Browse
       ...(isFloor ? { partition: `persist:floor-${++floorSeq}` } : {})
     }
   });
+  // Dark by default (fork perso), matching the splash — no cream flash at boot.
+  view.setBackgroundColor('#0a0a0a');
 
-  // Capture the webContents once: after 'closed' the window is gone, but this
-  // reference stays valid as the per-PTY ownership key.
-  const wc = win.webContents;
+  // The webContents is the floor's identity and the per-PTY ownership key; it
+  // stays valid until the floor's cleanup closes it.
+  const wc = view.webContents;
   const ownerId = wc.id;
 
-  allWindows.add(win);
+  floorViews.set(ownerId, view);
+  if (isFloor) isolatedFloors.add(ownerId);
   // Bind the floor's repo BEFORE the page loads: the renderer reads its roster
   // synchronously at module load, routed by this binding. A bound floor is
   // attached to its repo's hive (starting that runtime if it is the first floor
-  // there), also before the load so its sync reads see their hive. A window
+  // there), also before the load so its sync reads see their hive. A floor
   // with no repo (the picker) has no hive until a repo is chosen.
   if (opts.repoRoot) {
     const bound = floors.bind(ownerId, opts.repoRoot);
     if (!bound.ok) console.error('[floors] repo already open in another window:', opts.repoRoot);
     else {
-      win.setTitle(floorTitle(opts.repoRoot));
       // Before onboarding (no home configured yet) nothing runs; onboarding
       // attaches the bound floors (attachBoundFloors).
       if (hiveConfigured()) {
@@ -1836,47 +2022,24 @@ function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): Browse
       }
     }
   }
-  // The page <title> would overwrite the repo title on every load.
-  win.on('page-title-updated', (e) => {
-    const repo = floors.repoOf(ownerId);
-    if (!repo) return;
+  // The page <title> never names the host: it shows the floor's repo.
+  wc.on('page-title-updated', (e) => {
     e.preventDefault();
-    win.setTitle(floorTitle(repo));
+    const hostId = tabs.hostOf(ownerId);
+    if (hostId !== null) refreshHost(hostId);
   });
-  // Global timer events follow the user — the most-recently-focused window is
-  // primary. The primary is also seeded synchronously so boot events route now.
-  win.on('focus', () => { mainWindow = win; });
-  if (!isFloor) mainWindow = win;
+  // The primary is also seeded synchronously so boot events route now.
+  if (!isFloor) activeFloor = wc;
 
   // Permission gate for the renderer (our own trusted, local content). The voice
   // features (Free Flow dictation, Realtime voice) were removed, so nothing needs
   // the microphone: media capture is always denied. Every other permission keeps
   // the app's prior permissive behavior (e.g. clipboard for xterm/editor copy).
-  const ses = win.webContents.session;
+  const ses = wc.session;
   ses.setPermissionRequestHandler((_wc, permission, callback) => {
     callback(permission !== 'media');
   });
   ses.setPermissionCheckHandler((_wc, permission) => permission !== 'media');
-
-
-  // Only the primary persists geometry (kv `window.bounds`); floors cascade
-  // fresh each launch. Skip while maximized/minimized so a restore doesn't save
-  // the fullscreen rect.
-  if (!isFloor) {
-    const saveBounds = debounce(() => {
-      if (win.isDestroyed() || win.isMinimized() || win.isMaximized()) return;
-      try { persist.setKv('window.bounds', win.getBounds()); } catch { /* DB best-effort */ }
-    }, 400);
-    win.on('resized', saveBounds);
-    win.on('moved', saveBounds);
-    win.on('close', () => {
-      if (win.isDestroyed() || win.isMinimized() || win.isMaximized()) return;
-      try { persist.setKv('window.bounds', win.getBounds()); } catch { /* DB best-effort */ }
-    });
-  }
-
-
-  win.once('ready-to-show', () => win.show());
 
   // Never opens a window; hands the URL to the OS browser instead.
   //
@@ -1884,110 +2047,56 @@ function createWindow(opts: { floor?: boolean; repoRoot?: string } = {}): Browse
   // a release drop's iframe has `allow-popups`, so a target="_blank" link in a
   // release body arrives here. http(s) only — an unguarded openExternal will
   // happily launch file://, or a registered custom scheme, on the user's machine.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  wc.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
 
-  // Close interception when live PTYs exist. The red-X destroys the window;
-  // intercept it the same way before-quit does so PTY users aren't surprised.
-  win.on('close', (e) => {
-    if (allowQuit) return;
-    // Any window but the last one (the primary included) closes as a floor;
-    // the app-wide quit warning is only for the last window.
-    if (isFloor || allWindows.size > 1) {
-      // A floor's close is NOT an app quit — confirm only its OWN terminals,
-      // via a self-contained native dialog (no renderer modal). Confirming lets
-      // the window close; its PTYs are stopped in the 'closed' handler.
-      // Closing the LAST floor of a hive also stops the hive (orchestrator and
-      // agents), so its live terminals are at stake too.
-      const rt = harnesses.runtimeFor(ownerId);
-      const lastOfHive = !!rt && harnesses.floorsOf(rt.home).every((id) => id === ownerId);
-      const warning = floorCloseWarning({
-        owned: ptyManager.countByOwner(wc),
-        lastOfHive,
-        hiveLive: lastOfHive && rt ? ptyManager.list().filter((p) => ptyHive.get(p.id) === rt.home).length : 0
-      });
-      if (warning) {
-        const choice = dialog.showMessageBoxSync(win, {
-          type: 'warning',
-          buttons: ['Close floor', 'Cancel'],
-          defaultId: 1,
-          cancelId: 1,
-          ...warning
-        });
-        if (choice === 1) e.preventDefault();
-      }
-      return;
-    }
-    // Primary window: existing app-wide quit warning (renderer modal).
-    const count = ptyManager.list().length;
-    if (count === 0) return;
-    e.preventDefault();
-    win.focus();
-    wc.send('app:closeRequested', { ptyCount: count });
-  });
-
   // The primary is the default PTY sink; floors route purely by per-PTY owner.
-  if (!isFloor) ptyManager.attachWebContents(wc);
+  if (!isFloor) { primaryFloor = wc; ptyManager.attachWebContents(wc); }
 
   // A main-frame reload unmounts the renderer's hire subscription — queue again
   // until the fresh renderer drains. Guard on isMainFrame: a stray sub-frame
   // navigation must NOT flip readiness off (the renderer only drains on mount,
   // so a later deep link would otherwise queue and sit until a full reload).
-  win.webContents.on('did-start-navigation', (details) => {
+  wc.on('did-start-navigation', (details) => {
     if (details.isMainFrame) rendererReadyForHires = false;
     // A reload drops the renderer awaiting its team analysis: abort it.
     if (details.isMainFrame && !details.isSameDocument) abortTeamAnalyses(ownerId);
   });
 
-  if (isDev && process.env.ELECTRON_RENDERER_URL) {
-    win.loadURL(process.env.ELECTRON_RENDERER_URL);
-  } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'));
+  // Into its host. A new host stays hidden until its first floor has loaded
+  // (BaseWindow has no ready-to-show): no flash at boot.
+  const host = existing ?? createHost(geom);
+  tabs.addTab(host.id, ownerId, { activate: true });
+  host.attach(view);
+  host.show(view);
+  refreshHost(host.id);
+  if (!existing) {
+    const reveal = (): void => {
+      wc.off('did-finish-load', reveal);
+      wc.off('did-fail-load', reveal);
+      if (!host.win.isDestroyed()) host.win.show();
+    };
+    wc.once('did-finish-load', reveal);
+    wc.once('did-fail-load', reveal);
   }
 
-  win.on('closed', () => {
-    allWindows.delete(win);
-    // Unbind the repo; drop it from openFloors only on a deliberate close — a
-    // window closing because the app quits must reopen on the next launch.
-    // On Windows/Linux closing the last window IS the quit (window-all-closed →
-    // teardownAndQuit runs only after this handler), so keep its repo too.
-    const hadRepo = floors.repoOf(ownerId) !== null;
-    const lastWindowQuits = process.platform !== 'darwin' && allWindows.size === 0;
-    floors.unbind(ownerId);
-    floorWritesBlocked.delete(ownerId);
-    abortTeamAnalyses(ownerId);
-    if (hadRepo && !appQuitting && !allowQuit && !lastWindowQuits) persistOpenFloors();
-    // A closed floor must not leave its terminals running headless. (Natural
-    // onExit teardown — archive + worktree cleanup — still runs per PTY.)
-    // The primary closing while other windows remain is a floor close too
-    // (the shared god PTY has no owner, so it survives).
-    if (isFloor || allWindows.size > 0) { try { ptyManager.killByOwner(wc); } catch { /* best-effort */ } }
-    // Leave the floor's hive: the last floor of a hive stops its runtime (god
-    // and agents included); other hives are untouched. Not on an app quit —
-    // the quit path stops every hive quietly, keeping worktrees for restore.
-    pendingAttach.delete(ownerId);
-    hiveErrors.delete(ownerId);
-    if (!appQuitting && !allowQuit && !lastWindowQuits) {
-      void harnesses.detach(ownerId).catch((e) => console.error('[hive] detach:', e));
-    }
-    if (mainWindow === win) {
-      mainWindow = null;
-      for (const w of allWindows) { if (!w.isDestroyed()) { mainWindow = w; ptyManager.attachWebContents(w.webContents); break; } }
-    }
-    syncKeepAwake();
-  });
+  if (isDev && process.env.ELECTRON_RENDERER_URL) {
+    void wc.loadURL(process.env.ELECTRON_RENDERER_URL);
+  } else {
+    void wc.loadFile(join(__dirname, '../renderer/index.html'));
+  }
 
-  return win;
+  return wc;
 }
 
-/** Open a new floor window — gated by the multiWindow flag. Returns the window,
- *  or null when the feature is off (the entry points are hidden in that case,
- *  but the IPC stays defensive). */
-function openFloor(): BrowserWindow | null {
+/** Open a new floor in a host of its own — gated by the multiWindow flag.
+ *  Returns the floor's webContents, or null when the feature is off (the entry
+ *  points are hidden in that case, but the IPC stays defensive). */
+function openFloor(): Electron.WebContents | null {
   if (!readConfig().multiWindow) return null;
-  return createWindow({ floor: true });
+  return createFloor({ floor: true });
 }
 
 /** Build + install the application menu. Only called when multiWindow is on, so
@@ -2163,7 +2272,7 @@ ipcMain.handle('pty:spawn', async (evt, opts: AgentSpawnOptions) => {
   if (floorWritesBlocked.has(evt.sender.id)) return { ok: false, error: 'window reloading' };
   // Record the spawning window as the PTY's owner so its output routes ONLY back
   // to that floor, then run the shared spawn core.
-  const owner = BrowserWindow.fromWebContents(evt.sender)?.webContents ?? null;
+  const owner = hostWindowOf(evt.sender) ? evt.sender : null;
   // The PTY belongs to the floor's hive. A floor with no hive yet (onboarding)
   // has nothing to spawn into.
   const rt = await runtimeForSenderReady(evt.sender);
@@ -2716,7 +2825,7 @@ ipcMain.on('app:readClipboardSync', (evt) => {
 
 // ─── IPC: folder picker ─────────────────────────────────────────────────────
 ipcMain.handle('dialog:chooseFolder', async (evt) => {
-  const win = BrowserWindow.fromWebContents(evt.sender);
+  const win = hostWindowOf(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
   const res = await dialog.showOpenDialog(win, {
     properties: ['openDirectory', 'createDirectory'],
@@ -3292,10 +3401,7 @@ function persistOpenFloors(): void {
 }
 function focusOwner(ownerId: number): void {
   const wc = webContents.fromId(ownerId);
-  const win = wc ? BrowserWindow.fromWebContents(wc) : null;
-  if (!win || win.isDestroyed()) return;
-  if (win.isMinimized()) win.restore();
-  win.focus();
+  if (wc && !wc.isDestroyed()) focusFloor(wc);
 }
 /** Reject non-string / blank input up front: `normalizeFloorRepo('')` would
  *  resolve to the process cwd. */
@@ -3587,8 +3693,7 @@ ipcMain.handle('floor:chooseRepo', async (evt, path: unknown, opts: unknown) => 
     focusOwner(owner);
     return { ok: false, focused: true };
   }
-  const win = BrowserWindow.fromWebContents(evt.sender);
-  if (!win || win.isDestroyed()) return { ok: false, error: 'no window' };
+  if (!hostWindowOf(evt.sender)) return { ok: false, error: 'no window' };
 
   // A chosen hive is only taken when it is one of the running hives
   // (decideFloorOpen), never as an arbitrary path from the renderer.
@@ -3631,8 +3736,9 @@ ipcMain.handle('floor:chooseRepo', async (evt, path: unknown, opts: unknown) => 
     const repos = readConfig().registeredRepos ?? [];
     writeConfig({ registeredRepos: [repo, ...repos.filter((r) => r !== repo)] });
   } catch (e) { console.error('[floors] registeredRepos:', e); }
-  if (evt.sender.isDestroyed() || win.isDestroyed()) return { ok: true };
-  win.setTitle(floorTitle(repo));
+  if (evt.sender.isDestroyed()) return { ok: true };
+  const hostId = tabs.hostOf(senderId);
+  if (hostId !== null) refreshHost(hostId);
   const unblock = (): void => { floorWritesBlocked.delete(senderId); };
   evt.sender.once('did-finish-load', unblock);
   evt.sender.once('did-fail-load', unblock);
@@ -3695,8 +3801,8 @@ ipcMain.handle('floor:release', async (evt) => {
   hiveErrors.delete(id);
   try { await harnesses.detach(id); } catch { /* never attached */ }
   persistOpenFloors();
-  const win = BrowserWindow.fromWebContents(evt.sender);
-  if (win && !win.isDestroyed()) win.setTitle('Ereboard');
+  const hostId = tabs.hostOf(id);
+  if (hostId !== null) refreshHost(hostId);
   const unblock = (): void => { floorWritesBlocked.delete(id); };
   evt.sender.once('did-finish-load', unblock);
   evt.sender.once('did-fail-load', unblock);
@@ -3941,7 +4047,7 @@ ipcMain.handle('kg:ingestFiles', (_evt, payload: unknown) => {
 });
 // Open a multi-file picker and ingest the chosen artifacts in one round-trip.
 ipcMain.handle('kg:addFiles', async (evt) => {
-  const win = BrowserWindow.fromWebContents(evt.sender);
+  const win = hostWindowOf(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
   const res = await dialog.showOpenDialog(win, {
     properties: ['openFile', 'multiSelections'],
@@ -3964,7 +4070,7 @@ ipcMain.handle('kg:addFiles', async (evt) => {
 // as a file PATH the agent reads with its Read tool.
 // Picker offers an Images group + All Files.
 ipcMain.handle('dialog:attachFiles', async (evt) => {
-  const win = BrowserWindow.fromWebContents(evt.sender);
+  const win = hostWindowOf(evt.sender);
   if (!win) return { ok: false as const, error: 'no window' };
   const res = await dialog.showOpenDialog(win, {
     properties: ['openFile', 'multiSelections'],
@@ -4068,8 +4174,8 @@ ipcMain.handle('app:cancelClose', () => {
 // inside openFloor(); returns whether a window opened so a renderer button can
 // reflect availability. The app-menu "New Floor" item calls openFloor() directly.
 ipcMain.handle('window:newFloor', () => {
-  const win = openFloor();
-  return { ok: win != null };
+  const floor = openFloor();
+  return { ok: floor != null };
 });
 
 // ─── IPC: closing time (graceful, data-loss-free shutdown) ──────────────────
@@ -5236,13 +5342,13 @@ app.whenReady().then(async () => {
   const startupHireLink = process.argv.find((a) => a.startsWith('ereboard://'));
   if (startupHireLink) void handleHireLink(startupHireLink);
 
-  // Open the durable store first — createWindow() reads the saved window bounds.
+  // Open the durable store first — createFloor() reads the saved window bounds.
   // Guarded: a DB failure (e.g. a bad native build) must degrade to defaults,
   // never block app startup.
   try { persist.open(); } catch (e) { console.error('[db] open failed:', e); }
   migrateAgentKeyedStores();
   // Each hive starts with the first window bound to one of its repos — see
-  // createWindow / attachFloor.
+  // createFloor / attachFloor.
   // Survive sleep/lock. macOS freezes libuv timers during true system sleep, so a
   // locked/idle/slept Mac stops firing schedules and can wedge PTYs. On wake we
   // re-arm the scheduler (catching up missed missions ONCE) + beats + keep-awake,
@@ -5259,7 +5365,7 @@ app.whenReady().then(async () => {
   // BEFORE any window reads its roster. Never blocks startup.
   await migrateLegacyRosterOfHome();
   // Reopen the floors that were open at the last quit (folders that still
-  // exist), each in its own hive (createWindow attaches it to its repo's
+  // exist), each in its own hive (createFloor attaches it to its repo's
   // hive); the first is the primary window. None → one unbound primary window,
   // which shows the repo picker and runs no hive.
   let restored: string[] = [];
@@ -5268,11 +5374,11 @@ app.whenReady().then(async () => {
     restored = (cfg.openFloors ?? []).filter((r) => existsSync(r));
   }
   catch (e) { console.error('[floors] read openFloors:', e); }
-  if (restored.length === 0) createWindow();
-  else restored.forEach((repoRoot, i) => { createWindow(i === 0 ? { repoRoot } : { floor: true, repoRoot }); });
+  if (restored.length === 0) createFloor();
+  else restored.forEach((repoRoot, i) => { createFloor(i === 0 ? { repoRoot } : { floor: true, repoRoot }); });
   persistOpenFloors();
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BaseWindow.getAllWindows().length === 0) createFloor({});
   });
 });
 
@@ -5283,19 +5389,20 @@ app.on('before-quit', (e) => {
   const count = ptyManager.list().length;
   if (count === 0) { appQuitting = true; stopRuntimesForQuit(); return; }
   e.preventDefault();
-  if (mainWindow) {
-    mainWindow.focus();
-    mainWindow.webContents.send('app:closeRequested', { ptyCount: count });
+  if (activeFloor && !activeFloor.isDestroyed()) {
+    focusFloor(activeFloor);
+    activeFloor.send('app:closeRequested', { ptyCount: count });
   }
 });
 
 // Every window loads the config once at start-up, so tell them all when a
 // setting is saved — a floor left out would keep showing what it opened with.
 onConfigWritten((config) => {
-  for (const w of allWindows) {
-    if (w.isDestroyed() || w.webContents.isDestroyed()) continue;
+  for (const view of floorViews.values()) {
+    const wc = view.webContents;
+    if (wc.isDestroyed()) continue;
     // Per-floor view: the raw global harnessHome must never replace a floor's own.
-    w.webContents.send('config:changed', floorConfigView(config, w.webContents));
+    wc.send('config:changed', floorConfigView(config, wc));
   }
 });
 

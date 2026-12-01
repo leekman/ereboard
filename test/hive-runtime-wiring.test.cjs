@@ -238,7 +238,7 @@ test('config:changed pushes each floor its own view, never the raw global home',
   const at = src.indexOf('onConfigWritten((config) =>');
   assert.ok(at > 0);
   const body = src.slice(at, src.indexOf('\n});', at));
-  assert.match(body, /send\('config:changed', floorConfigView\(config, w\.webContents\)\)/);
+  assert.match(body, /send\('config:changed', floorConfigView\(config, wc\)\)/);
   assert.doesNotMatch(body, /send\('config:changed', config\)/);
 });
 

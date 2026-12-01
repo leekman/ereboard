@@ -102,9 +102,9 @@ test('floor:openForRepo is gone (no renderer caller; it skipped choose/join)', (
   assert.doesNotMatch(readFileSync('src/preload/index.ts', 'utf8'), /openFloorForRepo|floor:openForRepo/);
 });
 
-test('createWindow attaches only a window bound to a repo, to that repo hive', () => {
+test('createFloor attaches only a floor bound to a repo, to that repo hive', () => {
   const source = main();
-  const body = between(source, 'function createWindow(', "win.on('page-title-updated'");
+  const body = between(source, 'function createFloor(', "wc.on('page-title-updated'");
   assert.doesNotMatch(body, /readConfig\(\)\.harnessHome/);
   assert.match(body, /if \(!bound\.ok\)[\s\S]*attachFloor\(ownerId, /);
   assert.match(body, /repoHive\(opts\.repoRoot\)/);
@@ -112,8 +112,7 @@ test('createWindow attaches only a window bound to a repo, to that repo hive', (
 
 test('the closed handler leaves the hive (harnesses.detach)', () => {
   const source = main();
-  const start = source.indexOf("win.on('closed'", source.indexOf('function createWindow('));
-  const closed = source.slice(start, source.indexOf('\n  });', start));
+  const closed = between(source, 'function onFloorClosed(', '\n}\n');
   assert.match(closed, /harnesses\.detach\(/);
 });
 
@@ -130,7 +129,7 @@ test('config:changeHome moves only the sender hive, without relaunching', () => 
   assert.match(handler, /moveHiveHome\(evt\.sender, /);
   const guard = between(source, 'async function moveHiveHome(', '\n}\n');
   const fn = between(source, 'async function moveFloorsHome(', '\n}\n');
-  for (const body of [guard, fn]) assert.doesNotMatch(body, /app\.relaunch|app\.exit|stopAllRuntimesQuietly|allWindows|getAllWindows/);
+  for (const body of [guard, fn]) assert.doesNotMatch(body, /app\.relaunch|app\.exit|stopAllRuntimesQuietly|floorViews|getAllWindows/);
   assert.match(guard, /harnesses\.floorsOf\(oldHome\)/);
   assert.match(fn, /harnesses\.detach\(/);
   assert.match(fn, /quietStops\.add\(rt\)/);
@@ -172,7 +171,7 @@ test('a floor whose hive failed to start can read why and pick again', () => {
   const attach = between(source, 'function attachFloor(', '\n}\n');
   assert.match(attach, /hiveErrors\.delete\(floorId\)/);
   assert.match(attach, /hiveErrors\.set\(floorId, /);
-  const create = between(source, 'function createWindow(', "win.on('page-title-updated'");
+  const create = between(source, 'function createFloor(', "wc.on('page-title-updated'");
   assert.match(create, /hiveErrors\.set\(ownerId, target\.error\)/);
   assert.match(handlerBody(source, "ipcMain.handle('floor:hiveError'"), /await runtimeForSenderReady\(evt\.sender\)[\s\S]*hiveErrors\.get\(evt\.sender\.id\)/);
   const release = handlerBody(source, "ipcMain.handle('floor:release'");
