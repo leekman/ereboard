@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { openForRead, safeResolve } from './fs';
+import { agentBranchFor } from '../shared/agentBranch';
 
 /** Run git in `cwd` with `args`. Returns stdout text or an error. */
 export function runGit(cwd: string, args: string[], timeoutMs = 8000): Promise<{
@@ -250,27 +251,26 @@ export async function mainRepoRoot(cwd: string): Promise<string | null> {
   return stripped || gitDir;
 }
 
-/** Derive a safe `agent/<id>` branch name from a worktree path's basename. */
-function agentBranchFor(wtPath: string): string {
-  const base = wtPath.split(/[\\/]/).filter(Boolean).pop() ?? 'agent';
-  const slug = base.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'agent';
-  return `agent/${slug}`;
-}
 
 /** Provision an isolated git worktree for an agent at `wtPath`, branching off
- *  `baseBranch`. Tries to create a fresh `agent/<id>` branch first; if that
- *  branch already exists, checks it out again, and only then falls back to
+ *  `baseBranch`. Tries to create a fresh `agent/<id>` branch first; on a relaunch
+ *  (`reuseBranch`) an existing one is checked out again; otherwise falls back to
  *  `baseBranch` directly. */
 export async function addWorktree(
-  cwd: string, wtPath: string, baseBranch: string
+  cwd: string, wtPath: string, baseBranch: string, opts: { reuseBranch?: boolean } = {}
 ): Promise<{ ok: boolean; error?: string }> {
   const branch = agentBranchFor(wtPath);
+  // A folder deleted by hand stays registered until pruned, and blocks `add`.
+  await runGit(cwd, ['worktree', 'prune']);
   const fresh = await runGit(cwd, ['worktree', 'add', wtPath, '-b', branch, baseBranch]);
   if (fresh.ok) return { ok: true };
-  // The agent's branch survives its worktree (removed by hand or from Settings →
-  // Storage): check it out again so the agent gets its own commits back.
-  const again = await runGit(cwd, ['worktree', 'add', wtPath, branch]);
-  if (again.ok) return { ok: true };
+  // Relaunch only: the agent's branch survived its worktree (removed by hand or
+  // from Settings → Storage), so check it out again with its commits. Never for a
+  // fresh spawn — worker ids repeat, and a new worker must not inherit old work.
+  if (opts.reuseBranch) {
+    const again = await runGit(cwd, ['worktree', 'add', wtPath, branch]);
+    if (again.ok) return { ok: true };
+  }
   // Branch likely already exists (or the path is taken) — retry without -b.
   const fallback = await runGit(cwd, ['worktree', 'add', wtPath, baseBranch]);
   if (fallback.ok) return { ok: true };

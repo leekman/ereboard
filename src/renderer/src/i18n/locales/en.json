@@ -456,7 +456,7 @@
       "lossUnmerged_one": "1 commit stays on branch {{branch}}",
       "lossDetached_one": "1 commit will be lost (no branch keeps it)",
       "autoPurge": "Purge safe worktrees at startup",
-      "autoPurgeDesc": "Two minutes after launch, removes the worktrees that are clean and already merged. Nothing at risk is ever touched.",
+      "autoPurgeDesc": "Two minutes after launch, removes the worktrees that are clean, already merged and hold no ignored files (.env, local databases). Each agent's branch stays; it gets a fresh worktree on it when it restarts.",
       "autoPurgeLast": "Last automatic purge: {{count}} removed ({{size}})"
     }
   },

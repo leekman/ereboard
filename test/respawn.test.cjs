@@ -76,22 +76,38 @@ test('resolveRestoreCwd: cwd dans le worktree mais disparu -> repli sur workdir'
   assert.deepEqual(r, { cwd: '/wt/p/x', note: undefined, worktreeAlive: true, subGone: false });
 });
 
-test('respawnTarget: worktree vivant -> on y rentre sans ré-isoler', () => {
-  const a = { cwd: '/h/worktrees/balin-1', worktreePath: '/h/worktrees/balin-1' };
-  assert.deepEqual(respawnTarget(a, { cwd: '/h/worktrees/balin-1' }, '/code/app'), { cwd: '/h/worktrees/balin-1', isolate: false });
+const respawnProbes = (dirs, branches) => ({
+  isDir: async (p) => dirs.includes(p),
+  hasBranch: async (repo, b) => branches.includes(`${repo}:${b}`)
 });
 
-test('respawnTarget: worktree supprimé -> ré-isolé depuis le dépôt de l\'étage, au même sous-dossier', () => {
-  const a = { cwd: '/h/worktrees/balin-1/pkg', worktreePath: '/h/worktrees/balin-1', workdir: 'pkg' };
-  assert.deepEqual(respawnTarget(a, { cwd: '/h/worktrees/balin-1/pkg', note: 'worktree-gone' }, '/code/app'),
-    { cwd: '/code/app/pkg', isolate: true });
+test('respawnTarget: worktree vivant -> on y rentre sans ré-isoler', async () => {
+  const a = { id: 'balin-1', cwd: '/h/worktrees/balin-1', worktreePath: '/h/worktrees/balin-1' };
+  assert.deepEqual(await respawnTarget(a, { cwd: '/h/worktrees/balin-1' }, '/code/app', respawnProbes([], [])),
+    { cwd: '/h/worktrees/balin-1', isolate: false, workdir: undefined });
 });
 
-test('respawnTarget: worktree supprimé sans dépôt d\'étage -> ré-isolé depuis le cwd résolu', () => {
-  const a = { cwd: '/code/app', worktreePath: '/h/worktrees/balin-1' };
-  assert.deepEqual(respawnTarget(a, { cwd: '/code/app', note: 'worktree-gone' }, null), { cwd: '/code/app', isolate: true });
+test('respawnTarget: worktree supprimé, branche présente -> ré-isolé au même sous-dossier', async () => {
+  const a = { id: 'balin-1', cwd: '/h/worktrees/balin-1/pkg', worktreePath: '/h/worktrees/balin-1', workdir: 'pkg' };
+  const r = await respawnTarget(a, { cwd: '/code/app', note: 'worktree-gone' }, '/code/app',
+    respawnProbes(['/code/app/pkg'], ['/code/app:agent/balin-1']));
+  assert.deepEqual(r, { cwd: '/code/app/pkg', isolate: true, workdir: 'pkg' });
 });
 
-test('respawnTarget: agent jamais isolé -> inchangé', () => {
-  assert.deepEqual(respawnTarget({ cwd: '/code/app' }, { cwd: '/code/app' }, '/code/app'), { cwd: '/code/app', isolate: false });
+test('respawnTarget: sous-dossier disparu du dépôt -> ré-isolé à la racine, workdir oublié', async () => {
+  const a = { id: 'balin-1', cwd: '/h/worktrees/balin-1/pkg', worktreePath: '/h/worktrees/balin-1', workdir: 'pkg' };
+  const r = await respawnTarget(a, { cwd: '/code/app', note: 'worktree-gone' }, '/code/app',
+    respawnProbes([], ['/code/app:agent/balin-1']));
+  assert.deepEqual(r, { cwd: '/code/app', isolate: true, workdir: undefined });
+});
+
+test('respawnTarget: branche absente du dépôt de l\'étage (agent d\'un autre dépôt) -> pas de ré-isolation', async () => {
+  const a = { id: 'balin-1', cwd: '/code/other', worktreePath: '/h/worktrees/balin-1' };
+  const r = await respawnTarget(a, { cwd: '/code/other', note: 'worktree-gone' }, '/code/app', respawnProbes([], []));
+  assert.deepEqual(r, { cwd: '/code/other', isolate: false, workdir: undefined });
+});
+
+test('respawnTarget: agent jamais isolé -> inchangé', async () => {
+  const r = await respawnTarget({ id: 'x', cwd: '/code/app' }, { cwd: '/code/app' }, '/code/app', respawnProbes([], []));
+  assert.deepEqual(r, { cwd: '/code/app', isolate: false, workdir: undefined });
 });

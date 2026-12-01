@@ -287,3 +287,19 @@ test('autoPurge removes only safe and orphan worktrees, and reports what it free
   assert.ok(r.freedBytes >= 256 * 1024, `freed ${r.freedBytes}`);
   for (const kept of [dirty, unmerged, active, plain]) assert.ok(fs.existsSync(kept), `${kept} kept`);
 });
+
+test('autoPurge keeps a safe worktree holding ignored files, but not one with only node_modules', async () => {
+  const { repo, home, add } = setup();
+  fs.writeFileSync(path.join(repo, '.gitignore'), '.env\nnode_modules\n');
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'ignore');
+  const withEnv = add('env1');
+  fs.writeFileSync(path.join(withEnv, '.env'), 'SECRET=1');
+  const withDeps = add('deps1');
+  fs.mkdirSync(path.join(withDeps, 'node_modules'));
+  fs.writeFileSync(path.join(withDeps, 'node_modules', 'x.js'), 'x');
+  assert.equal((await classifyWorktree(withEnv, [])).state, 'safe', 'still safe for a manual purge');
+  const r = await autoPurge([home], () => []);
+  assert.deepEqual(r.removed, [withDeps]);
+  assert.ok(fs.existsSync(path.join(withEnv, '.env')), 'the .env survives the automatic purge');
+});

@@ -456,7 +456,7 @@
       "lossUnmerged_one": "1 个提交保留在分支 {{branch}} 上",
       "lossDetached_one": "1 个提交将丢失（没有分支保留它）",
       "autoPurge": "启动时清理安全的 worktree",
-      "autoPurgeDesc": "启动两分钟后，删除干净且已合并的 worktree。任何有风险的内容都不会被触碰。",
+      "autoPurgeDesc": "启动两分钟后，删除干净、已合并且不含被忽略文件（.env、本地数据库）的 worktree。每个智能体的分支都会保留，重启时会在该分支上获得新的 worktree。",
       "autoPurgeLast": "上次自动清理：已删除 {{count}} 个（{{size}}）"
     }
   },

@@ -2,6 +2,7 @@ import { floorRepo as storeFloorRepo, type Agent, type PersistedAgent } from './
 import { buildSpawnCommand, inferAgentProvider, tokenizeCommand, type HarnessConfig } from './config';
 import { roleForHiveSpawn } from '@shared/agentRole';
 import { floorPtyId } from './floorPty';
+import { agentBranchFor } from '@shared/agentBranch';
 
 export type RestoreNote = 'worktree-gone' | 'workdir-gone';
 
@@ -26,20 +27,6 @@ export function restoreCwd(
   return { cwd: a.worktreePath };
 }
 
-/** Où et comment relancer, une fois le cwd résolu. Worktree vivant (ou agent
- *  jamais isolé) : on y rentre tel quel. Worktree supprimé (à la main ou depuis
- *  Réglages → Stockage) : on ré-isole depuis le dépôt de l'étage, au même
- *  sous-dossier ; le main recrée le worktree au même chemin, sur la branche
- *  `agent/<id>` qui a survécu, donc avec ses commits et sa session. */
-export function respawnTarget(
-  a: { workdir?: string },
-  resolved: { cwd: string; note?: RestoreNote },
-  floorRepo: string | null
-): { cwd: string; isolate: boolean } {
-  if (resolved.note !== 'worktree-gone') return { cwd: resolved.cwd, isolate: false };
-  return { cwd: floorRepo ? joinPath(floorRepo, a.workdir ?? '') : resolved.cwd, isolate: true };
-}
-
 async function dirExists(path: string): Promise<boolean> {
   try {
     const st = await window.cth.statAbs(path);
@@ -58,6 +45,43 @@ const defaultProbes: RestoreProbes = {
   isRepo: (p) => window.cth.gitIsRepo(p),
   isDir: dirExists
 };
+
+export interface RespawnProbes {
+  isDir: (path: string) => Promise<boolean>;
+  hasBranch: (repo: string, branch: string) => Promise<boolean>;
+}
+
+const defaultRespawnProbes: RespawnProbes = {
+  isDir: dirExists,
+  hasBranch: async (repo, branch) => {
+    try {
+      const r = await window.cth.gitBranches(repo);
+      return !('error' in r) && r.local.includes(branch);
+    } catch { return false; }
+  }
+};
+
+/** Où et comment relancer, une fois le cwd résolu. Worktree vivant (ou agent
+ *  jamais isolé) : on y rentre tel quel. Worktree supprimé (à la main ou depuis
+ *  Réglages → Stockage) : on ré-isole depuis le dépôt de l'étage, au même
+ *  sous-dossier s'il existe, mais seulement si la branche `agent/<id>` y est —
+ *  c'est la preuve que l'agent venait de ce dépôt. Le main recrée alors le
+ *  worktree au même chemin sur cette branche : commits et session conservés. */
+export async function respawnTarget(
+  a: { workdir?: string; worktreePath?: string },
+  resolved: { cwd: string; note?: RestoreNote },
+  floorRepo: string | null,
+  probes: RespawnProbes = defaultRespawnProbes
+): Promise<{ cwd: string; isolate: boolean; workdir: string | undefined }> {
+  const keep = { cwd: resolved.cwd, isolate: false, workdir: a.workdir };
+  if (resolved.note !== 'worktree-gone' || !floorRepo || !a.worktreePath) return keep;
+  if (!(await probes.hasBranch(floorRepo, agentBranchFor(a.worktreePath)))) return keep;
+  if (a.workdir) {
+    const sub = joinPath(floorRepo, a.workdir);
+    if (await probes.isDir(sub)) return { cwd: sub, isolate: true, workdir: a.workdir };
+  }
+  return { cwd: floorRepo, isolate: true, workdir: undefined };
+}
 
 /** `restoreCwd` + sondes : choisit le cwd de reprise (worktree vivant : `a.cwd`
  *  d'abord s'il y est et existe, sinon `workdir`) puis, si le sous-dossier a
@@ -116,9 +140,11 @@ export async function respawnAgent(
     // sous-dossier) au lieu de le ré-isoler. S'il a été supprimé, gitIsRepo est faux
     // et on retombe sur le cwd d'origine.
     const resolved = await resolveRestoreCwd(a, storeFloorRepo);
-    const { note, subGone } = resolved;
+    const { note } = resolved;
     const worktreeGone = note === 'worktree-gone';
-    const { cwd, isolate } = respawnTarget(a, resolved, storeFloorRepo);
+    const { cwd, isolate, workdir } = await respawnTarget(a, resolved, storeFloorRepo);
+    // Re-isolated: respawnTarget already checked the sub-folder in the floor's repo.
+    const subGone = isolate ? workdir !== a.workdir : resolved.subGone;
     if (worktreeGone) {
       console.warn(`[restore] worktree gone for ${a.id} (${a.worktreePath}); re-isolating from ${cwd}`);
     }
@@ -133,6 +159,7 @@ export async function respawnAgent(
       rows: 30,
       // Worktree vivant : on y entre. Supprimé : on le recrée (même chemin, même branche).
       isolate,
+      reuseWorktree: isolate,
       // Reprend la session CLI précédente si elle est enregistrée ; sans effet sinon.
       resume: true,
       hive: { id: a.id, name: a.name, provider, cwd, role: roleForHiveSpawn(a) }
@@ -154,7 +181,7 @@ export async function respawnAgent(
         // Worktree recréé : son chemin ; disparu sans recréation possible : oublié.
         worktreePath: worktreeGone ? res.worktreePath : a.worktreePath,
         // Sous-projet disparu : on repart de la racine.
-        workdir: subGone ? undefined : a.workdir,
+        workdir: isolate ? workdir : subGone ? undefined : a.workdir,
         // Crush démarre nu et rend le seed ici ; useHive le tape après le boot.
         seedPrompt: res.seedPrompt,
         carrying: undefined,

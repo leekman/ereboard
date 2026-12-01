@@ -155,6 +155,9 @@ export interface SpawnPtyOptions {
   hive?: HiveAgentMeta;
   /** When true (and cwd is a git repo), spawn the agent in its own git worktree. */
   isolate?: boolean;
+  /** Relaunch of an agent whose worktree was removed: re-create it on its
+   *  surviving `agent/<id>` branch instead of a fresh one. */
+  reuseWorktree?: boolean;
   /** When true, continue the agent's prior CLI session if one was recorded
    *  (provider-aware: Claude/Grok `--resume`, Antigravity `--conversation`). For
    *  Claude the main process looks up the session id from the hive registry and

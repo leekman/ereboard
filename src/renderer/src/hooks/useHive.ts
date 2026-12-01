@@ -1145,7 +1145,7 @@ export function useHive(config: HarnessConfig | null): void {
         const cfg = await window.cth.getConfig();
         // Isolated agents run inside their worktree (a.cwd is the base repo); re-enter
         // it if it still exists, else re-isolate from the floor's repo — same as restoreTeam.
-        const { cwd, isolate } = respawnTarget(a, await resolveRestoreCwd(a, floorRepo), floorRepo);
+        const { cwd, isolate, workdir } = await respawnTarget(a, await resolveRestoreCwd(a, floorRepo), floorRepo);
         await window.cth.killPty(deadId);
         // Soft-reset the pooled xterm in place (no-op if none): re-arm input and
         // clear the stale frame so the revived TUI paints clean — like the button.
@@ -1176,6 +1176,7 @@ export function useHive(config: HarnessConfig | null): void {
           // A live worktree is re-entered; a deleted one is re-created (same path,
           // same agent branch).
           isolate,
+          reuseWorktree: isolate,
           // Reattach the agent's prior session so no context is lost on revive.
           resume: true,
           hive
@@ -1184,7 +1185,7 @@ export function useHive(config: HarnessConfig | null): void {
           reviving.current[deadId] = Date.now(); // re-stamp so the debounce covers the spawn
           useStore.getState().updateAgent(a.id, {
             status: 'idle', action: 'revived after sleep',
-            ...(isolate ? { worktreePath: res.worktreePath } : {})
+            ...(isolate ? { worktreePath: res.worktreePath, workdir } : {})
           });
         } else {
           delete reviving.current[deadId]; // let a later power:resume retry it

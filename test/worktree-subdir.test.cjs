@@ -51,7 +51,7 @@ test('a worktree made from a sub-folder starts in the same sub-folder', async ()
   }
 });
 
-test('re-adding a removed worktree checks its agent branch out again, commits included', async () => {
+test('a relaunch re-adds a removed worktree on its agent branch, commits included', async () => {
   const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'eb-wt-again-')));
   const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
   g(repo, 'init', '-q', '-b', 'main');
@@ -66,7 +66,40 @@ test('re-adding a removed worktree checks its agent branch out again, commits in
   g(wt, 'add', '.');
   g(wt, 'commit', '-q', '-m', 'agent work');
   g(repo, 'worktree', 'remove', '--force', wt);
-  assert.equal((await addWorktree(repo, wt, 'main')).ok, true);
+  assert.equal((await addWorktree(repo, wt, 'main', { reuseBranch: true })).ok, true);
   assert.equal(g(wt, 'rev-parse', '--abbrev-ref', 'HEAD'), 'agent/balin-1');
   assert.ok(fs.existsSync(path.join(wt, 'work.txt')), 'the agent finds its commits again');
+});
+
+function freshRepo(prefix) {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+  g(repo, 'init', '-q', '-b', 'main');
+  g(repo, 'config', 'user.email', 't@t.t');
+  g(repo, 'config', 'user.name', 't');
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'a');
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'init');
+  return { repo, g };
+}
+
+test('a fresh spawn never picks up an old branch of the same name', async () => {
+  const { repo, g } = freshRepo('eb-wt-fresh-');
+  const wt = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'eb-wt-home-'))), 'worker-7');
+  assert.equal((await addWorktree(repo, wt, 'main')).ok, true);
+  fs.writeFileSync(path.join(wt, 'old.txt'), 'old');
+  g(wt, 'add', '.');
+  g(wt, 'commit', '-q', '-m', 'old worker');
+  g(repo, 'worktree', 'remove', '--force', wt);
+  await addWorktree(repo, wt, 'main');
+  assert.equal(fs.existsSync(path.join(wt, 'old.txt')), false, 'a new worker must not start on the old branch');
+});
+
+test('a worktree folder deleted by hand without prune can be added again', async () => {
+  const { repo } = freshRepo('eb-wt-stale-');
+  const wt = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'eb-wt-home-'))), 'balin-2');
+  assert.equal((await addWorktree(repo, wt, 'main')).ok, true);
+  fs.rmSync(wt, { recursive: true, force: true });
+  assert.equal((await addWorktree(repo, wt, 'main', { reuseBranch: true })).ok, true);
+  assert.ok(fs.existsSync(path.join(wt, 'a.txt')));
 });

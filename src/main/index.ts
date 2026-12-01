@@ -2649,7 +2649,7 @@ function workerOwnerFloor(rt: HarnessRuntime, cwd: string): Electron.WebContents
 
 /** Spawn options shared by the `pty:spawn` IPC handler and the god-triggered
  *  ephemeral-worker watcher. */
-type AgentSpawnOptions = SpawnOptions & { hive?: AgentMeta; isolate?: boolean; resume?: boolean; requireResume?: boolean; resumeSessionId?: string; provider?: AgentProvider; noAutoInstall?: boolean };
+type AgentSpawnOptions = SpawnOptions & { hive?: AgentMeta; isolate?: boolean; reuseWorktree?: boolean; resume?: boolean; requireResume?: boolean; resumeSessionId?: string; provider?: AgentProvider; noAutoInstall?: boolean };
 
 ipcMain.handle('pty:spawn', async (evt, opts: AgentSpawnOptions) => {
   if (!opts || typeof opts.id !== 'string' || typeof opts.cwd !== 'string' || typeof opts.command !== 'string') {
@@ -2811,7 +2811,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
         try { realOrig = realpathSync(origCwd); } catch { /* keep as is */ }
         let repoRoot = top.ok && top.stdout.trim() ? top.stdout.trim() : (await mainRepoRoot(origCwd)) ?? origCwd;
         try { repoRoot = realpathSync(repoRoot); } catch { /* keep as is */ }
-        const wt = await addWorktree(repoRoot, wtPath, baseBranch);
+        const wt = await addWorktree(repoRoot, wtPath, baseBranch, { reuseBranch: opts.reuseWorktree === true });
         if (wt.ok) {
           // Fall back to the worktree root if the sub-folder isn't tracked (absent from the checkout).
           const startCwd = worktreeCwd(wtPath, repoRoot, realOrig);
@@ -3713,7 +3713,10 @@ function storageHomes(): string[] {
   return harnessHomes(HARNESS_PARENT, readConfig().repoHarnesses ?? {});
 }
 function liveCwds(): string[] {
-  return ptyManager.list().map((p) => p.cwd).filter((c): c is string => typeof c === 'string' && c.length > 0);
+  const running = ptyManager.list().map((p) => p.cwd);
+  // A spawn in progress already owns its fresh worktree before its PTY starts.
+  const spawning = harnesses.all().flatMap((rt) => [...rt.worktreePaths.values()]);
+  return [...running, ...spawning].filter((c): c is string => typeof c === 'string' && c.length > 0);
 }
 /** Startup purge (opt-in): late enough for restored agents to be running, so
  *  their worktrees read as active. The result is shown in the Storage tab. */

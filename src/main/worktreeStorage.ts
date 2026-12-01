@@ -166,11 +166,16 @@ export async function classifyWorktree(
   const branch = br.stdout.trim() === 'HEAD' ? null : br.stdout.trim();
   const entry = { ...base, repo, branch };
 
-  // Every untracked file, not one line per untracked folder: the count is what gets lost.
-  const status = await git(wtPath, ['status', '--porcelain', '--untracked-files=all']);
+  const status = await git(wtPath, ['status', '--porcelain']);
   if (!status.ok) return { ...entry, state: 'unknown' };
   const lines = status.stdout.split('\n').filter((l) => l.trim() && !touchesNodeModules(l));
-  if (lines.length > 0) return { ...entry, state: 'dirty', dirtyCount: lines.length };
+  if (lines.length > 0) {
+    // Dirty: now count every untracked file (one line per folder above), since
+    // that count is what a removal loses. Only paid for dirty worktrees.
+    const all = await git(wtPath, ['status', '--porcelain', '--untracked-files=all']);
+    const files = all.ok ? all.stdout.split('\n').filter((l) => l.trim() && !touchesNodeModules(l)).length : lines.length;
+    return { ...entry, state: 'dirty', dirtyCount: Math.max(files, lines.length) };
+  }
 
   let ahead = Infinity;
   for (const b of await baseBranches(wtPath, repo)) {
@@ -265,6 +270,13 @@ export async function removeWorktrees(
   return result;
 }
 
+/** Ignored files other than `node_modules` (a symlink the app re-creates). */
+async function holdsIgnoredFiles(wtPath: string): Promise<boolean> {
+  const r = await git(wtPath, ['status', '--porcelain', '--ignored', '--untracked-files=normal']);
+  if (!r.ok) return true; // can't tell: keep it
+  return r.stdout.split('\n').some((l) => l.startsWith('!! ') && !touchesNodeModules(l));
+}
+
 /**
  * The startup purge (Settings → Storage, opt-in): scan, then remove what is
  * `safe` or `orphan` — never anything needing confirmation. `removeWorktrees`
@@ -274,8 +286,15 @@ export async function autoPurge(
   homes: string[], liveCwds: () => string[]
 ): Promise<{ removed: string[]; freedBytes: number }> {
   const scan = await scanStorage(homes, liveCwds());
-  const targets = scan.harnesses.flatMap((h) => h.worktrees)
+  const candidates = scan.harnesses.flatMap((h) => h.worktrees)
     .filter((w) => w.state === 'safe' || w.state === 'orphan');
+  // Unattended, so stricter than the button: a worktree holding ignored files
+  // (a hand-made .env, a local database, a venv) is left for the user to decide.
+  const targets: WorktreeEntry[] = [];
+  for (const w of candidates) {
+    if (w.state === 'safe' && await holdsIgnoredFiles(w.path)) continue;
+    targets.push(w);
+  }
   const r = await removeWorktrees(targets.map((w) => w.path), { homes, confirmed: [], liveCwds });
   const gone = new Set(r.removed);
   const freedBytes = targets.filter((w) => gone.has(w.path)).reduce((s, w) => s + w.sizeBytes, 0);
