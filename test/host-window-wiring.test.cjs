@@ -293,21 +293,36 @@ test('ask-me badge: floor reports its count, main stores it per floor and pushes
 
 // ─── Task 9: restore the tab layout at relaunch ─────────────────────────────
 
-test('persistOpenFloors writes openFloors and the serialized tab layout', () => {
+test('persistOpenFloors keeps openFloors in config and saves the layout through persistLayout', () => {
   const body = between(main(), 'function persistOpenFloors(', '\n}\n');
   assert.match(body, /floors\.openRepos\(\)/);
+  assert.match(body, /writeConfig\(\{ openFloors: next \}\)/);
+  assert.doesNotMatch(body, /floorLayout/);
+  assert.match(body, /persistLayout\(\)/);
+});
+
+test('persistLayout saves the serialized layout in the kv store, never in config', () => {
+  const src = main();
+  assert.match(src, /const FLOOR_LAYOUT_KEY = 'floor\.layout'/);
+  const body = between(src, 'function persistLayout(', '\n}\n');
   assert.match(body, /serializeLayout\(/);
   assert.match(body, /tabs\.hosts\(\)/);
   // Hosts and floors on their way out are not part of the layout.
   assert.match(body, /closingHosts\.has\(/);
   assert.match(body, /unloadingFloors\.has\(/);
   assert.match(body, /primaryFloor/);
-  assert.match(body, /writeConfig\(\{ openFloors: next, floorLayout: layout \}\)/);
-  // Skipped when nothing changed.
-  assert.match(body, /JSON\.stringify\(/);
+  assert.match(body, /persist\.setKv\(FLOOR_LAYOUT_KEY, layout\)/);
+  assert.doesNotMatch(body, /writeConfig|readConfig/);
+  // Skipped when unchanged; never while quitting.
+  assert.match(body, /JSON\.stringify\(persist\.getKv\(FLOOR_LAYOUT_KEY\)/);
+  assert.match(body, /appQuitting/);
+  assert.match(body, /allowQuit/);
+  // No config key for the layout anymore.
+  const config = stripComments(fs.readFileSync('src/main/config.ts', 'utf8'));
+  assert.doesNotMatch(config, /floorLayout/);
 });
 
-test('moving, activating and closing a tab persist the layout (never while quitting)', () => {
+test('moving, activating and closing a tab persist the layout', () => {
   const src = main();
   for (const body of [
     between(src, 'function moveFloor(', '\n}\n'),
@@ -316,16 +331,21 @@ test('moving, activating and closing a tab persist the layout (never while quitt
   ]) {
     assert.match(body, /persistLayout\(\)/);
   }
-  const helper = between(src, 'function persistLayout(', '\n}\n');
-  assert.match(helper, /appQuitting/);
-  assert.match(helper, /allowQuit/);
-  assert.match(helper, /persistOpenFloors\(\)/);
+});
+
+test('a quit never hands the primary role over (window.bounds stays the primary host\'s)', () => {
+  const closed = between(main(), 'function onFloorClosed(', '\n}\n');
+  const handover = between(closed, 'if (primaryFloor === wc) {', '\n  }\n');
+  assert.match(handover, /if \(!appQuitting && !allowQuit\) \{\s*for \(const w of live\) \{ primaryFloor = w; ptyManager\.attachWebContents\(w\); break; \}/);
+  // A deliberate close re-saves the layout with the new primary.
+  assert.match(handover, /if \(!lastWindowQuits\) persistLayout\(\)/);
 });
 
 test('boot restores the tab layout grouped by window through planRestore', () => {
   const src = main();
   const boot = src.slice(src.indexOf('app.whenReady().then('));
-  assert.match(boot, /planRestore\(cfg\.floorLayout, cfg\.openFloors \?\? \[\], existsSync\)/);
+  assert.match(boot, /persist\.getKv\(FLOOR_LAYOUT_KEY\)/);
+  assert.match(boot, /planRestore\(saved, cfg\.openFloors \?\? \[\], existsSync\)/);
   assert.match(boot, /restoreLayout\(plan\)/);
   assert.match(boot, /createFloor\(\{\}\)/);
   const restore = between(src, 'function restoreLayout(', '\n}\n');

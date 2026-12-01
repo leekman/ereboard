@@ -120,7 +120,7 @@ test('boot restores every open floor, whatever its hive', () => {
   const source = main();
   const boot = source.slice(source.indexOf('app.whenReady().then('));
   assert.doesNotMatch(boot, /links\[r\] === home/);
-  assert.match(boot, /planRestore\(cfg\.floorLayout, cfg\.openFloors \?\? \[\], existsSync\)/);
+  assert.match(boot, /planRestore\(saved, cfg\.openFloors \?\? \[\], existsSync\)/);
 });
 
 test('config:changeHome moves only the sender hive, without relaunching', () => {

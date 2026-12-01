@@ -561,6 +561,8 @@ const closingHosts = new Set<number>();
 /** Floors closed as a tab, out of their host but still unloading (until their
  *  webContents is destroyed): no longer a floor anywhere. */
 const unloadingFloors = new Set<number>();
+/** kv key of the persisted tab layout (FloorLayout), next to `window.bounds`. */
+const FLOOR_LAYOUT_KEY = 'floor.layout';
 /** How long a closing floor's page may hold its unload before it is forced. */
 const FLOOR_UNLOAD_TIMEOUT_MS = 2000;
 /** Floors created with their own session partition (not the original primary):
@@ -2169,7 +2171,13 @@ function onFloorClosed(wc: Electron.WebContents, ownerId: number): void {
   if (activeFloor === wc) activeFloor = live[0] ?? null;
   if (primaryFloor === wc) {
     primaryFloor = null;
-    for (const w of live) { primaryFloor = w; ptyManager.attachWebContents(w); break; }
+    // Not while the app quits: the next host to close would then hold the
+    // primary and overwrite the saved `window.bounds` with its own geometry.
+    if (!appQuitting && !allowQuit) {
+      for (const w of live) { primaryFloor = w; ptyManager.attachWebContents(w); break; }
+    }
+    // The layout saved above had no primary: save it with the new one.
+    if (!lastWindowQuits) persistLayout();
   }
   syncKeepAwake();
 }
@@ -3694,18 +3702,29 @@ const floorWritesBlocked = new Set<number>();
 function floorTitle(repoRoot: string): string {
   return `${basename(repoRoot)} — Ereboard`;
 }
-/** Persist the open floors: the flat `openFloors` list and the tab layout
- *  (`floorLayout`: which repos in which host, their order, the active tab and
- *  the primary). Hosts closing and floors unloading are on their way out: not
- *  part of the layout. No write when neither changed. */
+/** Persist the open floors: the flat `openFloors` list (config, only when the
+ *  set of repos changed) and the tab layout (see persistLayout). */
 function persistOpenFloors(): void {
   try {
     const next = floors.openRepos();
+    const cur = readConfig().openFloors ?? [];
+    if (!(cur.length === next.length && cur.every((r, i) => r === next[i]))) writeConfig({ openFloors: next });
+  } catch (e) { console.error('[floors] persist openFloors:', e); }
+  persistLayout();
+}
+/** The tab layout (which repos in which host, their order, the active tab,
+ *  the primary) goes to the durable kv store like `window.bounds` — not to the
+ *  config, whose writes re-render every floor. Hosts closing and floors
+ *  unloading are on their way out: not part of it. No write when unchanged,
+ *  and never while the app quits (the layout at the quit reopens next launch). */
+function persistLayout(): void {
+  if (appQuitting || allowQuit) return;
+  try {
+    const primaryId = primaryFloor && !primaryFloor.isDestroyed() ? primaryFloor.id : null;
     const snapshots = tabs.hosts()
       .filter((hostId) => !closingHosts.has(hostId))
       .map((hostId) => {
         const ids = tabs.tabsOf(hostId).filter((id) => !unloadingFloors.has(id));
-        const primaryId = primaryFloor && !primaryFloor.isDestroyed() ? primaryFloor.id : null;
         const primaryIndex = primaryId === null ? -1 : ids.indexOf(primaryId);
         const active = tabs.activeOf(hostId);
         return {
@@ -3716,18 +3735,9 @@ function persistOpenFloors(): void {
         };
       });
     const layout = serializeLayout(snapshots);
-    const cfg = readConfig();
-    const unchanged = JSON.stringify(cfg.openFloors ?? []) === JSON.stringify(next)
-      && JSON.stringify(cfg.floorLayout ?? null) === JSON.stringify(layout);
-    if (unchanged) return;
-    writeConfig({ openFloors: next, floorLayout: layout });
-  } catch (e) { console.error('[floors] persist openFloors:', e); }
-}
-/** Persist the tab layout after a user change (tab moved, activated, closed);
- *  never while the app quits — the layout at the quit must reopen next launch. */
-function persistLayout(): void {
-  if (appQuitting || allowQuit) return;
-  persistOpenFloors();
+    if (JSON.stringify(persist.getKv(FLOOR_LAYOUT_KEY) ?? null) === JSON.stringify(layout)) return;
+    persist.setKv(FLOOR_LAYOUT_KEY, layout);
+  } catch (e) { console.error('[floors] persist layout:', e); }
 }
 function focusOwner(ownerId: number): void {
   const wc = webContents.fromId(ownerId);
@@ -5760,14 +5770,16 @@ app.whenReady().then(async () => {
   // BEFORE any window reads its roster. Never blocks startup.
   await migrateLegacyRosterOfHome();
   // Reopen the floors that were open at the last quit (folders that still
-  // exist), grouped in their windows as tabs (floorLayout; openFloors left
+  // exist), grouped in their windows as tabs (kv `floor.layout`; openFloors left
   // out of it open in windows of their own), each in its own hive (createFloor
   // attaches it to its repo's hive). None → one unbound primary window, which
   // shows the repo picker and runs no hive.
   let plan: FloorLayout = { windows: [], primary: null };
   try {
+    let saved: unknown = null;
+    try { saved = persist.getKv(FLOOR_LAYOUT_KEY); } catch { saved = null; }
     const cfg = readConfig();
-    plan = planRestore(cfg.floorLayout, cfg.openFloors ?? [], existsSync);
+    plan = planRestore(saved, cfg.openFloors ?? [], existsSync);
   }
   catch (e) { console.error('[floors] read openFloors:', e); }
   if (plan.windows.length === 0) createFloor({});
