@@ -149,9 +149,9 @@ export interface QueuedMessage {
 }
 
 // 'files' retired in v0.3.4 (the per-agent IDE button superseded it) — a
-// persisted 'files' selection falls back to 'terminal' on load. 'git' added in
-// v0.3.4: at-a-glance branch/status/log without opening the IDE.
-export type SidebarTab = 'terminal' | 'messages' | 'traces' | 'git';
+// persisted 'files' selection falls back to 'terminal' on load. 'git' retired
+// too (the IDE's git panes cover it) — same fallback.
+export type SidebarTab = 'terminal' | 'messages' | 'traces';
 
 /** Lifecycle of the god agent ("Durin") bootstrap on launch.
  *  'booting' until his PTY is confirmed live, then 'ready' (or 'failed' if the
@@ -208,7 +208,7 @@ interface State {
   ideInitialFile: string | null;
   /** Whether the full-window IDE panel (file manager + Monaco editor + git diff)
    *  is open. Toggled from the title-bar IDE button; a global feature surface,
-   *  independent of the per-agent sidebar Files/Git tabs. */
+   *  independent of the per-agent sidebar tabs. */
   ideOpen: boolean;
   /** WHICH agent the IDE was opened FOR — set by whoever opens it.
    *
@@ -628,7 +628,7 @@ const initialSidebarWidth = (() => {
 const initialSidebarTab: SidebarTab = (() => {
   try {
     const v = window.localStorage.getItem(LS_SIDEBAR_TAB);
-    if (v === 'terminal' || v === 'messages' || v === 'traces' || v === 'git') return v;
+    if (v === 'terminal' || v === 'messages' || v === 'traces') return v;
   } catch { /* noop */ }
   return 'terminal';
 })();

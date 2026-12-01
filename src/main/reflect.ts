@@ -10,13 +10,12 @@
  *
  * Why in-process (Electron main), NOT launchd: launchd-spawned shells are blocked
  * by macOS TCC from `~/Documents`; only this process has the folder grant. So the
- * loop lives alongside `memory.start()` — never a cron.
+ * loop lives in the hive runtime — never a cron.
  *
  * Safety is layered so a bad LLM pass can NEVER lose data:
  *   backup-first (lossless cold copy) → verify-don't-trust gate → atomic swap.
  * If any check fails the original file is left byte-for-byte untouched and the
- * only side effect is a `condense-abort` log line. The miner re-indexes the new
- * file automatically on the next tick because its mtime changed (memory.ts).
+ * only side effect is a `condense-abort` log line.
  *
  * Runs in the Electron main process.
  */
@@ -113,25 +112,23 @@ export class MemoryReflector {
   private timer: NodeJS.Timeout | null = null;
   private started = false;
   /** True while a reflectNow() pass is in flight — serializes the loop (a slow
-   *  LLM pass must not overlap the next interval tick), mirroring MemoryManager. */
+   *  LLM pass must not overlap the next interval tick). */
   private reflecting = false;
 
   /**
    * @param getHome      Lazily resolve harnessHome so reflection follows config.
    * @param getCommand   The base `claude` command (only its binary name is used).
-   * @param getMemoryEnv Extra env (the shared MemPalace path) merged into the call.
    * @param getSettings  Reflect tunables (interval + thresholds), read each tick.
    * @param appendLog    Sink for `condense`/`condense-abort` events (hive log.jsonl).
    */
   constructor(
     private getHome: () => string | null,
     private getCommand: () => string,
-    private getMemoryEnv: () => Record<string, string>,
     private getSettings: () => ReflectSettings,
     private appendLog: (event: Record<string, unknown>) => void
   ) {}
 
-  // — lifecycle (mirrors MemoryManager) —
+  // — lifecycle —
 
   start(): void {
     if (this.started) return;
@@ -299,7 +296,6 @@ export class MemoryReflector {
       command: this.getCommand(),
       // Pure text transform — must never touch the repo or shell out.
       disallowedTools: ['Edit', 'Write', 'NotebookEdit', 'Bash'],
-      env: this.getMemoryEnv(),
       timeoutMs: DEFAULT_TIMEOUT_MS,
     });
 

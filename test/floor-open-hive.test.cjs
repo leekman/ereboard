@@ -133,7 +133,7 @@ test('config:changeHome moves only the sender hive, without relaunching', () => 
   assert.match(guard, /harnesses\.floorsOf\(oldHome\)/);
   assert.match(fn, /harnesses\.detach\(/);
   assert.match(fn, /quietStops\.add\(rt\)/);
-  assert.match(fn, /for \(const sub of \['hive', 'palace', 'roster\.json', 'roster-backups', 'rosters'\]\)/);
+  assert.match(fn, /for \(const sub of \['hive', 'roster\.json', 'roster-backups', 'rosters'\]\)/);
   // Copy failure: back to the old home, floors reloaded.
   const fail = fn.slice(fn.indexOf('catch (e)'));
   assert.match(fail.slice(0, 600), /reattachAndReload\(floorIds, oldHome\)/);

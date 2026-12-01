@@ -18,8 +18,8 @@ function activeSource() {
     .replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
 }
 
-const SERVICES = ['HiveManager', 'HookServer', 'MemoryManager', 'MemoryReflector', 'ControlRegistry', 'CircuitBreaker', 'WorkerWakeWatchdog', 'CostLedgerTotals'];
-const SINGLETONS = ['hive', 'hookServer', 'memory', 'reflector', 'control', 'breaker', 'workerWake', 'costTotals'];
+const SERVICES = ['HiveManager', 'HookServer', 'MemoryReflector', 'ControlRegistry', 'CircuitBreaker', 'WorkerWakeWatchdog', 'CostLedgerTotals'];
+const SINGLETONS = ['hive', 'hookServer', 'reflector', 'control', 'breaker', 'workerWake', 'costTotals'];
 const MAPS = ['ptyToAgent', 'worktreePaths', 'worktreeOrigins', 'worktreeSubdirs', 'liveWorkers', 'preservedWorktrees'];
 
 test('index.ts constructs no per-hive service (the runtime owns them)', () => {
@@ -157,11 +157,10 @@ const SENDER_HELPERS = ['senderHomeSync', 'scopeCtx', 'senderRoster', 'senderPty
 const SENDER_RESOLUTION = new RegExp(`\\b(runtimeForSender|runtimeForSenderReady|${SENDER_HELPERS.join('|')})\\(`);
 
 const SENDER_SCOPED = [
-  'hive:registry', 'hive:renameAgent', 'hive:setAgentHold', 'hive:board', 'hive:tasks', 'hive:log',
+  'hive:registry', 'hive:renameAgent', 'hive:setAgentHold', 'hive:tasks',
   'hive:memory', 'hive:inbox', 'hive:inboxMessages', 'hive:send', 'hive:patchTask',
   'hive:deleteTask', 'hive:patchAgentRole',
-  'hive:memoryStatus', 'hive:searchMemory', 'hive:memoryWakeUp', 'hive:mineNow', 'memory:reflectNow',
-  'hive:agentUsage', 'hive:agentContext', 'hive:agentConversation', 'hive:textSearch', 'tools:status',
+  'hive:agentUsage', 'hive:agentContext', 'hive:agentConversation', 'hive:textSearch',
   'telemetry:usage', 'telemetry:spans', 'telemetry:snapshot',
   'control:setBreakerState', 'control:pause', 'control:autoDelivery', 'control:resume',
   'control:steer', 'control:halt', 'control:snapshot',

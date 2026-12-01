@@ -47,7 +47,7 @@ test('pty:spawn refuses a window whose reload is pending', () => {
 
 test("changeHome move copies the per-repo 'rosters' folder", () => {
   const source = main();
-  assert.match(source, /for \(const sub of \['hive', 'palace', 'roster\.json', 'roster-backups', 'rosters'\]\)/);
+  assert.match(source, /for \(const sub of \['hive', 'roster\.json', 'roster-backups', 'rosters'\]\)/);
 });
 
 test('floor IPC channels are registered in main', () => {

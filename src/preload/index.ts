@@ -190,11 +190,6 @@ export interface ScheduledMission {
 }
 
 /** Circuit-breaker thresholds (Lane A #6.6b). Mirrors src/main/config.ts. */
-export interface KnowledgeGraphConfig {
-  enabled?: boolean;
-  rootPath?: string;
-}
-
 export interface CircuitBreakerConfig {
   enabled?: boolean;
   hardStop?: boolean;
@@ -224,8 +219,6 @@ export interface HarnessConfig {
   /** Per-server consent for the default MCP bundle, keyed by catalog id. Mirrors
    *  src/main/config.ts. */
   mcpDefaults?: { [id: string]: { enabled: boolean } };
-  semanticMemory: boolean;
-  embeddingModel: 'minilm' | 'embeddinggemma';
   missions?: ScheduledMission[];
   opsStandupSeeded?: boolean;
   heartbeatSeeded?: boolean;
@@ -236,8 +229,6 @@ export interface HarnessConfig {
   autoDeliveryPausedAgents?: string[];
   maxTurns?: number;
   circuitBreaker?: CircuitBreakerConfig;
-  /** Enterprise Knowledge Graph (multimodal context for agents). Default OFF. */
-  knowledgeGraph?: KnowledgeGraphConfig;
   /** Terminal theme, mirrored into each agent's per-session Claude settings. */
   terminalTheme?: 'light' | 'dark';
   /** Per-CLI-provider local/self-hosted base URL (Ollama/LM Studio/vLLM, …) for the
@@ -246,54 +237,6 @@ export interface HarnessConfig {
   providerBaseUrls?: Partial<Record<AgentProvider, string>>;
   /** Per-CLI-provider default model slug, used to pre-fill the model picker. */
   providerDefaultModels?: Partial<Record<AgentProvider, string>>;
-}
-
-export interface MemoryStatus {
-  available: boolean;
-  enabled: boolean;
-  active: boolean;
-  initialized: boolean;
-  palacePath: string | null;
-  model: 'minilm' | 'embeddinggemma';
-  bin: string | null;
-}
-
-/** Enterprise Knowledge Graph — corpus status, one document, and a search hit. */
-export interface KnowledgeStatus {
-  enabled: boolean;
-  root: string;
-  docCount: number;
-  chunkCount: number;
-  byModality: Record<string, number>;
-}
-export interface KnowledgeDoc {
-  id: string;
-  title: string;
-  source: string;
-  modality: string;
-  mime: string | null;
-  origExt: string;
-  bytes: number;
-  tags: string[];
-  caption: string | null;
-  chunkCount: number;
-  addedAt: string;
-  extractor: string;
-  truncated: boolean;
-}
-export interface KnowledgeHit {
-  docId: string;
-  title: string;
-  source: string;
-  modality: string;
-  chunkIdx: number;
-  score: number;
-  snippet: string;
-}
-export interface KnowledgeIngestResult {
-  ok: boolean;
-  results: Array<{ ok: boolean; srcPath: string; docId?: string; chunkCount?: number; error?: string }>;
-  error?: string;
 }
 
 export interface DirEntry {
@@ -552,8 +495,8 @@ const api = {
   ensureHarnessHome: (path: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('config:ensureHome', path),
   /** Move THIS floor's hive to another folder (every floor and repo of that
-   *  hive follows; other hives are untouched). 'move' copies the existing hive +
-   *  palace into the new folder (old kept as a safety net); 'fresh' just
+   *  hive follows; other hives are untouched). 'move' copies the existing hive
+   *  into the new folder (old kept as a safety net); 'fresh' just
    *  re-points and bootstraps an empty home. On success the hive's floors
    *  reload (this one included); on failure returns { ok: false, error }. */
   changeHome: (newHome: string, mode: 'move' | 'fresh'): Promise<{ ok: boolean; error?: string }> =>
@@ -602,12 +545,8 @@ const api = {
     ipcRenderer.invoke('git:branch', cwd) as Promise<{ current: string | null; detached: boolean } | { error: string }>,
   gitStatus: (cwd: string) =>
     ipcRenderer.invoke('git:status', cwd) as Promise<GitStatus | { error: string }>,
-  gitLog: (cwd: string, n?: number) =>
-    ipcRenderer.invoke('git:log', cwd, n ?? 50) as Promise<GitCommit[] | { error: string }>,
   gitBranches: (cwd: string) =>
     ipcRenderer.invoke('git:branches', cwd) as Promise<{ local: string[]; remote: string[]; current: string | null } | { error: string }>,
-  gitAheadBehind: (cwd: string) =>
-    ipcRenderer.invoke('git:aheadBehind', cwd) as Promise<{ ahead: number; behind: number; upstream: string | null } | { error: string }>,
   /** Diff one repo-root-relative file: its HEAD content vs its working-tree content.
    *  Path-validated main-side against `cwd`; the renderer only ever gets the two
    *  text sides. Backs the IDE's git-diff (Monaco DiffEditor) view. */
@@ -652,9 +591,7 @@ const api = {
    *  keep running; the orchestrator is told to stop routing work to them. */
   hiveSetAgentHold: (id: string, hold: boolean): Promise<{ ok: boolean; onHold?: boolean; error?: string }> =>
     ipcRenderer.invoke('hive:setAgentHold', id, hold),
-  hiveBoard: (): Promise<string> => ipcRenderer.invoke('hive:board'),
   hiveTasks: (): Promise<unknown> => ipcRenderer.invoke('hive:tasks'),
-  hiveLog: (n?: number): Promise<unknown[]> => ipcRenderer.invoke('hive:log', n ?? 200),
   hiveMemory: (id: string): Promise<string> => ipcRenderer.invoke('hive:memory', id),
   hiveInbox: (id: string): Promise<HiveMessage[]> => ipcRenderer.invoke('hive:inbox', id),
   /** Messages of an agent's inbox by id, pending or already filed under .done. */
@@ -669,9 +606,8 @@ const api = {
   stopWorker: (workerId: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('workers:stop', workerId),
 
-  // ─── Semantic memory (MemPalace CLI) ─────────────────────────────────────
-  memoryStatus: (): Promise<MemoryStatus> => ipcRenderer.invoke('hive:memoryStatus'),
-  /** Which external tools (uv, mempalace, git, each agent engine) are actually
+  // ─── Setup + skills ──────────────────────────────────────────────────────
+  /** Which external tools (git, each agent engine) are actually
    *  present on this machine, with a platform-resolved install command each. */
   toolsStatus: (): Promise<ToolStatus[]> => ipcRenderer.invoke('tools:status'),
   /** Skills already installed for the coding agents on this machine. */
@@ -691,31 +627,6 @@ const api = {
   /** Show a skill's folder in the OS file manager. */
   skillsReveal: (path: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('skills:reveal', path),
-  searchMemory: (query: string, wing?: string): Promise<{ ok: boolean; output: string; error?: string }> =>
-    ipcRenderer.invoke('hive:searchMemory', query, wing),
-  memoryWakeUp: (wing?: string): Promise<{ ok: boolean; output: string; error?: string }> =>
-    ipcRenderer.invoke('hive:memoryWakeUp', wing),
-  mineNow: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('hive:mineNow'),
-  /** Condense agent memory.md files (the janitor's missing half). With an id,
-   *  condense that agent on demand; without, run a full threshold scan. Returns
-   *  the per-agent outcomes ({ id, condensed, reason, oldBytes?, newBytes? }). */
-  reflectNow: (id?: string): Promise<Array<{ id: string; condensed: boolean; reason: string; oldBytes?: number; newBytes?: number }>> =>
-    ipcRenderer.invoke('memory:reflectNow', id),
-
-  // ─── Enterprise Knowledge Graph (multimodal context for agents) ───────────
-  kgStatus: (): Promise<KnowledgeStatus> => ipcRenderer.invoke('kg:status'),
-  kgList: (): Promise<KnowledgeDoc[]> => ipcRenderer.invoke('kg:list'),
-  kgSearch: (query: string, limit?: number): Promise<KnowledgeHit[]> =>
-    ipcRenderer.invoke('kg:search', query, limit),
-  kgGet: (id: string): Promise<{ meta: KnowledgeDoc; text: string } | null> =>
-    ipcRenderer.invoke('kg:get', id),
-  kgRemove: (id: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('kg:remove', id),
-  /** Open an OS file picker and ingest the chosen artifacts in one round-trip. */
-  kgAddFiles: (): Promise<KnowledgeIngestResult> => ipcRenderer.invoke('kg:addFiles'),
-  /** Ingest explicit file paths (e.g. drag-and-drop). */
-  kgIngestFiles: (paths: string[], tags?: string[]): Promise<KnowledgeIngestResult> =>
-    ipcRenderer.invoke('kg:ingestFiles', { paths, tags }),
-
   // ─── Composer attachments (images + files, sent to agents by PATH) ─────────
   /** Open an OS picker for images/files; returns chosen absolute paths + names. */
   attachFiles: (): Promise<
@@ -859,7 +770,7 @@ const api = {
   },
 
   // ─── Reset ─────────────────────────────────────────────────────────────────
-  /** Wipe all hive data + the memory palace, reset config, and relaunch the app
+  /** Wipe all hive data, reset config, and relaunch the app
    *  into onboarding. The process exits, so this promise never resolves. */
   resetAll: (): Promise<void> => ipcRenderer.invoke('app:resetAll'),
 

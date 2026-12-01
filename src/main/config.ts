@@ -135,10 +135,10 @@ export const COMPACT_MAINTENANCE_MISSION: ScheduledMission = {
 const LEGACY_COMPACT_MAINTENANCE_INTERVAL_MS = 3_600_000;
 
 /** Keys of removed features: spending caps (subscription-only switch), the
- *  voice features (Free Flow, Realtime), the office themes and the
- *  Organisation trigger. */
+ *  voice features (Free Flow, Realtime), the office themes, the
+ *  Organisation trigger, MemPalace semantic memory and the Knowledge Graph. */
 const REMOVED_CONFIG_KEY =
-  /^(?:costCap\w*|agentToken\w*|defaultWorkerTokenCap|freeflow\w*|groqApiKey|realtime\w*|tvShowOffices|officeTheme|orgTrigger)$/;
+  /^(?:costCap\w*|agentToken\w*|defaultWorkerTokenCap|freeflow\w*|groqApiKey|realtime\w*|tvShowOffices|officeTheme|orgTrigger|semanticMemory|embeddingModel|knowledgeGraph|kgCliPath)$/;
 
 /** Circuit-breaker thresholds (Lane A #6.6b). The breaker runs inside the
  *  heartbeat beat, so it only ticks when the heartbeat is enabled. Trip
@@ -157,18 +157,6 @@ export interface CircuitBreakerConfig {
   errorStormLimit?: number;
   /** Output-token velocity (tokens/min, diffed across beats) before tripping. */
   tokenVelocityPerMin?: number;
-}
-
-/** Enterprise Knowledge Graph (multimodal context store + agent access tool).
- *  The user ingests their own documents/images/PDFs; agents query them on demand
- *  via the `kg` CLI. Opt-in like the heartbeat feature — `enabled` gates
- *  everything (no env injected, no prompt line, no store touched when off). See
- *  docs/design/knowledge-graph.md. */
-export interface KnowledgeGraphConfig {
-  /** Master switch. Default false = zero behaviour change (the feature is dark). */
-  enabled?: boolean;
-  /** Override the store location. Unset = <userData>/knowledge. */
-  rootPath?: string;
 }
 
 export interface HarnessConfig {
@@ -220,10 +208,6 @@ export interface HarnessConfig {
    *  Seeded from MCP_CATALOG (safe-readonly ON, write/secret OFF); the user flips
    *  these in Settings. A server is wired into an agent only when enabled here. */
   mcpDefaults?: { [id: string]: { enabled: boolean } };
-  /** Enable semantic memory (MemPalace CLI). No-op if mempalace isn't installed. */
-  semanticMemory: boolean;
-  /** Embedding model for the palace: lightweight 'minilm' or multilingual 'embeddinggemma'. */
-  embeddingModel: 'minilm' | 'embeddinggemma';
   /** Recurring auto-dispatch missions handled by the scheduler. */
   missions?: ScheduledMission[];
   /** One-time guard: has the built-in hourly ops standup been seeded into an
@@ -258,8 +242,6 @@ export interface HarnessConfig {
   integrations?: IntegrationRecord[];
   /** Circuit-breaker thresholds (Lane A #6.6b). Unset = conservative defaults. */
   circuitBreaker?: CircuitBreakerConfig;
-  /** Enterprise Knowledge Graph (multimodal context for agents). Default OFF. */
-  knowledgeGraph?: KnowledgeGraphConfig;
   /** Fire native desktop notifications on agent lifecycle events (idle finish / waiting for input). */
   notifications?: boolean;
   /** Opt-in "strong keep-alive": while ≥1 agent PTY is live, escalate the power
@@ -337,8 +319,6 @@ const DEFAULTS: HarnessConfig = {
   maxConcurrentWorkers: 4,
   workerIdleTimeoutMinutes: 20,
   integrations: [],
-  semanticMemory: true,
-  embeddingModel: 'minilm',
   missions: [OPS_STANDUP_MISSION],
   notifications: false,
   strongKeepalive: false,
@@ -356,12 +336,7 @@ const DEFAULTS: HarnessConfig = {
   reflectByteTriggerPct: 50,
   reflectSectionTrigger: 50,
   reflectRecentKeep: 12,
-  reflectMinBytes: 16_384,
-  // Enterprise Knowledge Graph — opt-in; dark until the user enables it.
-  // v0.3.4 fix: default OFF, matching the field's own documentation ("Default
-  // OFF / dark until enabled") — the true default contradicted it. Existing
-  // installs keep their persisted value.
-  knowledgeGraph: { enabled: false }
+  reflectMinBytes: 16_384
 };
 
 function configPath(): string {

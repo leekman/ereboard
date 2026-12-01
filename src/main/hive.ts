@@ -188,11 +188,12 @@ function shortRand(): string {
   return randomBytes(3).toString('hex');
 }
 
-/** Non-memory files `mempalace mine` must not ingest (Claude Code hooks config,
- *  cursor, raw inbox/outbox JSON). `mempalace mine` honors .gitignore, so we drop
- *  one in each agent dir; written on birth here and refreshed by the mine loop.
+/** Files kept out of the hive's git history: the Claude Code hooks config, the
+ *  cursor, raw inbox/outbox JSON. Dropped as a .gitignore in each agent dir;
+ *  written on birth (ensureAgent) and refreshed for every agent, running or not,
+ *  once per process (untrackCodexHomes).
  *
- *  `.codex/` is here for a second reason as well, and it is the load-bearing one:
+ *  `.codex/` is the load-bearing line:
  *  a Codex worker's CODEX_HOME lives INSIDE its agent dir (see installCodexHooks —
  *  Codex can only be given hooks through a config.toml in its own home, so it
  *  cannot share the user's ~/.codex). Codex then fills that folder with full
@@ -206,16 +207,16 @@ function shortRand(): string {
 const PROXY_BIND_ATTEMPTS = 3;
 const PROXY_BIND_BACKOFF_MS = [250, 750];
 
-const MINE_IGNORE_LINES = ['settings.json', 'cursor.json', 'inbox/', 'outbox/', '.codex/'];
+const AGENT_GITIGNORE_LINES = ['settings.json', 'cursor.json', 'inbox/', 'outbox/', '.codex/'];
 
 /** Idempotently ensure `<agentDir>/.gitignore` excludes the non-memory files.
  *  Append-only: writes only the missing lines, leaving any existing entries. */
-function ensureMineIgnore(agentDir: string): void {
+function ensureAgentGitignore(agentDir: string): void {
   const path = join(agentDir, '.gitignore');
   let existing = '';
   try { if (existsSync(path)) existing = readFileSync(path, 'utf8'); } catch { return; }
   const have = new Set(existing.split('\n').map((l) => l.trim()));
-  const missing = MINE_IGNORE_LINES.filter((l) => !have.has(l));
+  const missing = AGENT_GITIGNORE_LINES.filter((l) => !have.has(l));
   if (missing.length === 0) return;
   const prefix = existing && !existing.endsWith('\n') ? existing + '\n' : existing;
   try { writeFileSync(path, prefix + missing.join('\n') + '\n', 'utf8'); } catch { /* best-effort */ }
@@ -652,14 +653,6 @@ export class HiveManager {
   async ensureAgent(
     meta: AgentMeta,
     opts: {
-      semanticMemory?: boolean;
-      knowledgeGraph?: boolean;
-      /** ABSOLUTE path to the Knowledge-Graph CLI (`knowledge.env().KG_CLI`), baked
-       *  into the agent's prompt instead of a `$KG_CLI` shell reference — `$VAR` is
-       *  POSIX-only and expands to nothing under cmd.exe/PowerShell, so the KG
-       *  instructions were unusable on Windows. Optional: undefined degrades to the
-       *  old env-var spelling. */
-      kgCliPath?: string;
       theme?: 'light' | 'dark';
       /** Consent state for the default-MCP bundle (W3). Threaded from the live
        *  HarnessConfig by the caller; undefined → catalog defaults apply. */
@@ -668,9 +661,8 @@ export class HiveManager {
        *  copied into the agent's `.claude/skills/` per spawn; undefined or missing
        *  is a no-op (tolerated until Kili populates the resource dir). */
       skillsDir?: string;
-      /** Extra directories the agent's sandbox may write (e.g. the shared
-       *  MemPalace dir, which `mempalace` mutates). Absolute paths; ignored
-       *  for providers without a sandbox. */
+      /** Extra directories the agent's sandbox may write. Absolute paths;
+       *  ignored for providers without a sandbox. */
       extraWritableDirs?: string[];
       /** A proxy-tier CLI's upstream base URL (the user's configured local
        *  endpoint), handed in per spawn so the caller never has to set it on
@@ -709,7 +701,7 @@ export class HiveManager {
     if (!existsSync(memory)) {
       writeFileSync(memory, `# Memory — ${meta.name} (${meta.id})\n\n_Append durable facts, decisions, and context below._\n`, 'utf8');
     }
-    ensureMineIgnore(dir); // keep settings.json / cursor / messages out of mempalace's index
+    ensureAgentGitignore(dir); // keep settings.json / cursor / messages / .codex out of the hive's git
     const cursor = join(dir, 'cursor.json');
     if (!existsSync(cursor)) this.writeJson(cursor, { lastProcessed: null });
 
@@ -750,8 +742,8 @@ export class HiveManager {
       HIVE_ROOT: root,
       AGENT_DIR: dir
     };
-    // The bundled-node launcher, so an agent can run the hive's .cjs helpers (KG
-    // CLI) even when `node` is not on its PATH. Invoking the
+    // The bundled-node launcher, so an agent can run the hive's .cjs helpers
+    // even when `node` is not on its PATH. Invoking the
     // Electron binary directly would open a second app window, so this must stay
     // the wrapper path and never process.execPath.
     //
@@ -790,7 +782,7 @@ export class HiveManager {
     if (!isHiveAwareProvider(meta.provider)) {
       const preset = providerPreset(meta.provider ?? 'claude');
       const flag = preset.initialPromptFlag;
-      const prompt = this.injectedPrompt(meta, dir, root, opts.semanticMemory ?? false, opts.knowledgeGraph ?? false, opts.kgCliPath);
+      const prompt = this.injectedPrompt(meta, dir, root);
       // agy, codex, and grok expose a Claude-style lifecycle-hook surface, so each
       // gets the SAME live status + Stop→inbox-drain Claude does — selected by the
       // preset's `hookBridge`. agy needs a translating shim (its hook stdin/stdout
@@ -936,7 +928,7 @@ export class HiveManager {
     const args: string[] = [];
     if (!claudeProvider) return { args, env };
 
-    args.push('--append-system-prompt', this.injectedPrompt(meta, dir, root, opts.semanticMemory ?? false, opts.knowledgeGraph ?? false, opts.kgCliPath));
+    args.push('--append-system-prompt', this.injectedPrompt(meta, dir, root));
 
     // Phase 1 — autonomy: attach lifecycle hooks via --settings (no edits to the
     // user's repo) so the agent reports activity and drains its inbox on Stop.
@@ -1464,8 +1456,8 @@ export class HiveManager {
    * The system-prompt prefix injected into every spawn via --append-system-prompt.
    *
    * 🔒 PROMPT-CACHE INVARIANT — keep this prefix VOLATILE-FREE. It interpolates
-   * only values stable for an agent's whole lifetime (name, id, dir, root,
-   * semanticMemory). Do NOT add dates, UUIDs, counters, board/registry state, or
+   * only values stable for an agent's whole lifetime (name, id, dir, root).
+   * Do NOT add dates, UUIDs, counters, board/registry state, or
    * any `Date.now()`-derived text here: a prefix that changes per spawn defeats
    * Anthropic's prompt cache (re-priming the whole system prompt every turn).
    * Volatile context belongs on the live channels — the inbox (hive messages) and
@@ -1474,7 +1466,7 @@ export class HiveManager {
    * 🪟 NO SHELL SYNTAX. Every path and command here is written the way the AGENT
    * will actually type it, on the platform it is running on. That rules out two
    * habits that were silently Windows-only breakage:
-   *  - `$VAR` — POSIX-only. Under cmd.exe `$HIVE_NODE`/`$KG_CLI` expand to nothing
+   *  - `$VAR` — POSIX-only. Under cmd.exe `$HIVE_NODE` expands to nothing
    *    and under PowerShell to an undefined variable, so those instructions were
    *    dead on every Windows floor. Bake the ABSOLUTE resolved path instead: it is
    *    platform-independent, needs no expansion, and stays prompt-cache-stable.
@@ -1485,10 +1477,7 @@ export class HiveManager {
   private injectedPrompt(
     meta: AgentMeta,
     dir: string,
-    root: string,
-    semanticMemory: boolean,
-    knowledgeGraph: boolean,
-    kgCliPath?: string
+    root: string
   ): string {
     // Native-separator path helpers — see the 🪟 note above.
     const inDir = (...parts: string[]): string => join(dir, ...parts);
@@ -1503,21 +1492,6 @@ export class HiveManager {
       : '';
     const ctxLine = 'LIVE CONTEXT: each agent row in the LIVE ROSTER carries a `ctx NN%` tag — its live context-window occupancy. Treat it as the real headroom signal when routing: prefer an agent with a LOW `ctx` for a big task; treat a HIGH `ctx` (near 100%) as busy rather than idle, even if the cumulative token count looks modest.';
 
-    const memoryLine = semanticMemory
-      // The palace location is named, not spelled as `$MEMPALACE_PALACE_PATH`:
-      // `mempalace` reads that env var itself, and the POSIX `$` form was noise
-      // (or an empty expansion) for a Windows agent that tried to use it literally.
-      ? 'Semantic memory: the whole hive shares a searchable MemPalace at the path in your MEMPALACE_PALACE_PATH environment variable. To recall relevant past knowledge across the team, run `mempalace search "<query>"`; run `mempalace wake-up` at the start of a task for a memory digest. Your notes in memory.md are mined into the palace automatically — write durable facts there.'
-      : '';
-    // Enterprise Knowledge Graph (opt-in). Volatile-free: the bundled-node launcher
-    // and the KG CLI are both fixed absolute paths for an install, so baking them
-    // keeps the prefix prompt-cache-stable while making the command runnable in
-    // cmd.exe/PowerShell as well as a POSIX shell.
-    const hiveNode = this.nodeCommand();
-    const kgCli = kgCliPath || (process.platform === 'win32' ? '%KG_CLI%' : '$KG_CLI');
-    const knowledgeLine = knowledgeGraph
-      ? `Enterprise knowledge: this organisation has a private Knowledge Graph of its own documents, policies, and business context. When a task needs that context — company-specific facts, house style, internal processes — query it instead of guessing: run \`"${hiveNode}" "${kgCli}" search "<query>"\` for ranked passages, \`"${hiveNode}" "${kgCli}" list\` to see what is available, and \`"${hiveNode}" "${kgCli}" get <id>\` for a full document. (That first path is the harness's bundled Node — use it instead of bare \`node\`, which may not be on your PATH.)`
-      : '';
     // Item 13: state the build. Agents had no way to tell which version, or even
     // which KIND of build, they were running inside, so anything that varies
     // between a packaged app and a local dev run (umask being the one that bit
@@ -1556,8 +1530,6 @@ export class HiveManager {
       INBOX_NUDGE_PROTOCOL,
       meta.isGod ? GOD_INBOX_REPORT : '',
       guardrailsLine,
-      memoryLine,
-      knowledgeLine,
       godLine,
       spawnQueueLine,
       runtimeLine,
@@ -2721,8 +2693,7 @@ export class HiveManager {
    * record (those carry user.email / account / org / hashed-user-id). The sample
    * is PII-free by construction upstream (the provider's normalize step), so we
    * add no redaction here; we just must not widen what we write. The file lives
-   * at the hive ROOT, so `mempalace mine` (which only scans per-agent dirs) never
-   * ingests it — no palace noise, no MINE_IGNORE entry needed.
+   * at the hive ROOT, outside every agent dir.
    *
    * Like appendLog: append to disk now (durable immediately), let it ride the
    * next natural commit. Best-effort — never throws into the beat.
@@ -2825,8 +2796,7 @@ export class HiveManager {
    * predates that ignore line goes on committing every SQLite and transcript
    * revision exactly as before — the .gitignore reads as a fix while the repo
    * keeps growing. This closes that: once per process, refresh every agent's
-   * ignore file (agents that are not running never pass through spawn, and the
-   * mine loop only reaches them if mempalace is installed) and drop any tracked
+   * ignore file (agents that are not running never pass through spawn) and drop any tracked
    * `.codex` path from the index. The files stay on disk, so `codex --resume`
    * is unaffected; only their history stops.
    */
@@ -2836,7 +2806,7 @@ export class HiveManager {
     const agentsDir = join(root, 'agents');
     if (!existsSync(agentsDir)) return;
     try {
-      for (const id of readdirSync(agentsDir)) ensureMineIgnore(join(agentsDir, id));
+      for (const id of readdirSync(agentsDir)) ensureAgentGitignore(join(agentsDir, id));
     } catch { /* best-effort */ }
     // Probe before mutating: `rm --cached` on a clean repo would still rewrite
     // the index on every launch, and this runs inside the commit retry path.
@@ -3043,17 +3013,6 @@ OFF by default, because every worker you start spends tokens nobody approved. Wh
 request is NOT failed or deleted, it waits in \`spawn-requests/\` and runs if the operator turns it on.
 If a request of yours has sat there without moving, that is why, and it is a decision to raise with the
 human rather than retry. Route work to an agent already on the floor first either way.
-
-## Semantic memory (optional — when \`mempalace\` is installed)
-When \`MEMPALACE_PALACE_PATH\` is set in your environment, the hive shares a
-searchable MemPalace and you have the \`mempalace\` CLI:
-- \`mempalace search "<query>"\` — recall relevant past knowledge across the whole
-  team by meaning (not just keywords). Add \`--wing <agent-id>\` to scope to one
-  agent, \`--results N\` to widen.
-- \`mempalace wake-up\` — a short digest of what matters, good at the start of a task.
-
-Your \`memory.md\` is mined into the palace automatically, so the durable facts you
-write there become searchable by every agent. You don't run \`mine\` yourself.
 `;
 
 const GENERATED_HIVE_DOCS = [

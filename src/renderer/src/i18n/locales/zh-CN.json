@@ -178,7 +178,6 @@
   },
   "sidebar": {
     "terminal": "终端",
-    "git": "Git",
     "messages": "消息",
     "traces": "追踪"
   },
@@ -298,13 +297,12 @@
       "agentsModels": "智能体与模型",
       "autonomyBudgets": "自主权与预算",
       "connections": "连接",
-      "memoryKnowledge": "记忆与知识",
       "storage": "存储"
     },
     "changeHome": {
       "newHome": "新的主文件夹",
       "moveTitle": "迁移现有数据（推荐）",
-      "moveDesc": "把该 harness 的 hive（每个智能体、记忆、任务）和语义记忆宫殿复制到新文件夹。旧文件夹原样保留，作为之后可删除的备份。",
+      "moveDesc": "把该 harness 的 hive（每个智能体、记忆、任务）复制到新文件夹。旧文件夹原样保留，作为之后可删除的备份。",
       "freshTitle": "全新开始",
       "freshDesc": "让 harness 指向新的（空）文件夹。现有数据保留在旧文件夹中，只是不再使用。"
     },
@@ -328,7 +326,7 @@
       "language": "语言",
       "languageDesc": "选择应用界面的语言。默认英文。",
       "dangerZone": "危险区",
-      "dangerDesc": "重置会抹掉 {{godName}} 的记忆、整个 hive（每个智能体、消息、任务和看板）、语义记忆宫殿以及所有设置——然后带你回到新手引导。",
+      "dangerDesc": "重置会抹掉 {{godName}} 的记忆、整个 hive（每个智能体、消息、任务和看板）以及所有设置——然后带你回到新手引导。",
       "resetStartOver": "重置并重新开始",
       "arabicTerminal": "终端中的阿拉伯语 / RTL 文本",
       "arabicTerminalDesc": "用浏览器的文本引擎渲染终端，让阿拉伯语正确连写并从右向左阅读（xterm 自身没有双向文本支持）。关闭则使用 GPU 渲染器：更快，但无法处理从右向左的文本。对已打开和新开的终端同时生效。",
@@ -363,18 +361,6 @@
       "killOnTrip": "触发即终止",
       "steerFirst": "先引导",
       "saved": "已保存"
-    },
-    "memory": {
-      "semanticMemory": "语义记忆",
-      "crossSession": "跨会话回忆",
-      "crossSessionDesc": "智能体的 markdown 记忆建立索引以便即时搜索。嵌入模型位于记忆面板中。",
-      "kg": "知识图谱",
-      "kgTitle": "企业知识库",
-      "kgDesc": "添加你的文档、图片和 PDF；智能体可通过 kg 工具按需查询。",
-      "adding": "添加中…",
-      "addFiles": "添加文件…",
-      "docCount": "已索引 {{count}} 个文档",
-      "docCountPlural": "已索引 {{count}} 个文档"
     },
     "saved": "已保存",
     "saving": "保存中…",
@@ -436,8 +422,6 @@
       "human": "问我",
       "triggers": "触发器",
       "memory": "记忆",
-      "graph": "图谱",
-      "activity": "动态",
       "skills": "技能",
       "workers": "工人"
     },
@@ -483,21 +467,8 @@
     "textSearch": "文本搜索（看板、任务、记忆）",
     "textSearchPlaceholder": "在 hive 文件中查找精确文本…",
     "nothingMatched": "没有匹配项。",
-    "searchNoMatch": "还没有匹配项。",
-    "semanticSearch": "语义搜索（记忆宫殿）",
-    "semanticPlaceholder": "hive 知道些什么关于…",
     "memoryFile": "记忆文件",
     "noMemory": "尚未记录记忆。",
-    "activity": "动态",
-    "nothingYet": "暂无内容。",
-    "board": "看板",
-    "boardEmpty": "看板为空。",
-    "logSpawn": "生成了 {{name}}",
-    "logMessage": "{{from}} → {{to}}：{{subject}}",
-    "logDrain": "{{agent}} 处理了 {{count}} 条消息",
-    "logEscalate": "升级给人类：{{subject}}",
-    "logApprovalGranted": "批准通过",
-    "logApprovalDenied": "批准被拒",
     "fleetTokens": "Σ {{value}} tok",
     "fleetInputs": "输入 {{value}}（缓存 {{pct}}%）",
     "fleetRate": "{{value}} tok/分",
@@ -658,12 +629,12 @@
         },
         "memory": {
           "label": "长期记忆",
-          "desc": "每个智能体都记笔记，汇聚成一个共享、可搜索的记忆宫殿。",
+          "desc": "每个智能体都用 Markdown 记笔记，你可以浏览和搜索。",
           "descPlain": "智能体会记住自己做过的事，不必每次都从零开始。"
         },
         "commandCenter": {
           "label": "命令中心",
-          "desc": "终端 · 楼层 · 记忆 · 动态 · 任务 · 触发器，一个控制面搞定。",
+          "desc": "终端 · 楼层 · 记忆 · 任务 · 触发器，一个控制面搞定。",
           "descPlain": "一个仪表盘，查看工作进度、智能体的记忆、任务和触发器。"
         },
         "guardrails": {
@@ -768,10 +739,6 @@
       "prerequisites": {
         "title": "前置条件",
         "blurb": "其他一切所依赖的基础。"
-      },
-      "memory": {
-        "title": "记忆层",
-        "blurb": "跨你所有智能体所学内容的语义回忆。"
       },
       "engine": {
         "title": "智能体引擎",
@@ -880,23 +847,8 @@
   },
   "gitTab": {
     "notARepo": "不是 git 仓库。",
-    "notARepoHint": "在智能体的终端里运行 git init。",
-    "detachedHead": "游离 HEAD",
-    "refresh": "刷新",
-    "sectionStatus": "状态",
-    "sectionBranches": "分支",
-    "sectionLog": "日志",
-    "staged": "已暂存",
-    "changes": "更改",
-    "untracked": "未跟踪",
     "clean": "工作区干净",
-    "noCommits": "尚无提交",
-    "modified": "已修改",
-    "added": "已添加",
-    "deleted": "已删除",
-    "renamed": "已重命名",
-    "unmerged": "未合并",
-    "copyPath": "复制路径"
+    "noCommits": "尚无提交"
   },
   "fullscreenTerminal": {
     "showAgentList": "显示智能体列表",
@@ -915,29 +867,6 @@
     "openIdeAria": "打开 IDE",
     "openTerminalTip": "在 {{cwd}} 中打开你的系统终端应用 —— 位于该智能体文件夹中的普通 shell，与该智能体自己的终端相互独立。",
     "openTerminalAria": "在该智能体的文件夹中打开系统终端"
-  },
-  "memoryPanel": {
-    "pill": "🧠 记忆",
-    "pillActive": "🧠 记忆",
-    "openTitle": "搜索你的智能体积累的共享记忆",
-    "title": "HIVE 记忆",
-    "intro": "你的智能体跨会话记住的内容，彼此共享。按语义搜索，而不只是精确匹配关键词。",
-    "notSetUp": "未设置",
-    "onReady": "开 · 就绪",
-    "onGettingReady": "开 · 准备中…",
-    "turnOff": "关闭",
-    "turnOn": "开启",
-    "notInstalled": "语义搜索尚未安装。",
-    "setUpInPrereqs": "在前置条件中设置 →",
-    "plainNotesStill": "没有它，智能体仍然会记普通笔记。",
-    "searchLanguage": "搜索语言",
-    "modelFast": "快速",
-    "modelFastDetail": "仅英文 · 约 90 MB",
-    "modelMultilingual": "多语言",
-    "modelMultilingualDetail": "所有语言 · 约 300 MB",
-    "searchPlaceholder": "按语义搜索…",
-    "nothingMatched": "还没有匹配项。",
-    "searchFailed": "无法搜索"
   },
   "threads": {
     "noSubject": "（无主题）",
@@ -999,23 +928,6 @@
     "preserved": "保留的工作树（{{count}}）",
     "preservedIntro": "已完成工人的工作树中保留着未整合的工作——保留（绝不自动丢弃），并在工作合入其基础分支后自动回收。",
     "keptAgo": "{{age}} 前保留"
-  },
-  "memoryGraph": {
-    "topics": "主题",
-    "refresh": "刷新",
-    "readingMemory": "正在读取记忆…",
-    "topicsShown": "显示 {{shown}} / {{total}} 个主题",
-    "loadingMemory": "正在加载记忆…",
-    "messageLinks": "{{count}} 条消息连接",
-    "knowsAbout": "{{a}} 知道关于「{{b}}」",
-    "messagesLast": "{{count}} 条消息 · 最近：{{act}}",
-    "noMemory": "尚未记录记忆。",
-    "legendRequest": "请求",
-    "legendQuery": "询问",
-    "legendPropose": "提议",
-    "legendAgreeDone": "同意/完成",
-    "legendRefuse": "拒绝",
-    "legendInformTopic": "告知/主题"
   },
   "integrations": {
     "errLabel": "请给它一个名称。",

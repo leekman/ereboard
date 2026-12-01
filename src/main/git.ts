@@ -51,12 +51,6 @@ export interface GitCommit {
   time: number; // unix seconds
   refs: string[]; // branch/tag refs
 }
-export interface GitAheadBehind {
-  ahead: number;
-  behind: number;
-  upstream: string | null;
-}
-
 export async function getBranch(cwd: string): Promise<GitBranchInfo | { error: string }> {
   const head = await runGit(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
   if (!head.ok) return { error: head.error };
@@ -96,30 +90,6 @@ export async function getStatus(cwd: string): Promise<GitStatus | { error: strin
   };
 }
 
-export async function getLog(cwd: string, n: number): Promise<GitCommit[] | { error: string }> {
-  const sep = '\x1e';   // record separator
-  const fsep = '\x1f';  // field separator
-  const fmt = ['%H', '%P', '%s', '%an', '%at', '%D'].join(fsep) + sep;
-  const res = await runGit(cwd, ['log', '--all', `--max-count=${n}`, `--pretty=format:${fmt}`]);
-  if (!res.ok) return { error: res.error };
-  const out: GitCommit[] = [];
-  for (const rec of res.stdout.split(sep)) {
-    if (!rec.trim()) continue;
-    const [sha, parents, subject, author, atime, refs] = rec.split(fsep);
-    if (!sha) continue;
-    out.push({
-      sha,
-      shortSha: sha.slice(0, 7),
-      parents: parents.split(' ').filter(Boolean),
-      subject: subject ?? '',
-      author: author ?? '',
-      time: parseInt(atime, 10) || 0,
-      refs: (refs ?? '').split(', ').map(s => s.trim()).filter(Boolean)
-    });
-  }
-  return out;
-}
-
 export async function getBranches(cwd: string): Promise<{
   local: string[]; remote: string[]; current: string | null;
 } | { error: string }> {
@@ -137,16 +107,6 @@ export async function getBranches(cwd: string): Promise<{
     else local.push(name);
   }
   return { local, remote, current };
-}
-
-export async function getAheadBehind(cwd: string): Promise<GitAheadBehind | { error: string }> {
-  const up = await runGit(cwd, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
-  if (!up.ok) return { ahead: 0, behind: 0, upstream: null };
-  const upstream = up.stdout.trim();
-  const ab = await runGit(cwd, ['rev-list', '--left-right', '--count', `HEAD...${upstream}`]);
-  if (!ab.ok) return { error: ab.error };
-  const [ahead, behind] = ab.stdout.trim().split('\t').map(n => parseInt(n, 10) || 0);
-  return { ahead, behind, upstream };
 }
 
 /** Best-effort detect: is `cwd` actually a git repo? */
@@ -364,7 +324,7 @@ export function isSafeRev(rev: string): boolean {
   return rev.length > 0 && rev.length <= 256 && !rev.startsWith('-') && /^[0-9A-Za-z._/^~@{}-]+$/.test(rev);
 }
 
-/** Full-history DAG page for the commit graph. Same record shape as getLog but
+/** Full-history DAG page for the commit graph. Records are
  *  topologically ordered (the graph layout assumes it) and pageable. Run this
  *  against mainRepoRoot(cwd) so every agent worktree branch appears. */
 export async function getLogGraph(cwd: string, n: number, skip = 0): Promise<GitCommit[] | { error: string }> {

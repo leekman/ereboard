@@ -4,8 +4,7 @@
  * The agent-facing text the hive injects has to be runnable BY THE AGENT, on the
  * platform the agent is running on. Two habits were silently Windows-only breakage:
  *
- *  - POSIX `$VAR` references (`"$HIVE_NODE" "$KG_CLI" search …`, the KG
- *    command). Under cmd.exe `$FOO` expands to nothing and under PowerShell to an
+ *  - POSIX `$VAR` references (`"$HIVE_NODE" …`). Under cmd.exe `$FOO` expands to nothing and under PowerShell to an
  *    undefined variable, so those instructions were dead on every Windows floor.
  *  - String-concatenated separators (`${dir}/inbox/`), which told a Windows agent
  *    to read `C:\Users\x\hive\agents\god-1/inbox/`.
@@ -25,15 +24,13 @@ const loadTs = require('./load-ts.cjs');
 const { HiveManager } = loadTs('src/main/hive.ts');
 const { argsToCommandLine } = require('node-pty/lib/windowsPtyAgent.js');
 
-const KG_CLI = path.join('/Applications', 'Ereboard.app', 'Contents', 'Resources', 'kg.cjs');
-
 async function floor(t, opts = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'md-winprompt-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const hive = new HiveManager(() => home);
   const inj = await hive.ensureAgent(
     { id: 'god-1', name: 'Durin', provider: opts.provider ?? 'claude', cwd: home, isGod: true },
-    { semanticMemory: true, knowledgeGraph: true, kgCliPath: KG_CLI, ...(opts.injectOpts ?? {}) }
+    { ...(opts.injectOpts ?? {}) }
   );
   return { home, hive, inj, dir: path.join(home, 'hive', 'agents', 'god-1'), root: path.join(home, 'hive') };
 }
@@ -48,25 +45,9 @@ function promptOf(inj) {
 test('no POSIX shell variables survive into agent-facing text', async (t) => {
   const { inj } = await floor(t);
   const prompt = promptOf(inj);
-  for (const dead of ['$HIVE_NODE', '$KG_CLI', '$KG_ROOT', '$MEMPALACE_PALACE_PATH']) {
+  for (const dead of ['$HIVE_NODE']) {
     assert.ok(!prompt.includes(dead), `${dead} expands to nothing under cmd.exe/PowerShell`);
   }
-});
-
-test('the knowledge-graph command carries absolute paths, not variables', async (t) => {
-  const { inj, hive } = await floor(t);
-  const prompt = promptOf(inj);
-  assert.ok(prompt.includes(`"${hive.nodeCommand()}" "${KG_CLI}" search`), 'runnable as written');
-  assert.ok(path.isAbsolute(hive.nodeCommand()), 'the bundled-node launcher is baked absolute');
-});
-
-test('the KG line degrades to the env-var spelling when no path is supplied', async (t) => {
-  // Never emit a broken command: with no resolved CLI path we fall back to the
-  // old spelling rather than interpolating `undefined` into the instruction.
-  const { inj } = await floor(t, { injectOpts: { kgCliPath: undefined } });
-  const prompt = promptOf(inj);
-  assert.ok(!prompt.includes('undefined'));
-  assert.ok(prompt.includes(process.platform === 'win32' ? '%KG_CLI%' : '$KG_CLI'));
 });
 
 test('protocol paths use native separators the agent can actually use', async (t) => {

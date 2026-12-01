@@ -53,8 +53,6 @@ stream, retrieval, reflection, and planning.
    SQLite FTS index when keyword recall isn't enough. A heavyweight vector layer
    (Letta/Mem0/Zep) is *not* needed at 5–15 agents and is architecturally wrong
    here (they want to own the agent runtime; our runtime is the `claude` CLI).
-   Optional future upgrade: **MemPalace over MCP** (validate its retrieval first —
-   its public benchmarks are overstated per independent audit).
 5. **Autonomous loop = `Stop` hook.** An agent that finishes drains its inbox via
    a `Stop` hook that returns `{"decision":"block","reason":…}` to keep it
    working, guarded by `stop_hook_active` to prevent infinite loops.
@@ -71,7 +69,7 @@ hive/
   registry.json          # roster: every agent, role, capabilities, status, seat
   board.md               # shared blackboard / co-authored plans
   tasks.json             # task ledger (id, assignee, spec, status, result ref)
-  log.jsonl              # append-only event feed (drives the UI activity stream)
+  log.jsonl              # append-only event feed (read by the god's heartbeat)
   agents/<agentId>/
     identity.md          # who am I, my role, my capabilities  (read at start)
     memory.md            # my long-term memory  (I read at start, append as I learn)
@@ -181,16 +179,11 @@ is the primary control surface — tune the prompt, not the code.
   there is no separate approval queue — human-in-the-loop is native to each
   agent's Claude Code session (permission prompts, approvable remotely from a
   phone). Idle agents are woken when they hold unread inbox messages.
-- **Phase 3 — Semantic memory** ✅ (CLI integration): `memory.ts` wraps the
-  **MemPalace CLI** (not MCP, by decision). The harness keeps one shared palace
-  under `harnessHome`, points every agent's `MEMPALACE_PALACE_PATH` at it, mines
-  each agent's `memory.md` into its own wing (mtime-gated), and agents recall via
-  `mempalace search` / `wake-up`. Detect-and-degrade: a no-op when `mempalace`
-  isn't installed (markdown memory still works). Default model `minilm` (light,
-  for low-RAM Macs); `embeddinggemma` is the multilingual opt-in. A `MemoryPanel`
-  lets the human search the same palace.
-  - *Still open*: reflection/summarization to bound `memory.md`; needs a live
-    `mempalace` install to validate retrieval end-to-end.
+- **Phase 3 — Memory condensation** ✅: `reflect.ts` bounds each agent's
+  `memory.md` (pinned facts + rolling summary + newest sections, via Haiku).
+  The semantic-memory layer (MemPalace CLI) was removed: it was never installed
+  in practice, so it was a silent no-op. The Command Center's Memory tab keeps
+  full-text search and each agent's `memory.md`.
 
 ---
 

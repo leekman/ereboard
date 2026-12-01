@@ -6,7 +6,6 @@ import { useHive } from '@/hooks/useHive';
 import { useGodNameSync } from '@/i18n/useGodNameSync';
 import { useDirectionSync } from '@/i18n/useDirection';
 import { useArabicTerminalSync } from '@/terminal/useArabicTerminalSync';
-import { MEMORY_OVERLAY_HOST_ID } from '@/components/MemoryPanel';
 import { AgentDetailPanel } from '@/components/AgentDetailPanel';
 import { AgentStrip } from '@/components/AgentStrip';
 import { AddAgentModal } from '@/components/AddAgentModal';
@@ -528,9 +527,8 @@ export function App() {
           defaultWidth={AGENT_COLUMN_DEFAULT}
         />}
 
-        {/* RIGHT — the selected agent's terminal, full remaining width, or an empty state.
-            Also hosts the OPEN memory panel as an overlay (its pill sits in the column footer). */}
-        <div id={MEMORY_OVERLAY_HOST_ID} style={{
+        {/* RIGHT — the selected agent's terminal, full remaining width, or an empty state. */}
+        <div style={{
           flex: 1, minWidth: 0, minHeight: 0,
           padding: 16,
           position: 'relative',

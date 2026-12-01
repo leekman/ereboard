@@ -25,8 +25,8 @@ const { harnessKey } = loadTs('src/main/harnessKey.ts');
 
 const posixOnly = { skip: process.platform === 'win32' ? 'named pipes have no socket file' : false };
 
-// No mempalace / Haiku calls from tests: semantic memory and reflection off.
-const CONFIG = { harnessHome: null, notifications: false, semanticMemory: false, reflectEnabled: false };
+// No Haiku calls from tests: reflection off.
+const CONFIG = { harnessHome: null, notifications: false, reflectEnabled: false };
 
 const homes = [];
 function tmpHome() {

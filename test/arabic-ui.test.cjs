@@ -118,7 +118,7 @@ test('content direction in components is gated, never content-sniffed', () => {
   const files = [
     'components/AddAgentModal', 'components/AgentStrip', 'components/AskMeTab',
     'components/CommandCenterPanel', 'components/FullscreenTerminal',
-    'components/MemoryPanel', 'components/MessageQueueComposer',
+    'components/MessageQueueComposer',
     'components/TasksKanban', 'components/ThreadsPanel',
     'components/triggers/ContextSection', 'components/triggers/SchedulesSection'
   ];
@@ -135,7 +135,7 @@ test('content direction in components is gated, never content-sniffed', () => {
     }
     gated += g.length;
   }
-  assert.ok(gated >= 17, `expected the PR's dir sites to be carried over, found ${gated}`);
+  assert.ok(gated >= 16, `expected the PR's dir sites to be carried over, found ${gated}`);
 });
 
 test('the markdown auto-direction plugin only runs for an RTL language', () => {
@@ -192,7 +192,7 @@ test('every locale has exactly the same key tree', () => {
   assert.deepEqual(missing, [], 'ar is missing keys — they would silently fall back');
   assert.deepEqual(extra, [], 'ar has keys en does not — dead strings');
   assert.equal(z.size, e.size, 'zh-CN drifted from en');
-  assert.ok(e.size > 1000, `sanity: only ${e.size} keys found`);
+  assert.ok(e.size > 900, `sanity: only ${e.size} keys found`);
 });
 
 test('no Arabic string is left as its English source', () => {

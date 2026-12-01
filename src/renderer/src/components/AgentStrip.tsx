@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { AgentCard } from './AgentCard';
 import { PixelButton } from './PixelButton';
 import { Icon } from './Icon';
-import { MemoryPanel } from './MemoryPanel';
 import { useStore, type Agent } from '@/store/store';
 import { type HarnessConfig } from '@/store/config';
 import { useRestoreTeam } from '@/hooks/useRestoreTeam';
@@ -346,7 +345,7 @@ export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: Age
         </div>
       )}
 
-      {/* Bottom controls, pinned below the scroll area: add agent + restore team + memory. */}
+      {/* Bottom controls, pinned below the scroll area: add agent + restore team. */}
       {!collapsed && (
       <div style={{
         marginTop: 'auto', flexShrink: 0,
@@ -391,9 +390,6 @@ export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: Age
           </PixelButton>
         </span>
       )}
-      {/* Memory pill — opens the memory panel over the right zone. Kept here so
-          it never covers the terminal's composer when closed. */}
-      <MemoryPanel />
       </div>
       )}
       {restoreMenuOpen && restoreMenuPos && restorableAgents.length > 0 && (

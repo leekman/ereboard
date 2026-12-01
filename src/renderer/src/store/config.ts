@@ -45,12 +45,6 @@ export interface CircuitBreakerConfig {
   tokenVelocityPerMin?: number;
 }
 
-/** Enterprise Knowledge Graph config (mirrors src/main/config.ts KnowledgeGraphConfig). */
-export interface KnowledgeGraphConfig {
-  enabled?: boolean;
-  rootPath?: string;
-}
-
 export interface HarnessConfig {
   onboardingComplete: boolean;
   /** Self-identified audience from the first onboarding screen ('technical' vs
@@ -78,8 +72,6 @@ export interface HarnessConfig {
   /** Per-server consent for the default MCP bundle, keyed by catalog id (mirrors
    *  src/main/config.ts; seeded from MCP_CATALOG). */
   mcpDefaults?: { [id: string]: { enabled: boolean } };
-  semanticMemory: boolean;
-  embeddingModel: 'minilm' | 'embeddinggemma';
   missions?: ScheduledMission[];
   opsStandupSeeded?: boolean;
   heartbeatSeeded?: boolean;
@@ -92,8 +84,6 @@ export interface HarnessConfig {
   autoDeliveryPausedAgents?: string[];
   maxTurns?: number;
   circuitBreaker?: CircuitBreakerConfig;
-  /** Enterprise Knowledge Graph (multimodal context for agents). Default OFF. */
-  knowledgeGraph?: KnowledgeGraphConfig;
   /** Per-CLI-provider local/self-hosted base URL (Ollama/LM Studio/vLLM, …) for the
    *  OpenCode/Crush/pi/qwen engines; applied at spawn. API KEYS are NOT stored here —
    *  they live write-only in the secret broker. */

@@ -74,8 +74,8 @@ const sectionHead = {
 /** Same heading with no bottom margin at all. */
 const sectionHeadFlush = { ...sectionHead, marginBottom: 0 } as const;
 
-export type Section = 'General' | 'Prerequisites' | 'Agents & Models' | 'Autonomy & Budgets' | 'Connections' | 'Memory & Knowledge' | 'Storage';
-const NAV_SECTIONS: Section[] = ['General', 'Prerequisites', 'Agents & Models', 'Autonomy & Budgets', 'Connections', 'Memory & Knowledge', 'Storage'];
+export type Section = 'General' | 'Prerequisites' | 'Agents & Models' | 'Autonomy & Budgets' | 'Connections' | 'Storage';
+const NAV_SECTIONS: Section[] = ['General', 'Prerequisites', 'Agents & Models', 'Autonomy & Budgets', 'Connections', 'Storage'];
 /** i18n key for each nav section's label — the Section values themselves stay
  *  as stable identifiers (tab state, deep links). */
 const NAV_SECTION_KEYS: Record<Section, string> = {
@@ -84,7 +84,6 @@ const NAV_SECTION_KEYS: Record<Section, string> = {
   'Agents & Models': 'settings.nav.agentsModels',
   'Autonomy & Budgets': 'settings.nav.autonomyBudgets',
   'Connections': 'settings.nav.connections',
-  'Memory & Knowledge': 'settings.nav.memoryKnowledge',
   'Storage': 'settings.nav.storage'
 };
 
@@ -118,7 +117,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
   // ─── v0.3.4 redesign: settings that were onboarding-trapped or UI-less ────
   const cfgX = config as HarnessConfig & {
     strongKeepalive?: boolean; audience?: string; autoMode?: boolean;
-    defaultModel?: string; maxTurns?: number; semanticMemory?: boolean;
+    defaultModel?: string; maxTurns?: number;
   };
   /**
    * ONE SAVE BUTTON.
@@ -193,12 +192,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     const n = maxTurnsVal.trim() === '' ? undefined : Number(maxTurnsVal);
     return { maxTurns: Number.isFinite(n as number) && (n as number) > 0 ? Math.round(n as number) : undefined } as Partial<HarnessConfig>;
   };
-  const [semMemOn, setSemMemOn] = useState<boolean>(cfgX.semanticMemory !== false);
-  const toggleSemMem = async () => {
-    const next = !semMemOn;
-    setSemMemOn(next);
-    stage({ semanticMemory: next } as Partial<HarnessConfig>);
-  };
 
   // --- circuit-breaker config (Lane A #6 canonical fields, widened view) ---
   // Drives Balin's real breaker: output-token velocity ceiling
@@ -254,41 +247,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     onClose();
   };
 
-  // ─── Knowledge Graph (enterprise multimodal context for agents) ───────────
-  const [kgEnabled, setKgEnabled] = useState<boolean>(
-    (config as HarnessConfig & { knowledgeGraph?: { enabled?: boolean } }).knowledgeGraph?.enabled === true
-  );
-  const [kgDocCount, setKgDocCount] = useState(0);
-  const [kgBusy, setKgBusy] = useState(false);
-  const [kgNote, setKgNote] = useState('');
-
-  const refreshKgStatus = async () => {
-    try { const s = await window.cth.kgStatus(); setKgDocCount(s.docCount); }
-    catch { /* status unavailable */ }
-  };
-
-  const toggleKg = async () => {
-    const next = !kgEnabled;
-    setKgEnabled(next);
-    try {
-      stage({ knowledgeGraph: { enabled: next } });
-      if (next) await refreshKgStatus();
-    } catch { setKgEnabled(!next); }
-  };
-
-  const addKgFiles = async () => {
-    setKgBusy(true); setKgNote('');
-    try {
-      const res = await window.cth.kgAddFiles();
-      if (!res.ok) { setKgNote(res.error === 'cancelled' ? '' : (res.error ?? 'failed')); return; }
-      const added = res.results.filter((r) => r.ok).length;
-      const failed = res.results.length - added;
-      setKgNote(`added ${added} document${added === 1 ? '' : 's'}${failed ? `, ${failed} failed` : ''}`);
-      await refreshKgStatus();
-    } catch (e) { setKgNote(e instanceof Error ? e.message : String(e)); }
-    finally { setKgBusy(false); }
-  };
-
   // Re-seed every editable field from the on-disk config when the modal opens.
   // App's `config` prop is loaded once and never refreshed after a save, so
   // without this the saved budget / velocity values show blank on reopen.
@@ -299,18 +257,14 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
       const cc = c as BreakerCfgView;
       setNotifications(cc.notifications === true);
       setVelocityCeiling(cc.circuitBreaker?.tokenVelocityPerMin != null ? String(cc.circuitBreaker.tokenVelocityPerMin) : '');
-      const kgOn = (cc as { knowledgeGraph?: { enabled?: boolean } }).knowledgeGraph?.enabled === true;
-      setKgEnabled(kgOn);
     }).catch(() => { /* keep prop-seeded values */ });
-    window.cth.kgStatus().then((s) => { if (alive) setKgDocCount(s.docCount); })
-      .catch(() => { /* status unavailable */ });
     return () => { alive = false; };
   }, []);
 
   const reset = async () => {
     setBusy(true);
     clearLocalState();
-    // Wipes hive + palace, resets config, and relaunches into onboarding.
+    // Wipes the hive, resets config, and relaunches into onboarding.
     // The app exits, so this never resolves - no need to clear `busy`.
     await window.cth.resetAll();
   };
@@ -330,7 +284,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
   const applyChangeHome = async () => {
     if (!changeHome) return;
     setChangeBusy(true); setChangeErr('');
-    // Moving copies the hive (incl. its .git) + palace, so the new home owns the
+    // Moving copies the hive (incl. its .git), so the new home owns the
     // same renderer-side roster - keep localStorage. A 'fresh' home starts empty,
     // so clear the renderer cache to match.
     if (changeMode === 'fresh') clearLocalState();
@@ -810,67 +764,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
 
                   {/* STORAGE */}
                   {activeSection === 'Storage' && <StorageSettings config={config} />}
-
-                  {/* MEMORY & KNOWLEDGE */}
-                  {activeSection === 'Memory & Knowledge' && (
-                    <>
-                      <div>
-                        <div style={sectionHead}>
-                          {t('settings.memory.semanticMemory')}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>{t('settings.memory.crossSession')}</span>
-                            <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                              {t('settings.memory.crossSessionDesc')}
-                            </span>
-                          </div>
-                          <PixelButton variant={semMemOn ? 'primary' : 'secondary'} size="sm" onClick={toggleSemMem}>
-                            {semMemOn ? t('common.on') : t('common.off')}
-                          </PixelButton>
-                        </div>
-                      </div>
-
-                      <div style={{ height: 1, background: 'var(--cth-ink-300)' }} />
-
-                      {/* Knowledge Graph — enterprise multimodal context for agents */}
-                      <div>
-                        <div style={sectionHead}>
-                          {t('settings.memory.kg')}
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>
-                              {t('settings.memory.kgTitle')}
-                            </span>
-                            <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                              {t('settings.memory.kgDesc')}
-                            </span>
-                          </div>
-                          <PixelButton
-                            variant={kgEnabled ? 'primary' : 'secondary'}
-                            size="sm"
-                            onClick={toggleKg}
-                          >
-                            {kgEnabled ? t('common.on') : t('common.off')}
-                          </PixelButton>
-                        </div>
-                        {kgEnabled && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
-                            <PixelButton variant="secondary" size="sm" onClick={addKgFiles} disabled={kgBusy}>
-                              {kgBusy ? t('settings.memory.adding') : t('settings.memory.addFiles')}
-                            </PixelButton>
-                            <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>
-                              {kgDocCount === 1
-                                ? t('settings.memory.docCount', { count: kgDocCount })
-                                : t('settings.memory.docCountPlural', { count: kgDocCount })}
-                            </span>
-                            {kgNote && <span style={{ fontSize: 12, color: 'var(--cth-mint)' }}>{kgNote}</span>}
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  )}
 
                   {/* CONNECTIONS — everything external (MCP + REST) */}
                   {activeSection === 'Connections' && (

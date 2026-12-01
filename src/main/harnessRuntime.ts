@@ -7,7 +7,6 @@ import type { RuntimeLike } from './harnessRegistry';
 import type { HarnessConfig } from './config';
 import { HiveManager } from './hive';
 import { HookServer } from './hooks';
-import { MemoryManager } from './memory';
 import { MemoryReflector, type ReflectSettings } from './reflect';
 import { ControlRegistry } from './control';
 import { CircuitBreaker } from './breaker';
@@ -83,7 +82,7 @@ function reflectSettingsFrom(c: HarnessConfig): ReflectSettings {
 
 /**
  * Everything that belongs to ONE hive (one harness home): the hive manager, its
- * hook socket, memory + reflector loops, operator control, breaker, worker-wake
+ * hook socket, memory reflector loop, operator control, breaker, worker-wake
  * watchdog, cost totals and the per-hive bookkeeping maps. Several runtimes run
  * side by side, one per home; each emits only to the floors bound to it.
  */
@@ -92,7 +91,6 @@ export class HarnessRuntime implements RuntimeLike {
   readonly key: string;
   readonly hive: HiveManager;
   readonly hookServer: HookServer;
-  readonly memory: MemoryManager;
   readonly reflector: MemoryReflector;
   readonly control: ControlRegistry;
   readonly breaker: CircuitBreaker;
@@ -136,14 +134,9 @@ export class HarnessRuntime implements RuntimeLike {
       (agentId) => deps.standingGoal?.(this.home, agentId) ?? null,
       (agentId, event, message) => this.workerWake.noteHook(agentId, event, message)
     );
-    this.memory = new MemoryManager(getHome, () => {
-      const c = deps.getConfig();
-      return { enabled: c.semanticMemory !== false, model: c.embeddingModel ?? 'minilm' };
-    });
     this.reflector = new MemoryReflector(
       getHome,
       () => deps.getConfig().defaultCommand ?? 'claude',
-      () => this.memory.env(),
       () => reflectSettingsFrom(deps.getConfig()),
       (event) => { try { this.hive.appendLog(event); } catch { /* best-effort */ } }
     );
@@ -189,7 +182,7 @@ export class HarnessRuntime implements RuntimeLike {
   }
 
   /** Bootstrap the hive and start its per-hive services (router, hook socket,
-   *  memory mine loop, reflector). Mirrors the per-hive part of index.ts
+   *  reflector). Mirrors the per-hive part of index.ts
    *  bootstrapHiveServices(); app-global services and index.ts timers are not here. */
   async start(): Promise<void> {
     const c = this.deps.getConfig();
@@ -213,7 +206,6 @@ export class HarnessRuntime implements RuntimeLike {
     this.control.replaceAutoDeliveryPauses(pausedAgentsOfHive(this.key, c.autoDeliveryPausedAgents ?? []));
     this.hive.startRouter();
     this.hookServer.start();
-    this.memory.start();
     this.reflector.start();
   }
 
@@ -233,7 +225,6 @@ export class HarnessRuntime implements RuntimeLike {
     this.timers.clear();
     step('stopRouter', () => this.hive.stopRouter());
     step('hookServer.stop', () => this.hookServer.stop());
-    step('memory.stop', () => this.memory.stop());
     step('reflector.stop', () => this.reflector.stop());
     step('stopAllProxyBridges', () => this.hive.stopAllProxyBridges());
     const callbacks = this.stopCallbacks.splice(0);

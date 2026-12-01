@@ -178,7 +178,6 @@
   },
   "sidebar": {
     "terminal": "terminal",
-    "git": "git",
     "messages": "messages",
     "traces": "traces"
   },
@@ -298,13 +297,12 @@
       "agentsModels": "Agents & Models",
       "autonomyBudgets": "Autonomy & Budgets",
       "connections": "Connections",
-      "memoryKnowledge": "Memory & Knowledge",
       "storage": "Storage"
     },
     "changeHome": {
       "newHome": "New home folder",
       "moveTitle": "Move existing data (recommended)",
-      "moveDesc": "Copy this harness's hive (every agent, memory, task) and the semantic-memory palace into the new folder. The old folder is left untouched as a backup you can delete later.",
+      "moveDesc": "Copy this harness's hive (every agent, memory, task) into the new folder. The old folder is left untouched as a backup you can delete later.",
       "freshTitle": "Start fresh",
       "freshDesc": "Point the harness at the new (empty) folder. Your existing data stays in the old folder, simply unused."
     },
@@ -328,7 +326,7 @@
       "language": "Language",
       "languageDesc": "Choose the language for the app interface. English is the default.",
       "dangerZone": "Danger zone",
-      "dangerDesc": "Reset wipes {{godName}}'s memories, the entire hive (every agent, message, task, and the board), the semantic-memory palace, and all settings - then takes you back to onboarding.",
+      "dangerDesc": "Reset wipes {{godName}}'s memories, the entire hive (every agent, message, task, and the board), and all settings - then takes you back to onboarding.",
       "resetStartOver": "reset & start over",
       "arabicTerminal": "Arabic / RTL text in terminals",
       "arabicTerminalDesc": "Renders terminals with the browser's text engine so Arabic joins and reads right-to-left (xterm has no bidi of its own). Off is the GPU renderer: faster, but RTL-blind. Applies to open terminals and new ones alike.",
@@ -363,18 +361,6 @@
       "killOnTrip": "kill on trip",
       "steerFirst": "steer first",
       "saved": "saved"
-    },
-    "memory": {
-      "semanticMemory": "Semantic memory",
-      "crossSession": "Cross-session recall",
-      "crossSessionDesc": "Agents' markdown memory is indexed for instant search. The embedding model lives in the Memory panel.",
-      "kg": "Knowledge Graph",
-      "kgTitle": "Enterprise knowledge base",
-      "kgDesc": "Add your docs, images & PDFs; agents query them on demand via the kg tool.",
-      "adding": "adding…",
-      "addFiles": "add files…",
-      "docCount": "{{count}} document indexed",
-      "docCountPlural": "{{count}} documents indexed"
     },
     "saved": "Saved",
     "saving": "Saving…",
@@ -436,8 +422,6 @@
       "human": "ask me",
       "triggers": "triggers",
       "memory": "memory",
-      "graph": "graph",
-      "activity": "activity",
       "skills": "skills",
       "workers": "workers"
     },
@@ -483,21 +467,8 @@
     "textSearch": "TEXT SEARCH (board, tasks, memory)",
     "textSearchPlaceholder": "Find exact text across hive files…",
     "nothingMatched": "Nothing matched.",
-    "searchNoMatch": "Nothing matched yet.",
-    "semanticSearch": "SEMANTIC SEARCH (MemPalace)",
-    "semanticPlaceholder": "What does the hive know about…",
     "memoryFile": "Memory file",
     "noMemory": "No memory recorded yet.",
-    "activity": "Activity",
-    "nothingYet": "Nothing yet.",
-    "board": "Board",
-    "boardEmpty": "The board is empty.",
-    "logSpawn": "spawned {{name}}",
-    "logMessage": "{{from}} → {{to}}: {{subject}}",
-    "logDrain": "{{agent}} drained {{count}} msg(s)",
-    "logEscalate": "escalated to human: {{subject}}",
-    "logApprovalGranted": "approval granted",
-    "logApprovalDenied": "approval denied",
     "fleetTokens": "Σ {{value}} tok",
     "fleetInputs": "inputs {{value}} (cache {{pct}}%)",
     "fleetRate": "{{value}} tok/min",
@@ -658,12 +629,12 @@
         },
         "memory": {
           "label": "Long-term memory",
-          "desc": "Each agent keeps notes, mined into a shared, searchable MemPalace.",
+          "desc": "Each agent keeps markdown notes you can browse and search.",
           "descPlain": "Agents remember what they've done, so they don't start from scratch every time."
         },
         "commandCenter": {
           "label": "Command center",
-          "desc": "Terminal · Floor · Memory · Activity · Tasks · Triggers in one control surface.",
+          "desc": "Terminal · Floor · Memory · Tasks · Triggers in one control surface.",
           "descPlain": "One dashboard to watch the work, the agents' memory, tasks, and triggers."
         },
         "guardrails": {
@@ -768,10 +739,6 @@
       "prerequisites": {
         "title": "Prerequisites",
         "blurb": "The groundwork everything else builds on."
-      },
-      "memory": {
-        "title": "Memory layer",
-        "blurb": "Meaning-based recall across everything your agents learn."
       },
       "engine": {
         "title": "Agent engines",
@@ -880,23 +847,8 @@
   },
   "gitTab": {
     "notARepo": "Not a git repo.",
-    "notARepoHint": "Run git init in the agent's terminal.",
-    "detachedHead": "Detached head",
-    "refresh": "refresh",
-    "sectionStatus": "status",
-    "sectionBranches": "branches",
-    "sectionLog": "log",
-    "staged": "staged",
-    "changes": "changes",
-    "untracked": "untracked",
     "clean": "working tree clean",
-    "noCommits": "no commits yet",
-    "modified": "modified",
-    "added": "added",
-    "deleted": "deleted",
-    "renamed": "renamed",
-    "unmerged": "unmerged",
-    "copyPath": "Copy path"
+    "noCommits": "no commits yet"
   },
   "fullscreenTerminal": {
     "showAgentList": "Show the agent list",
@@ -915,29 +867,6 @@
     "openIdeAria": "Open the IDE",
     "openTerminalTip": "Open your system terminal app in {{cwd}} — a normal shell in this agent's folder, separate from the agent's own terminal.",
     "openTerminalAria": "Open a system terminal in this agent's folder"
-  },
-  "memoryPanel": {
-    "pill": "🧠 memory",
-    "pillActive": "🧠 memory",
-    "openTitle": "Search the shared memory your agents build up",
-    "title": "Hive memory",
-    "intro": "What your agents remember across sessions, shared between them. Search it by meaning, not just exact words.",
-    "notSetUp": "Not set up",
-    "onReady": "On · ready",
-    "onGettingReady": "On · getting ready…",
-    "turnOff": "Turn off",
-    "turnOn": "Turn on",
-    "notInstalled": "Meaning-based search isn't installed yet.",
-    "setUpInPrereqs": "set it up in Prerequisites →",
-    "plainNotesStill": "Agents still keep plain notes without it.",
-    "searchLanguage": "Search language",
-    "modelFast": "Fast",
-    "modelFastDetail": "English only · ~90 MB",
-    "modelMultilingual": "Multilingual",
-    "modelMultilingualDetail": "all languages · ~300 MB",
-    "searchPlaceholder": "Search by meaning…",
-    "nothingMatched": "Nothing matched yet.",
-    "searchFailed": "Couldn't search"
   },
   "threads": {
     "noSubject": "(no subject)",
@@ -999,23 +928,6 @@
     "preserved": "Preserved worktrees ({{count}})",
     "preservedIntro": "Finished workers whose worktree held un-integrated work — kept (never auto-discarded) and auto-reclaimed once the work lands in its base branch.",
     "keptAgo": "kept {{age}} ago"
-  },
-  "memoryGraph": {
-    "topics": "topics",
-    "refresh": "refresh",
-    "readingMemory": "reading memory…",
-    "topicsShown": "showing {{shown}} of {{total}} topics",
-    "loadingMemory": "loading memory…",
-    "messageLinks": "{{count}} message links",
-    "knowsAbout": "{{a}} knows about “{{b}}”",
-    "messagesLast": "{{count}} messages · last: {{act}}",
-    "noMemory": "No memory recorded yet.",
-    "legendRequest": "request",
-    "legendQuery": "query",
-    "legendPropose": "propose",
-    "legendAgreeDone": "agree/done",
-    "legendRefuse": "refuse",
-    "legendInformTopic": "inform/topic"
   },
   "integrations": {
     "errLabel": "Give it a label.",

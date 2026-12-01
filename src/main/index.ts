@@ -21,7 +21,7 @@ import { listDir, readFileText, readFileBinary, writeFileText, statAbs, expandTi
 import { teardownPlan } from './ptyTeardown';
 import { normalizeWeekly, weeklyDelayMs } from '../shared/weeklySchedule';
 import {
-  getBranch, runGit, getStatus, getLog, getBranches, getAheadBehind, isRepo, getDiff, mainRepoRoot,
+  getBranch, runGit, getStatus, getBranches, isRepo, getDiff, mainRepoRoot,
   addWorktree, removeWorktree, worktreeHasUnintegratedWork, worktreeIsGcSafe,
   getLogGraph, getCommitFiles, getFileAtRev, compareRefs, checkoutRef
 } from './git';
@@ -44,8 +44,6 @@ import { tabLabel, isOutside } from '../shared/tabs';
 import { missionTargets, planLastRunMigration } from './missionTargets';
 import type { BreakerInput } from './breaker';
 import { CumulativeSampleGate, type UsageProvider } from './usage';
-import type { MemoryStatus } from './memory';
-import { KnowledgeManager } from './knowledge';
 import { PersistStore } from './db';
 import { readAgentUsage, readContextTokens, seedSessionTranscript, resolveSessionCwd, projectDir } from './transcript';
 import { readConversation } from './conversation';
@@ -244,7 +242,7 @@ async function enableCodexRemoteForSpawn(
 const pendingInstallRelaunch = new Map<string, { opts: AgentSpawnOptions; owner: Electron.WebContents | null; bin: string; rung: string }>();
 
 // ─── Hive runtimes ──────────────────────────────────────────────────────────
-// Everything that belongs to ONE hive (hive manager, hook socket, memory,
+// Everything that belongs to ONE hive (hive manager, hook socket,
 // reflector, operator control, breaker, worker-wake watchdog, cost totals and
 // the per-hive PTY/worktree/worker bookkeeping) lives on a HarnessRuntime, one
 // per hive home. Each floor (window) is attached to the runtime of its hive;
@@ -536,8 +534,6 @@ function standingGoalFromRoster(home: string, agentId: string): string | null {
   }
   return goal ?? null;
 }
-// Enterprise Knowledge Graph — file-backed store + agent CLI (default OFF).
-const knowledge = new KnowledgeManager();
 // Durable harness state (SQLite, main process). Phase A: window bounds (kv) +
 // net-new command history. Opened in whenReady, closed in the teardown blocks.
 const persist = new PersistStore();
@@ -745,10 +741,8 @@ async function finalizeWorkerWorktree(rt: HarnessRuntime, wtPath: string, origCw
     if (!r.ok) { console.error('[worker] removeWorktree failed:', r.error); return; }
     // Worktree is gone (clean/integrated at teardown), but DEFER its scratch-dir
     // cleanup to the throttled GC sweep rather than deleting it synchronously here:
-    // HIVE_ROOT/agents/<id> holds the worker's memory.md and the MemPalace miner
-    // ingests it asynchronously, so an immediate delete can beat the miner and
-    // permanently lose the worker's durable notes from the shared palace. Register
-    // it (its worktree path is now absent) so the sweep's path-gone branch reclaims
+    // HIVE_ROOT/agents/<id> holds the worker's memory.md, which must outlive the
+    // worker for a while. Register it (its worktree path is now absent) so the sweep's path-gone branch reclaims
     // the scratch after a window — same throttled path the preserved case uses.
     rt.preservedWorktrees.set(wtPath, {
       workerId: worker.workerId, wtPath, origCwd, subdir, baseBranch: worker.baseBranch,
@@ -2679,7 +2673,7 @@ ipcMain.handle('pty:spawn', async (evt, opts: AgentSpawnOptions) => {
  *  it can ALSO be invoked by the god-triggered ephemeral-worker watcher (which has
  *  no renderer `evt`). `owner` is the window that should receive this PTY's output
  *  (null → the primary window). `rt` is the hive the agent joins: its env
- *  (HIVE_ROOT, HIVE_SOCK, AGENT_DIR, palace, worktree root) all come from it. */
+ *  (HIVE_ROOT, HIVE_SOCK, AGENT_DIR, worktree root) all come from it. */
 async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebContents | null, rt: HarnessRuntime): Promise<{ ok: boolean; error?: string; cwd?: string; worktreePath?: string; resumeNotFound?: boolean; resumed?: boolean; seedPrompt?: string }> {
   // ── cwd INGESTION — expand `~` exactly once, here ───────────────────────────
   // This is the single door every agent spawn comes through (`pty:spawn` IPC and
@@ -2863,20 +2857,10 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
       const inj = await rt.hive.ensureAgent(
         { ...opts.hive, cwd: opts.cwd, provider, project },
         {
-          semanticMemory: rt.memory.active(),
-          knowledgeGraph: knowledge.active(),
-          // Bake the ABSOLUTE KG CLI path into the agent's prompt. The prompt used
-          // to spell it `$KG_CLI`, which is POSIX-only: under cmd.exe/PowerShell it
-          // expands to nothing, so every knowledge-graph instruction was dead on a
-          // Windows floor. Empty when the KG is off (the line isn't emitted then).
-          kgCliPath: knowledge.env().KG_CLI,
           theme: resolveTerminalTheme(readConfig().terminalTheme),
           // W3 — default-MCP consent state + the bundled skills source dir.
           mcpDefaults: readConfig().mcpDefaults,
           skillsDir: skillsResourceDir(),
-          // The shared palace is mutated by the agent's own `mempalace` calls, so
-          // the OS sandbox must let it through (empty when memory is off).
-          extraWritableDirs: [rt.memory.env().MEMPALACE_PALACE_PATH].filter((p): p is string => !!p),
           upstreamBaseUrl: proxyUpstream
         }
       );
@@ -2886,9 +2870,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
       // way breaker escalations are: a native toast, gated on the notifications
       // setting. The hive already logged it and pushed hive:degraded to the floor.
       if (inj.degraded) breakerToast('Agent running degraded', inj.degraded);
-      // Point the agent's mempalace CLI at the shared palace + the `kg` CLI at the
-      // enterprise knowledge store (both no-ops / empty when their flags are off).
-      opts.env = { ...(opts.env ?? {}), ...inj.env, ...rt.memory.env(), ...knowledge.env() };
+      opts.env = { ...(opts.env ?? {}), ...inj.env };
       // Telemetry is one app-global collector: tag every sample with its hive.
       if (opts.env.OTEL_RESOURCE_ATTRIBUTES) {
         opts.env.OTEL_RESOURCE_ATTRIBUTES = [opts.env.OTEL_RESOURCE_ATTRIBUTES, `hive.key=${rt.key}`].join(',');
@@ -3366,7 +3348,7 @@ ipcMain.handle('config:ensureHome', (_evt, path: unknown) => {
 });
 
 // Move the SENDER floor's hive to another folder. Every derived path (hive
-// root, palace, sock, agent dirs) hangs off the runtime's home, so the work is:
+// root, sock, agent dirs) hangs off the runtime's home, so the work is:
 // stop that hive, optionally copy its data, relink its repos, start it again at
 // the new home and reload its floors. Other hives keep running. mode: 'move'
 // copies the data (old kept as a safety net), 'fresh' just re-points and
@@ -3472,7 +3454,7 @@ async function moveFloorsHome(
   // Stop THIS hive before copying, so nothing writes mid-copy — a live git
   // commit into hive/.git would otherwise be copied as a half-written object
   // and corrupt the moved repo. Detaching its last floor stops the runtime
-  // (router, hook socket, memory, reflector, beats, worker watcher); quietly,
+  // (router, hook socket, reflector, beats, worker watcher); quietly,
   // so its agents are not archived and their worktrees are kept for the
   // restore. The floors' writes are refused until they reload.
   for (const id of floorIds) {
@@ -3484,11 +3466,11 @@ async function moveFloorsHome(
 
   if (mode === 'move' && oldHome) {
     try {
-      // roster.json + its backups ride along with hive/palace: the roster is the
+      // roster.json + its backups ride along with the hive: the roster is the
       // renderer's half of the same state, and leaving it behind would move the
       // agents' sessions and memory to the new home while their names, notes and
       // worktree paths stayed at the old one.
-      for (const sub of ['hive', 'palace', 'roster.json', 'roster-backups', 'rosters']) {
+      for (const sub of ['hive', 'roster.json', 'roster-backups', 'rosters']) {
         const src = join(oldHome, sub);
         if (!existsSync(src)) continue;
         // cpSync copies the whole tree incl. .git and is cross-device safe (unlike
@@ -3661,18 +3643,9 @@ ipcMain.handle('git:status', (_evt, cwd: unknown) => {
   if (typeof cwd !== 'string') return { error: 'invalid cwd' };
   return getStatus(cwd);
 });
-ipcMain.handle('git:log', (_evt, cwd: unknown, n: unknown) => {
-  if (typeof cwd !== 'string') return { error: 'invalid cwd' };
-  const count = typeof n === 'number' ? Math.min(500, Math.max(1, n)) : 50;
-  return getLog(cwd, count);
-});
 ipcMain.handle('git:branches', (_evt, cwd: unknown) => {
   if (typeof cwd !== 'string') return { error: 'invalid cwd' };
   return getBranches(cwd);
-});
-ipcMain.handle('git:aheadBehind', (_evt, cwd: unknown) => {
-  if (typeof cwd !== 'string') return { error: 'invalid cwd' };
-  return getAheadBehind(cwd);
 });
 ipcMain.handle('git:diff', (_evt, cwd: unknown, relPath: unknown) => {
   if (typeof cwd !== 'string' || typeof relPath !== 'string') {
@@ -4290,9 +4263,7 @@ ipcMain.handle('hive:setAgentHold', async (evt, id: unknown, hold: unknown) => {
   }
   return (await runtimeForSenderReady(evt.sender))?.hive.setAgentHold(id, hold) ?? { ok: false, error: 'no hive' };
 });
-ipcMain.handle('hive:board', async (evt) => (await runtimeForSenderReady(evt.sender))?.hive.board() ?? '');
 ipcMain.handle('hive:tasks', async (evt) => (await runtimeForSenderReady(evt.sender))?.hive.tasks() ?? { tasks: [] });
-ipcMain.handle('hive:log', async (evt, n: unknown) => (await runtimeForSenderReady(evt.sender))?.hive.logTail(typeof n === 'number' ? n : 200) ?? []);
 ipcMain.handle('hive:memory', async (evt, id: unknown) => (typeof id === 'string' ? (await runtimeForSenderReady(evt.sender))?.hive.memory(id) ?? '' : ''));
 ipcMain.handle('hive:inbox', async (evt, id: unknown) => (typeof id === 'string' ? (await runtimeForSenderReady(evt.sender))?.hive.inbox(id) ?? [] : []));
 ipcMain.handle('hive:inboxMessages', async (evt, id: unknown, ids: unknown) => (
@@ -4390,34 +4361,11 @@ ipcMain.handle('skills:reveal', (_evt, path: unknown) => {
  * these CLIs boot a TUI when invoked bare. `resolveCommand` returns its input
  * unchanged when it finds nothing, so "resolved to a real, existing path that is
  * not just the bare name" is the found test.
- *
- * mempalace is the one row that does NOT come from PATH: the memory subsystem
- * already resolves it (including uv/pip locations PATH may not carry for a
- * Finder-launched app) and knows whether the palace is initialised, so it is
- * authoritative and reused rather than re-probed differently here.
  */
-ipcMain.handle('tools:status', async (evt): Promise<ToolStatus[]> => {
+ipcMain.handle('tools:status', (): ToolStatus[] => {
   const win = process.platform === 'win32';
-  // mempalace is probed through the sender floor's hive.
-  const rt = await runtimeForSenderReady(evt.sender);
-  const mem = (() => {
-    const m = rt?.memory;
-    if (!m) return null;
-    try { m.resetBinCache(); return m.status(); } catch { return null; }
-  })();
   return toolCatalog().map((spec): ToolStatus => {
     const installCommand = win ? spec.install.win32 : spec.install.posix;
-    if (spec.id === 'mempalace') {
-      return {
-        ...spec,
-        installCommand,
-        found: !!mem?.available,
-        path: mem?.bin ?? null,
-        detail: mem?.available
-          ? (mem.initialized ? 'palace initialised' : 'installed — palace not built yet')
-          : undefined
-      };
-    }
     if (!spec.bin) return { ...spec, installCommand, found: false, path: null };
     let path: string | null = null;
     try {
@@ -4426,90 +4374,6 @@ ipcMain.handle('tools:status', async (evt): Promise<ToolStatus[]> => {
     } catch { /* a probe must never take the panel down */ }
     return { ...spec, installCommand, found: !!path, path };
   });
-});
-
-// ─── IPC: semantic memory (MemPalace CLI) ───────────────────────────────────
-// refresh() = resetBinCache + an idempotent start(). The poll is the one thing
-// that reliably notices mempalace being installed after boot, so it is what arms
-// the mine loop that boot's start() had to skip — otherwise the pill reads
-// "getting ready" until the app is restarted.
-// The memory handlers resolve the sender floor's hive.
-/** Memory status of a floor with no hive: nothing is active. */
-function noHiveMemoryStatus(): MemoryStatus {
-  const c = readConfig();
-  return {
-    available: false, enabled: c.semanticMemory !== false, active: false, initialized: false,
-    palacePath: null, model: c.embeddingModel ?? 'minilm', bin: null
-  };
-}
-ipcMain.handle('hive:memoryStatus', async (evt) => (await runtimeForSenderReady(evt.sender))?.memory.refresh() ?? noHiveMemoryStatus());
-ipcMain.handle('hive:searchMemory', async (evt, query: unknown, wing: unknown) => {
-  if (typeof query !== 'string' || !query.trim()) return { ok: false, output: '', error: 'empty query' };
-  const rt = await runtimeForSenderReady(evt.sender);
-  if (!rt) return { ok: false, output: '', error: 'no hive' };
-  return rt.memory.search(query, { wing: typeof wing === 'string' ? wing : undefined });
-});
-ipcMain.handle('hive:memoryWakeUp', async (evt, wing: unknown) => {
-  const rt = await runtimeForSenderReady(evt.sender);
-  if (!rt) return { ok: false, output: '', error: 'no hive' };
-  return rt.memory.wakeUp(typeof wing === 'string' ? wing : undefined);
-});
-ipcMain.handle('hive:mineNow', async (evt) => {
-  const rt = await runtimeForSenderReady(evt.sender);
-  if (!rt) return { ok: false, error: 'no hive' };
-  rt.memory.mineNow();
-  return { ok: true };
-});
-// Condense memory.md on demand: an explicit id condenses that one agent (skips
-// the size trigger — a "condense now" button); no id runs a full threshold scan.
-ipcMain.handle('memory:reflectNow', async (evt, id: unknown) =>
-  (await runtimeForSenderReady(evt.sender))?.reflector.reflectNow(typeof id === 'string' && id ? id : undefined) ?? []);
-
-// ─── IPC: enterprise Knowledge Graph (multimodal context for agents) ─────────
-ipcMain.handle('kg:status', () => knowledge.status());
-ipcMain.handle('kg:list', () => knowledge.list());
-ipcMain.handle('kg:search', (_evt, query: unknown, limit: unknown) => {
-  if (typeof query !== 'string' || !query.trim()) return [];
-  return knowledge.search(query, typeof limit === 'number' ? limit : undefined);
-});
-ipcMain.handle('kg:get', (_evt, id: unknown) =>
-  (typeof id === 'string' && id ? knowledge.get(id) : null));
-ipcMain.handle('kg:remove', (_evt, id: unknown) =>
-  ({ ok: typeof id === 'string' && id ? knowledge.remove(id) : false }));
-// Ingest one or more files from disk. Best-effort per file; returns per-file
-// results so the UI can report partial success.
-ipcMain.handle('kg:ingestFiles', (_evt, payload: unknown) => {
-  const p = (payload ?? {}) as { paths?: unknown; tags?: unknown };
-  const paths = Array.isArray(p.paths) ? p.paths.filter((x): x is string => typeof x === 'string') : [];
-  const tags = Array.isArray(p.tags) ? p.tags.filter((x): x is string => typeof x === 'string') : undefined;
-  const results = paths.map((srcPath) => {
-    try {
-      const r = knowledge.ingestFile(srcPath, { tags });
-      return { ok: true as const, srcPath, docId: r.docId, chunkCount: r.chunkCount };
-    } catch (e) {
-      return { ok: false as const, srcPath, error: e instanceof Error ? e.message : String(e) };
-    }
-  });
-  return { results };
-});
-// Open a multi-file picker and ingest the chosen artifacts in one round-trip.
-ipcMain.handle('kg:addFiles', async (evt) => {
-  const win = hostWindowOf(evt.sender);
-  if (!win) return { ok: false as const, error: 'no window' };
-  const res = await dialog.showOpenDialog(win, {
-    properties: ['openFile', 'multiSelections'],
-    title: 'Add documents to the Knowledge Graph'
-  });
-  if (res.canceled || res.filePaths.length === 0) return { ok: false as const, error: 'cancelled' };
-  const results = res.filePaths.map((srcPath) => {
-    try {
-      const r = knowledge.ingestFile(srcPath);
-      return { ok: true as const, srcPath, docId: r.docId, chunkCount: r.chunkCount };
-    } catch (e) {
-      return { ok: false as const, srcPath, error: e instanceof Error ? e.message : String(e) };
-    }
-  });
-  return { ok: true as const, results };
 });
 
 // ─── IPC: composer attachments (images + arbitrary files, attached by PATH) ──
@@ -4562,7 +4426,7 @@ function teardownAndQuit(): void {
   try { clearContextTimers(); } catch (e) { console.error('[quit] clearContextTimers:', e); }
   try { integrationBroker.stop(); } catch (e) { console.error('[quit] broker.stop:', e); }
   // Every hive: stop() runs its synchronous part right here (timers, router,
-  // hook socket, memory, reflector, proxy sidecars) and kills its PTYs quietly
+  // hook socket, reflector, proxy sidecars) and kills its PTYs quietly
   // (appQuitting) — no archive storm, no worktree removal while we go down.
   stopRuntimesForQuit();
   try { telemetry.stop(); } catch (e) { console.error('[quit] telemetry.stop:', e); }
@@ -4700,12 +4564,12 @@ ipcMain.handle('app:resetAll', async () => {
   allowQuit = true;
   // What to erase, read off the running hives before they stop.
   const runtimes = harnesses.all();
-  const wipe = runtimes.flatMap((rt) => [rt.hive.root(), rt.memory.palacePath()]);
+  const wipe = runtimes.map((rt) => rt.hive.root());
   // Tear everything down first so nothing writes back into the dirs we wipe.
   try { clearMissionTimers(); } catch (e) { console.error('[reset] clearMissionTimers:', e); }
   try { clearContextTimers(); } catch (e) { console.error('[reset] clearContextTimers:', e); }
   try { integrationBroker.stop(); } catch (e) { console.error('[reset] broker.stop:', e); }
-  // Stops each hive's router, hook socket, memory, reflector, worker watcher,
+  // Stops each hive's router, hook socket, reflector, worker watcher,
   // beats, and kills its PTYs quietly.
   await stopAllRuntimesQuietly();
   try { telemetry.stop(); } catch (e) { console.error('[reset] telemetry.stop:', e); }
@@ -4715,7 +4579,7 @@ ipcMain.handle('app:resetAll', async () => {
     try { rt.hive.removeExposedCodexData(); } catch (e) { console.error('[reset] removeExposedCodexData:', e); }
   }
   // Erase the hive (the orchestrator's + every agent's memory, inboxes, tasks, board,
-  // git history) and the semantic-memory palace. Only these harness-created
+  // git history). Only these harness-created
   // subdirs are removed — never the user's whole harnessHome folder.
   for (const dir of wipe) {
     if (!dir) continue;

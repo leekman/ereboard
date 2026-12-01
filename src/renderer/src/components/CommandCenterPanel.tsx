@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PixelPanel } from './PixelPanel';
 import { PixelBadge } from './PixelBadge';
@@ -15,7 +15,6 @@ import { SkillsTab } from './SkillsTab';
 import { acquireTerminal, disposeTerminal, resetTerminal } from './terminalPool';
 import { terminalInstanceKey } from './terminalRecovery';
 import { Icon } from './Icon';
-import { MemoryGraphPanel } from './MemoryGraphPanel';
 import { useFleetTelemetry } from '@/hooks/useTelemetry';
 import { COMMAND_GROUPS } from '@shared/claudeCommands';
 import { roleForHiveSpawn } from '@shared/agentRole';
@@ -40,14 +39,15 @@ import { useRtl } from '@/i18n/useDirection';
 
 /** The orchestrator's control surface. Shown instead of the plain terminal/files panel
  *  when the god agent is selected: terminal + queue, the floor roster (with
- *  per-agent model + dispatch + assistant access), a memory view, and a live
- *  activity feed / board / usage meter. */
+ *  per-agent model + dispatch + assistant access), the task board, the ask-me
+ *  queue, triggers, a memory view (full-text search + each agent's memory.md),
+ *  skills and ephemeral workers. */
 
 // Both the AskMe (#human) tab and the Triggers tab live here. Triggers replaced
 // the old Schedules tab: schedules are now one of four trigger types, and the
 // whole surface lives in ./triggers (see src/shared/triggers.ts for the contract).
 type CCTab = 'terminal' | 'floor' | 'tasks' | 'human' | 'triggers'
-  | 'memory' | 'graph' | 'activity' | 'skills' | 'workers';
+  | 'memory' | 'skills' | 'workers';
 
 /** A GitHub issue as returned by `window.cth.githubIssues` (labels/assignees flattened). */
 interface GHIssue {
@@ -67,8 +67,6 @@ const TABS: { key: CCTab; labelKey: string; icon: Parameters<typeof Icon>[0]['na
   { key: 'human', labelKey: 'commandCenter.tabs.human', icon: 'bell' },
   { key: 'triggers', labelKey: 'commandCenter.tabs.triggers', icon: 'clock' },
   { key: 'memory', labelKey: 'commandCenter.tabs.memory', icon: 'sparkle' },
-  { key: 'graph', labelKey: 'commandCenter.tabs.graph', icon: 'web' },
-  { key: 'activity', labelKey: 'commandCenter.tabs.activity', icon: 'bell' },
   { key: 'skills', labelKey: 'commandCenter.tabs.skills', icon: 'sparkle' },
   { key: 'workers', labelKey: 'commandCenter.tabs.workers', icon: 'gear' }
 ];
@@ -99,7 +97,7 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
     if (!dispatchSeedRequest) return;
     setDispatchSeed({ text: dispatchSeedRequest.text, seq: dispatchSeedRequest.seq });
   }, [dispatchSeedRequest]);
-  // Lifted so the memory-graph tab can jump to a specific agent's memory file.
+  // Lifted so the memory tab keeps its selected agent across tab switches.
   const [selectedMemoryAgent, setSelectedMemoryAgent] = useState<string | null>(null);
   const updateAgent = useStore((s) => s.updateAgent);
   const setFullscreen = useStore((s) => s.setFullscreen);
@@ -286,13 +284,6 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
         {tab === 'memory' && (
           <MemoryTab godId={agent.id} who={selectedMemoryAgent ?? undefined} onWho={setSelectedMemoryAgent} />
         )}
-        {tab === 'graph' && (
-          <MemoryGraphPanel
-            godId={agent.id}
-            onJumpToMemory={(id) => { setSelectedMemoryAgent(id); setTab('memory'); }}
-          />
-        )}
-        {tab === 'activity' && <ActivityTab />}
         {tab === 'skills' && <SkillsTab agentCwd={agent.cwd} />}
         {tab === 'workers' && <WorkersTab />}
       </div>
@@ -968,15 +959,12 @@ function ArchivedSection() {
 function MemoryTab({ godId, who: controlledWho, onWho }: { godId: string; who?: string; onWho?: (id: string) => void }) {
   const { t } = useTranslation();
   const agents = useStore((s) => s.agents);
-  // Selection is controllable from the graph tab; falls back to local state.
+  // Selection is controllable by the parent; falls back to local state.
   const [internalWho, setInternalWho] = useState<string>(godId);
   const who = controlledWho ?? internalWho;
   const setWho = onWho ?? setInternalWho;
   const [mem, setMem] = useState('');
-  const [query, setQuery] = useState('');
-  const [searchOut, setSearchOut] = useState('');
-  const [busy, setBusy] = useState(false);
-  // Full-text search across hive files (board, tasks, memory) — additive.
+  // Full-text search across hive files (board, tasks, memory).
   const [textQuery, setTextQuery] = useState('');
   const [textResults, setTextResults] = useState<Array<{ source: string; excerpt: string }>>([]);
   const [textSearched, setTextSearched] = useState(false);
@@ -985,15 +973,6 @@ function MemoryTab({ godId, who: controlledWho, onWho }: { godId: string; who?: 
   useEffect(() => {
     window.cth.hiveMemory(who).then(setMem).catch(() => setMem(''));
   }, [who]);
-
-  const search = async () => {
-    if (!query.trim()) return;
-    setBusy(true);
-    try {
-      const res = await window.cth.searchMemory(query.trim());
-      setSearchOut(res.ok ? (res.output || t('commandCenter.searchNoMatch')) : `${t('commandCenter.dispatchFailed', { error: res.error })}`);
-    } finally { setBusy(false); }
-  };
 
   const textSearch = async () => {
     if (!textQuery.trim()) return;
@@ -1033,22 +1012,6 @@ function MemoryTab({ godId, who: controlledWho, onWho }: { godId: string; who?: 
         {textSearched && textResults.length === 0 && <Muted>{t('commandCenter.nothingMatched')}</Muted>}
       </Section>
 
-      <Section title={t('commandCenter.semanticSearch')}>
-        <div style={{ display: 'flex', gap: 6 }}>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => { if (isComposingKey(e)) return; if (e.key === 'Enter') search(); }}
-            placeholder={t('commandCenter.semanticPlaceholder')}
-            style={{ ...textareaStyle, height: 30 }}
-          />
-          <PixelButton variant="primary" size="sm" onClick={search} disabled={busy || !query.trim()}>
-            {busy ? '…' : t('common.search')}
-          </PixelButton>
-        </div>
-        {searchOut && <Pre>{searchOut}</Pre>}
-      </Section>
-
       <Section title={t('commandCenter.memoryFile')}>
         <Select value={who} onChange={setWho}>
           {agents.map((a) => (<option key={a.id} value={a.id}>{a.name}</option>))}
@@ -1082,57 +1045,6 @@ function fmtTokens(n: number): string {
   if (n >= 1e3) return `${+(n / 1e3).toFixed(1)}K`;
   return String(Math.round(n));
 }
-
-// ─── Activity tab — hive event log + board ───────────────────────────────────
-
-interface LogEntry { ts?: number; kind?: string; [k: string]: unknown }
-
-function ActivityTab() {
-  const { t } = useTranslation();
-  const [log, setLog] = useState<LogEntry[]>([]);
-  const [board, setBoard] = useState('');
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    const refresh = async () => {
-      try { setLog((await window.cth.hiveLog(60)) as LogEntry[]); } catch { /* noop */ }
-      try { setBoard(await window.cth.hiveBoard()); } catch { /* noop */ }
-    };
-    refresh();
-    timer.current = setInterval(refresh, 3000);
-    return () => { if (timer.current) clearInterval(timer.current); };
-  }, []);
-
-  const fmt = (e: LogEntry): string => {
-    switch (e.kind) {
-      case 'spawn': return t('commandCenter.logSpawn', { name: e.name ?? e.agentId });
-      case 'message': return t('commandCenter.logMessage', { from: e.from, to: e.to, subject: e.subject || e.act });
-      case 'drain': return t('commandCenter.logDrain', { agent: e.agentId, count: e.count });
-      case 'escalate': return t('commandCenter.logEscalate', { subject: e.subject ?? '' });
-      case 'approval': return e.approve ? t('commandCenter.logApprovalGranted') : t('commandCenter.logApprovalDenied');
-      default: return JSON.stringify(e);
-    }
-  };
-
-  return (
-    <Scroll>
-      <Section title={t('commandCenter.activity')}>
-        {log.length === 0 && <Muted>{t('commandCenter.nothingYet')}</Muted>}
-        {[...log].reverse().map((e, i) => (
-          <div key={i} style={{ fontSize: 12, color: 'var(--cth-ink-700)', padding: '2px 0', display: 'flex', gap: 6 }}>
-            <span style={{ color: 'var(--cth-ink-300)', flexShrink: 0 }}>{e.kind ?? '·'}</span>
-            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fmt(e)}</span>
-          </div>
-        ))}
-      </Section>
-
-      <Section title={t('commandCenter.board')}>
-        <Pre>{board || t('commandCenter.boardEmpty')}</Pre>
-      </Section>
-    </Scroll>
-  );
-}
-
 
 // ─── small shared bits ───────────────────────────────────────────────────────
 

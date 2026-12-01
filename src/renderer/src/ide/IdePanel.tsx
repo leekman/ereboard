@@ -26,7 +26,7 @@ function defaultMdView(): MdView {
 /** Remembers the git rail collapse across IDE opens and app restarts. */
 const GIT_RAIL_COLLAPSED_KEY = 'cth.ide.gitRailCollapsed';
 
-// ─── Local mirrors of the main-side git shapes (kept renderer-local like GitTab) ──
+// ─── Local mirrors of the main-side git shapes (kept renderer-local) ──────────────
 interface GitStatusEntry { path: string; index: string; worktree: string }
 interface GitStatusT { staged: GitStatusEntry[]; unstaged: GitStatusEntry[]; untracked: string[] }
 

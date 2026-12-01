@@ -55,8 +55,7 @@ src/
     roster.ts · teamStore.ts floor rosters and saved teams
     teamComposer.ts · hire.ts  "Compose the team" and hire manifests
     worktreeStorage.ts       Settings → Storage: disk usage + worktree purge
-    memory.ts · reflect.ts   semantic memory CLI wrapper, memory condensation
-    knowledge.ts · kg-core.cjs   knowledge graph
+    reflect.ts               memory.md condensation (Haiku)
     telemetry.ts · usage.ts · breaker.ts   usage telemetry and circuit breaker
     config.ts · db.ts        config.json persistence, SQLite kv store
     github.ts · git.ts · fs.ts   gh issues, git and filesystem bridges
