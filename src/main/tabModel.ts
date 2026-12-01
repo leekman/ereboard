@@ -1,8 +1,8 @@
 // Pure model of which floor (repo window) lives in which host window, and which
 // floor is active in each host. No Electron imports: callers own the windows.
 
-export type HostId = number;
-export type FloorId = number;
+type HostId = number;
+type FloorId = number;
 
 interface HostState {
   tabs: FloorId[];

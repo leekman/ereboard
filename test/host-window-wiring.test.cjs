@@ -56,7 +56,8 @@ test('hostWindow.ts hosts floors as child views of a BaseWindow', () => {
   const src = host();
   assert.match(src, /new BaseWindow\(/);
   assert.match(src, /titleBarStyle: 'hiddenInset'/);
-  assert.match(src, /backgroundColor: '#0a0a0a'/);
+  assert.match(src, /export const BACKGROUND = '#0a0a0a'/);
+  assert.match(src, /backgroundColor: BACKGROUND/);
   assert.match(src, /addChildView\(/);
   assert.match(src, /removeChildView\(/);
   assert.match(src, /TAB_BAR_HEIGHT/);
@@ -315,6 +316,7 @@ test('persistLayout saves the serialized layout in the kv store, never in config
   assert.doesNotMatch(body, /writeConfig|readConfig/);
   // Skipped when unchanged; never while quitting.
   assert.match(body, /JSON\.stringify\(persist\.getKv\(FLOOR_LAYOUT_KEY\)/);
+  assert.match(body, /if \(lastLayoutJson === json\) return;/);
   assert.match(body, /appQuitting/);
   assert.match(body, /allowQuit/);
   // No config key for the layout anymore.

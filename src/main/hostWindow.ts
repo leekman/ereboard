@@ -7,8 +7,10 @@ import { TAB_BAR_HEIGHT, type TabBarState } from '../shared/tabs';
 
 /** Minimum host size (a floor's layout needs it). */
 export const MIN_WIN = { width: 1280, height: 800 };
-
-const BACKGROUND = '#0a0a0a';
+/** Host size when no geometry is saved. */
+export const DEFAULT_WIN = { width: 1440, height: 900 };
+/** Window and floor background: matches the splash, so no cream flash at boot. */
+export const BACKGROUND = '#0a0a0a';
 
 export class HostWindow {
   readonly win: Electron.BaseWindow;
@@ -23,14 +25,13 @@ export class HostWindow {
   constructor(opts: { bounds?: Partial<Electron.Rectangle>; tabBarPreload: string; tabBarUrl: { url?: string; file?: string } }) {
     const b = opts.bounds ?? {};
     this.win = new BaseWindow({
-      width: b.width ?? 1440,
-      height: b.height ?? 900,
+      width: b.width ?? DEFAULT_WIN.width,
+      height: b.height ?? DEFAULT_WIN.height,
       ...(b.x !== undefined && b.y !== undefined ? { x: b.x, y: b.y } : {}),
       minWidth: MIN_WIN.width,
       minHeight: MIN_WIN.height,
       title: 'Ereboard',
-      // Dark by default, matching the splash: no cream flash at boot.
-      backgroundColor: '#0a0a0a',
+      backgroundColor: BACKGROUND,
       titleBarStyle: 'hiddenInset',
       show: false
     });

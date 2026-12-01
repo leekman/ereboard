@@ -37,7 +37,7 @@ import { decideFloorOpen, type FloorOpenChoice } from './floorOpen';
 import { migratePausedAgents, withAutoDeliveryPaused, rekeyPausedAgents } from './agentKeys';
 import { moveTargetTaken, mergeLastRun } from './hiveMove';
 import { floorCloseWarning, hostCloseWarning } from './floorClose';
-import { HostWindow, MIN_WIN } from './hostWindow';
+import { HostWindow, MIN_WIN, DEFAULT_WIN, BACKGROUND } from './hostWindow';
 import { TabModel } from './tabModel';
 import { serializeLayout, planRestore, type FloorLayout } from './floorLayout';
 import { tabLabel, isOutside } from '../shared/tabs';
@@ -1649,7 +1649,6 @@ function skillsResourceDir(): string {
 /** The persisted main-window geometry (kv key `window.bounds`). */
 interface WindowBounds { x?: number; y?: number; width: number; height: number }
 
-const DEFAULT_WIN = { width: 1440, height: 900 };
 
 /** Validate + clamp restored bounds: enforce the minimum size, and drop a
  *  position that no longer lands on any connected display (monitor unplugged) so
@@ -2240,7 +2239,7 @@ function createFloor(opts: { floor?: boolean; repoRoot?: string; host?: number |
     }
   });
   // Dark by default (fork perso), matching the splash — no cream flash at boot.
-  view.setBackgroundColor('#0a0a0a');
+  view.setBackgroundColor(BACKGROUND);
 
   // The webContents is the floor's identity and the per-PTY ownership key; it
   // stays valid until the floor's cleanup closes it.
@@ -3794,6 +3793,8 @@ function persistOpenFloors(): void {
  *  config, whose writes re-render every floor. Hosts closing and floors
  *  unloading are on their way out: not part of it. No write when unchanged,
  *  and never while the app quits (the layout at the quit reopens next launch). */
+/** JSON of the layout last read from / written to the kv store (null: not read yet). */
+let lastLayoutJson: string | null = null;
 function persistLayout(): void {
   if (appQuitting || allowQuit) return;
   try {
@@ -3812,8 +3813,12 @@ function persistLayout(): void {
         };
       });
     const layout = serializeLayout(snapshots);
-    if (JSON.stringify(persist.getKv(FLOOR_LAYOUT_KEY) ?? null) === JSON.stringify(layout)) return;
+    // Compared against the last value read or written (no kv read per tab click).
+    const json = JSON.stringify(layout);
+    if (lastLayoutJson === null) lastLayoutJson = JSON.stringify(persist.getKv(FLOOR_LAYOUT_KEY) ?? null);
+    if (lastLayoutJson === json) return;
     persist.setKv(FLOOR_LAYOUT_KEY, layout);
+    lastLayoutJson = json;
   } catch (e) { console.error('[floors] persist layout:', e); }
 }
 function focusOwner(ownerId: number): void {
