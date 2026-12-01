@@ -104,7 +104,7 @@ test('a config carrying legacy spending caps still loads and drops them on write
     harnessHome: home,
     costCapUsd: 5,
     costCapTokens: 4000000,
-    agentTokenCaps: { jim: 2000000 }
+    agentTokenCaps: { balin: 2000000 }
   }));
   let cfg;
   assert.doesNotThrow(() => { cfg = readConfig(); });

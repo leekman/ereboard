@@ -227,7 +227,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
   };
 
   // --- circuit-breaker config (Lane A #6 canonical fields, widened view) ---
-  // Drives Jim's real breaker: output-token velocity ceiling
+  // Drives Balin's real breaker: output-token velocity ceiling
   // (circuitBreaker.tokenVelocityPerMin) + the behavioural limits.
   type BreakerCfgView = HarnessConfig & {
     circuitBreaker?: { tokenVelocityPerMin?: number; enabled?: boolean; hardStop?: boolean; repeatedToolLimit?: number; errorStormLimit?: number };

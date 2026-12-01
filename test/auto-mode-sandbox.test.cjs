@@ -38,13 +38,13 @@ test('a Claude agent gets a native sandbox that still allows its agent dir and t
   const hive = new HiveManager(() => home);
   const palace = path.join(home, 'palace');
   const inj = await hive.ensureAgent(
-    { id: 'jim-1', name: 'Jim', provider: 'claude', cwd: home },
+    { id: 'balin-1', name: 'Balin', provider: 'claude', cwd: home },
     { extraWritableDirs: [palace] }
   );
   const i = inj.args.indexOf('--settings');
   assert.ok(i >= 0, 'claude spawn carries --settings');
   const settings = JSON.parse(fs.readFileSync(inj.args[i + 1], 'utf8'));
-  const agentDir = path.join(home, 'hive', 'agents', 'jim-1');
+  const agentDir = path.join(home, 'hive', 'agents', 'balin-1');
   const hiveRoot = path.join(home, 'hive');
   assert.equal(settings.sandbox.enabled, true);
   assert.notEqual(settings.sandbox.failIfUnavailable, true, 'Windows must still spawn');

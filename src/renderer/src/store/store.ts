@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { AccentColorName } from '@/design/tokens';
-import type { OfficeCharacterName } from '@/agents/cast';
+import type { CastName } from '@/agents/cast';
 import type { StatusKind } from '@/components/PixelBadge';
 import type { AgentProvider } from '@shared/agentProvider';
 import type { HireManifest } from '@shared/hire';
@@ -43,7 +43,7 @@ export interface Agent {
   id: string;
   name: string;
   /** which Office character represents this agent on the floor */
-  character: OfficeCharacterName;
+  character: CastName;
   accent: AccentColorName;
   /** persistent job / hire one-liner — same string as hive registry `role`.
    *  Live status belongs on `status` / `action`, never here. */
@@ -85,16 +85,16 @@ export interface Agent {
   /** the last prompt the user submitted to this agent in Claude Code —
    *  shown on the floor as a card above the seated avatar */
   lastPrompt?: string;
-  /** the orchestrator ("god") agent — seated in Michael's room, runs the floor */
+  /** The orchestrator ("god") agent — runs the floor */
   isGod?: boolean;
-  /** Michael's prep assistant — send-only; enriches prompts and forwards them to
+  /** The orchestrator's prep assistant — send-only; enriches prompts and forwards them to
    *  the god. Excluded from broadcast fan-out and from the restorable-dead sweep. */
   isAssistant?: boolean;
   /** A worker the god hired for one job (main's `liveWorkers`): it stays on the
    *  floor across a scope switch. In memory only — `slimAgents` drops it, so a
    *  worker restored after a restart is a regular agent (as main sees it). */
   ephemeral?: boolean;
-  /** The human has this agent 1:1 and Michael has been told to leave it alone.
+  /** The human has this agent 1:1 and the orchestrator has been told to leave it alone.
    *  Mirrors `RegistryAgent.onHold`; main owns the record, this is the copy the
    *  title bar renders from. */
   onHold?: boolean;
@@ -166,10 +166,10 @@ export interface QueuedMessage {
 // v0.3.4: at-a-glance branch/status/log without opening the IDE.
 export type SidebarTab = 'terminal' | 'messages' | 'traces' | 'git';
 
-/** Lifecycle of the god agent ("Michael") bootstrap on launch.
+/** Lifecycle of the god agent ("Durin") bootstrap on launch.
  *  'booting' until his PTY is confirmed live, then 'ready' (or 'failed' if the
  *  spawn errored). The empty-floor UI shows a loader while 'booting' so users
- *  don't see the "add agent" prompt before Michael has clocked in. */
+ *  don't see the "add agent" prompt before the orchestrator has clocked in. */
 export type GodStatus = 'booting' | 'ready' | 'failed';
 
 interface State {
@@ -806,7 +806,7 @@ export const useStore = create<State>((set, get) => ({
       // addAgent for the same id — never render a duplicate card. The first writer
       // (richer local record) wins; the broadcast is a no-op for it.
       if (s.agents.some((a) => a.id === agent.id)) return s;
-      // GOD enters at the HEAD, everyone else at the tail. Michael's position was
+      // GOD enters at the HEAD, everyone else at the tail. The orchestrator's position was
       // otherwise decided by a race he usually lost: useHive's bootstrap removes
       // the restored god entry, then spawns him asynchronously (a setTimeout, a
       // listPtys round-trip, and a --resume that seeds a transcript first), while

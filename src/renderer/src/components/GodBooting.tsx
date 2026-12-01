@@ -11,7 +11,7 @@ import { useResolvedGodName } from '@/hooks/useResolvedGodName';
  * the persisted name directly, the same way useHive.ts's spawn effect does,
  * rather than assuming the default.
  */
-export function MichaelBooting() {
+export function GodBooting() {
   const godName = useResolvedGodName();
   return (
     <div style={{

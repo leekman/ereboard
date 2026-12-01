@@ -24,15 +24,15 @@
 import { mcpCatalogEntry } from './mcpCatalog';
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel } from './effort';
 
-export const HIRE_SPEC_V1 = 'munder-difflin/hire@1';
+export const HIRE_SPEC_V1 = 'ereboard/hire@1';
 
 /** Skill ids bundled in app resources (the only values a hire manifest may request
  *  in the `skills` field). A manifest can never name an arbitrary skill path —
  *  only these curated, read-only, no-secret skill ids are allowlisted. */
 export const BUNDLED_SKILL_IDS: ReadonlySet<string> = new Set([
-  'md-hive-sync',
-  'md-fetch-summarize',
-  'md-audit'
+  'eb-hive-sync',
+  'eb-fetch-summarize',
+  'eb-audit'
 ]);
 
 /** Providers a manifest may request ('agy' is accepted as an alias for
@@ -41,7 +41,7 @@ export const BUNDLED_SKILL_IDS: ReadonlySet<string> = new Set([
 export type HireProvider = 'claude' | 'antigravity' | 'codex' | 'cursor';
 
 export interface HireManifest {
-  /** Spec tag; exactly `munder-difflin/hire@1` for this version. */
+  /** Spec tag; exactly `ereboard/hire@1` for this version. */
   spec: typeof HIRE_SPEC_V1;
   /** Agent display name (also seeds the hive id). Required. */
   name: string;
@@ -49,7 +49,7 @@ export interface HireManifest {
   description?: string;
   /** The standing goal/mission text pre-filled into the goal field. */
   goal?: string;
-  /** Office cast sprite id (e.g. 'pam'); unknown values fall back to default. */
+  /** Office cast sprite id (e.g. 'dwalin'); unknown values fall back to default. */
   character?: string;
   /** Accent color name (e.g. 'mint'); unknown values fall back to default. */
   accent?: string;

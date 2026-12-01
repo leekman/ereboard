@@ -11,7 +11,7 @@ const { runTeamAnalysis, writeTeamHires, sanitizeTeamInput } = loadTs('src/main/
 const { repoSlug } = loadTs('src/main/roster.ts');
 
 const input = { repoRoot: '/work/my-repo', existingAgents: [], round: 1 };
-const validAgents = JSON.stringify({ kind: 'agents', agents: [{ manifest: { spec: 'munder-difflin/hire@1', name: 'Jim' }, why: 'x' }] });
+const validAgents = JSON.stringify({ kind: 'agents', agents: [{ manifest: { spec: 'ereboard/hire@1', name: 'Balin' }, why: 'x' }] });
 
 test('a valid first answer needs no retry', async () => {
   let calls = 0;
@@ -35,38 +35,38 @@ test('a failed run is reported as an error', async () => {
 });
 
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), 'team-')); }
-const m = (name) => ({ spec: 'munder-difflin/hire@1', name });
+const m = (name) => ({ spec: 'ereboard/hire@1', name });
 
 test('writeTeamHires writes one file per manifest under hires/<slug>', () => {
   const home = tmp();
   const repo = '/work/my-repo';
-  const r = writeTeamHires(home, repo, [m('Jim'), m('Pam')], new Date('2026-11-09T10:00:00Z'));
+  const r = writeTeamHires(home, repo, [m('Balin'), m('Dwalin')], new Date('2026-11-09T10:00:00Z'));
   const dir = path.join(home, 'hires', repoSlug(repo));
   assert.deepEqual(r.errors, []);
-  assert.deepEqual(r.written.map((f) => path.basename(f)).sort(), ['2026-11-09-jim.json', '2026-11-09-pam.json']);
+  assert.deepEqual(r.written.map((f) => path.basename(f)).sort(), ['2026-11-09-balin.json', '2026-11-09-dwalin.json']);
   for (const f of r.written) assert.equal(path.dirname(f), dir);
-  assert.equal(JSON.parse(fs.readFileSync(r.written[0], 'utf8')).name, 'Jim');
+  assert.equal(JSON.parse(fs.readFileSync(r.written[0], 'utf8')).name, 'Balin');
 });
 
 test('does not overwrite on name collision', () => {
   const home = tmp();
-  const r = writeTeamHires(home, '/work/r', [m('Jim'), m('Jim')], new Date('2026-11-09T10:00:00Z'));
-  assert.deepEqual(r.written.map((f) => path.basename(f)), ['2026-11-09-jim.json', '2026-11-09-jim-2.json']);
-  const again = writeTeamHires(home, '/work/r', [m('Jim')], new Date('2026-11-09T10:00:00Z'));
-  assert.equal(path.basename(again.written[0]), '2026-11-09-jim-3.json');
+  const r = writeTeamHires(home, '/work/r', [m('Balin'), m('Balin')], new Date('2026-11-09T10:00:00Z'));
+  assert.deepEqual(r.written.map((f) => path.basename(f)), ['2026-11-09-balin.json', '2026-11-09-balin-2.json']);
+  const again = writeTeamHires(home, '/work/r', [m('Balin')], new Date('2026-11-09T10:00:00Z'));
+  assert.equal(path.basename(again.written[0]), '2026-11-09-balin-3.json');
 });
 
 test('writeTeamHires rejects a manifest that fails validation', () => {
   const home = tmp();
-  const r = writeTeamHires(home, '/work/r', [{ spec: 'munder-difflin/hire@1', name: 'x'.repeat(41) }, m('Jim')]);
+  const r = writeTeamHires(home, '/work/r', [{ spec: 'ereboard/hire@1', name: 'x'.repeat(41) }, m('Balin')]);
   assert.equal(r.errors.length, 1);
   assert.equal(r.written.length, 1);
 });
 
 test('writeTeamHires returns the manifests actually written, in order', () => {
   const home = tmp();
-  const r = writeTeamHires(home, '/work/r', [m('Jim'), { spec: 'munder-difflin/hire@1', name: 'x'.repeat(41) }, m('Pam')]);
-  assert.deepEqual(r.manifests.map((x) => x.name), ['Jim', 'Pam']);
+  const r = writeTeamHires(home, '/work/r', [m('Balin'), { spec: 'ereboard/hire@1', name: 'x'.repeat(41) }, m('Dwalin')]);
+  assert.deepEqual(r.manifests.map((x) => x.name), ['Balin', 'Dwalin']);
   assert.equal(r.manifests.length, r.written.length);
 });
 
@@ -135,7 +135,7 @@ test('sanitizeTeamInput keeps model ids for known providers only, id-shaped and 
 test('runAgentDraft keeps the first agent and rejects an empty or questions answer', async () => {
   const { runAgentDraft, sanitizeAgentDraftInput } = loadTs('src/main/teamComposer.ts');
   const draft = { repoRoot: '/r', request: 'qa', existingAgents: [] };
-  const two = JSON.stringify({ agents: [{ spec: 'munder-difflin/hire@1', name: 'A', why: 'w' }, { spec: 'munder-difflin/hire@1', name: 'B' }] });
+  const two = JSON.stringify({ agents: [{ spec: 'ereboard/hire@1', name: 'A', why: 'w' }, { spec: 'ereboard/hire@1', name: 'B' }] });
   const r = await runAgentDraft(draft, async () => ({ ok: true, text: two }));
   assert.equal(r.kind, 'agents');
   assert.equal(r.agents.length, 1);
@@ -146,10 +146,10 @@ test('runAgentDraft keeps the first agent and rejects an empty or questions answ
   assert.equal(q.kind, 'error');
 
   assert.equal(sanitizeAgentDraftInput({ request: '   ' }, '/r'), null);
-  const s = sanitizeAgentDraftInput({ request: 'x'.repeat(5000), existingAgents: [{ name: 'Jim' }], repoRoot: '/evil' }, null);
+  const s = sanitizeAgentDraftInput({ request: 'x'.repeat(5000), existingAgents: [{ name: 'Balin' }], repoRoot: '/evil' }, null);
   assert.equal(s.request.length, 2000);
   assert.equal(s.repoRoot, null);
-  assert.deepEqual(s.existingAgents.map((a) => a.name), ['Jim']);
+  assert.deepEqual(s.existingAgents.map((a) => a.name), ['Balin']);
 });
 
 test('sanitizeTeamInput filters scope', () => {

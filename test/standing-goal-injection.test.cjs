@@ -30,7 +30,7 @@ function harness(initialGoal = 'Ship the release safely.') {
     undefined,
     () => goal
   );
-  const fire = (event, sessionId = 'session-1', agentId = 'jim-1') => server.handle({
+  const fire = (event, sessionId = 'session-1', agentId = 'balin-1') => server.handle({
     agent_id: agentId,
     hook_event_name: event,
     session_id: sessionId
@@ -83,8 +83,8 @@ test('clearing a goal explicitly revokes the old briefing', () => {
 
 test('goal delivery state is isolated per agent', () => {
   const { fire } = harness();
-  fire('SessionStart', 'session-1', 'jim-1');
+  fire('SessionStart', 'session-1', 'balin-1');
 
-  assert.match(context(fire('UserPromptSubmit', 'session-1', 'pam-1')), /Ship the release safely/);
-  assert.equal(context(fire('UserPromptSubmit', 'session-1', 'jim-1')), '');
+  assert.match(context(fire('UserPromptSubmit', 'session-1', 'dwalin-1')), /Ship the release safely/);
+  assert.equal(context(fire('UserPromptSubmit', 'session-1', 'balin-1')), '');
 });

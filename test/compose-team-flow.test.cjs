@@ -7,7 +7,7 @@ const loadTs = require('./load-ts.cjs');
 const { nextStep, existingAgentsOf, cardsFromResponse, prepareWrite, shouldHighlightCompose } =
   loadTs('src/renderer/src/components/composeTeamFlow.ts');
 
-const SPEC = 'munder-difflin/hire@1';
+const SPEC = 'ereboard/hire@1';
 
 test('nextStep: questions → questions', () => {
   assert.equal(nextStep('analyzing', { kind: 'questions', analysis: 'a', questions: ['q?'] }), 'questions');
@@ -23,26 +23,26 @@ test('nextStep: error → error', () => {
 
 test('existing agents exclude god and system assistants', () => {
   const agents = [
-    { name: 'Michael', description: 'boss', isGod: true },
+    { name: 'Durin', description: 'boss', isGod: true },
     { name: 'Helper', description: 'system', isAssistant: true },
-    { name: 'Jim', description: 'sales' },
-    { name: 'Pam', description: '' }
+    { name: 'Balin', description: 'sales' },
+    { name: 'Dwalin', description: '' }
   ];
   assert.deepEqual(existingAgentsOf(agents), [
-    { name: 'Jim', description: 'sales' },
-    { name: 'Pam', description: '' }
+    { name: 'Balin', description: 'sales' },
+    { name: 'Dwalin', description: '' }
   ]);
 });
 
 test('cards: valid agents checked, invalid ones unchecked with their errors', () => {
   const cards = cardsFromResponse({
     kind: 'agents',
-    agents: [{ manifest: { spec: SPEC, name: 'Jim', description: 'd' }, why: 'because' }],
+    agents: [{ manifest: { spec: SPEC, name: 'Balin', description: 'd' }, why: 'because' }],
     invalid: [{ name: 'Bad', errors: ['"goal" exceeds 4000 chars'] }]
   });
   assert.equal(cards.length, 2);
   assert.equal(cards[0].checked, true);
-  assert.equal(cards[0].manifest.name, 'Jim');
+  assert.equal(cards[0].manifest.name, 'Balin');
   assert.equal(cards[0].why, 'because');
   assert.equal(cards[1].checked, false);
   assert.equal(cards[1].invalid, true);
@@ -53,29 +53,29 @@ test('prepareWrite revalidates checked cards and drops the failing ones', () => 
   const cards = cardsFromResponse({
     kind: 'agents',
     agents: [
-      { manifest: { spec: SPEC, name: 'Jim' }, why: '' },
-      { manifest: { spec: SPEC, name: 'Pam' }, why: '' },
-      { manifest: { spec: SPEC, name: 'Dwight' }, why: '' }
+      { manifest: { spec: SPEC, name: 'Balin' }, why: '' },
+      { manifest: { spec: SPEC, name: 'Dwalin' }, why: '' },
+      { manifest: { spec: SPEC, name: 'Fili' }, why: '' }
     ],
     invalid: []
   });
   cards[1].manifest = { ...cards[1].manifest, name: 'x'.repeat(41) };
   cards[2].checked = false;
   const r = prepareWrite(cards);
-  assert.deepEqual(r.manifests.map((m) => m.name), ['Jim']);
+  assert.deepEqual(r.manifests.map((m) => m.name), ['Balin']);
   assert.equal(r.cardErrors[0].length, 0);
   assert.ok(r.cardErrors[1].length > 0);
   assert.equal(r.cardErrors[2].length, 0);
 });
 
 test('compose is highlighted on a god-only floor', () => {
-  assert.equal(shouldHighlightCompose([{ name: 'Michael', isGod: true }]), true);
+  assert.equal(shouldHighlightCompose([{ name: 'Durin', isGod: true }]), true);
   assert.equal(shouldHighlightCompose([]), true);
-  assert.equal(shouldHighlightCompose([{ name: 'Michael', isGod: true }, { name: 'Helper', isAssistant: true }]), true);
+  assert.equal(shouldHighlightCompose([{ name: 'Durin', isGod: true }, { name: 'Helper', isAssistant: true }]), true);
 });
 
 test('compose is not highlighted once a worker exists', () => {
-  assert.equal(shouldHighlightCompose([{ name: 'Michael', isGod: true }, { name: 'Jim' }]), false);
+  assert.equal(shouldHighlightCompose([{ name: 'Durin', isGod: true }, { name: 'Balin' }]), false);
 });
 
 test('modelIdsByProvider lists catalog ids per hire provider, skipping the default entry', () => {
@@ -108,7 +108,7 @@ test('workdirOptions: racine first, then the scope sub-projects with their label
 test('cardsFromResponse keeps the manifest workdir', () => {
   const cards = cardsFromResponse({
     kind: 'agents',
-    agents: [{ manifest: { spec: SPEC, name: 'Jim', workdir: 'packages/a' }, why: '' }],
+    agents: [{ manifest: { spec: SPEC, name: 'Balin', workdir: 'packages/a' }, why: '' }],
     invalid: []
   });
   assert.equal(cards[0].manifest.workdir, 'packages/a');
@@ -118,8 +118,8 @@ test('cardsFromResponse with a scope: an out-of-scope workdir starts at racine',
   const cards = cardsFromResponse({
     kind: 'agents',
     agents: [
-      { manifest: { spec: SPEC, name: 'Jim', workdir: 'packages/a' }, why: '' },
-      { manifest: { spec: SPEC, name: 'Pam', workdir: 'apps/web' }, why: '' }
+      { manifest: { spec: SPEC, name: 'Balin', workdir: 'packages/a' }, why: '' },
+      { manifest: { spec: SPEC, name: 'Dwalin', workdir: 'apps/web' }, why: '' }
     ],
     invalid: []
   }, ['packages/a', 'packages/b']);
@@ -130,7 +130,7 @@ test('cardsFromResponse with a scope: an out-of-scope workdir starts at racine',
 test('prepareWrite passes workdir through', () => {
   const cards = cardsFromResponse({
     kind: 'agents',
-    agents: [{ manifest: { spec: SPEC, name: 'Jim', workdir: 'packages/b' }, why: '' }],
+    agents: [{ manifest: { spec: SPEC, name: 'Balin', workdir: 'packages/b' }, why: '' }],
     invalid: []
   });
   assert.equal(prepareWrite(cards).manifests[0].workdir, 'packages/b');
@@ -140,7 +140,7 @@ test('prepareWrite passes workdir through', () => {
 test('prepareWrite with a scope replaces an out-of-scope workdir by racine', () => {
   const cards = cardsFromResponse({
     kind: 'agents',
-    agents: [{ manifest: { spec: SPEC, name: 'Jim', workdir: 'apps/web' }, why: '' }],
+    agents: [{ manifest: { spec: SPEC, name: 'Balin', workdir: 'apps/web' }, why: '' }],
     invalid: []
   });
   const r = prepareWrite(cards, ['packages/a']);

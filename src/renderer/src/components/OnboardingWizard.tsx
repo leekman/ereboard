@@ -110,7 +110,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
   const [busy, setBusy] = useState(false);
 
   // Which engine CLIs are actually on this machine. The picker used to record the
-  // choice blind; the first check happened when Michael spawned, and for a
+  // choice blind; the first check happened when the orchestrator spawned, and for a
   // provider with no installer that meant a first run where nothing ever booted.
   // `undefined` = probe not back yet (or failed): rows show no badge and nothing
   // is blocked, because a broken probe must not lock a new user out.
@@ -266,7 +266,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
             {step === 'persona' && (
               <>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                  <AgentMonogram name={godName || 'mi'} accent="sky" size={40} />
+                  <AgentMonogram name={godName || 'du'} accent="sky" size={40} />
                   <div>
                     <div style={{ fontFamily: 'var(--cth-font-display)', fontSize: 12, lineHeight: '18px' }}>
                       {t('onboarding.persona.headline')}
@@ -303,7 +303,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
             {step === 'welcome' && (
               <>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                  <AgentMonogram name={godName || 'mi'} accent="sky" size={40} />
+                  <AgentMonogram name={godName || 'du'} accent="sky" size={40} />
                   <div>
                     <div style={{
                       fontFamily: 'var(--cth-font-display)',
@@ -336,7 +336,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                           fontFamily: 'var(--cth-font-display)',
                           fontSize: 11, lineHeight: '14px', marginBottom: 3
                           // These labels are literal caps to match their siblings, so
-                          // the orchestrator's name has to arrive upper-cased too.
+                          // The orchestrator's name has to arrive upper-cased too.
                         }}>{t(f.labelKey, { godName: godName })}</div>
                         <div style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-700)' }}>
                           {plain ? t(f.descPlainKey) : t(f.descKey)}
@@ -399,8 +399,8 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                         Each option is a <strong>CLI engine</strong> (Claude Code, Codex,
                         Antigravity/Gemini, or a local proxy like Qwen). Engines marked
                         INSTALLED are already on this machine; INSTALLS ON FIRST RUN means the app
-                        sets it up when Michael first starts.
-                        <strong> Your clone</strong> (Michael) is the engine that orchestrates the whole
+                        sets it up when Durin first starts.
+                        <strong> Your clone</strong> (Durin) is the engine that orchestrates the whole
                         hive. Recommended: Claude Code · Opus 4.8 · 1M. Other providers can be wired
                         per agent later.
                       </Trans>
@@ -474,7 +474,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                       </label>
                     );
                   })}
-                  {/* Engines a WORKER can run but Michael cannot (issue #355): shown
+                  {/* Engines a WORKER can run but the orchestrator cannot (issue #355): shown
                       disabled instead of hidden, so "Copilot is missing" reads as the
                       real constraint — no inbox drain path — not as "unsupported". */}
                   {onboardingEngineChoices().workersOnly.map((p) => (
@@ -745,7 +745,7 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                       }
                       // Same idea for the engine: refuse here, with the reason on
                       // screen, instead of letting a pick that cannot boot through
-                      // to a Michael that never starts.
+                      // to an orchestrator that never starts.
                       if (step === 'orchestrator' && engineBlocked) {
                         setError(`${providerPreset(godProvider).label} is not installed. Install it and press "check again", or pick another engine.`);
                         return;

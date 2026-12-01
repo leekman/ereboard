@@ -158,11 +158,11 @@ test('no menu: plain numbered lists without a cursor, or menus scrolled far up',
 test('agent mentions: by name or id, whole words, in order, self excluded', () => {
   const agents = [
     { id: 'qa-code-reviewer-mw9', name: 'QA & Code Reviewer' },
-    { id: 'god', name: 'Michael' },
+    { id: 'god', name: 'Durin' },
     { id: 'addon-ui-dev', name: 'Addon UI Developer' },
     { id: 'x1', name: 'QA' },
   ];
-  const text = "J'ai confié la popup à addon UI developer, puis qa-code-reviewer-mw9 relira. Michael suit.";
+  const text = "J'ai confié la popup à addon UI developer, puis qa-code-reviewer-mw9 relira. Durin suit.";
   assert.deepEqual(conv.findAgentMentions(text, agents, 'god').map((a) => a.id), ['addon-ui-dev', 'qa-code-reviewer-mw9']);
   assert.deepEqual(conv.findAgentMentions('Developers rock', agents), []);
 });

@@ -52,31 +52,31 @@ test('planScopeSwitch excludes god and assistants, lists busy agents', () => {
   const plan = planScopeSwitch([
     agent('god', { isGod: true, status: 'working' }),
     agent('helper', { isAssistant: true }),
-    agent('jim'),
-    agent('pam', { status: 'working' }),
-    agent('dwight', { status: 'thinking' })
+    agent('balin'),
+    agent('dwalin', { status: 'working' }),
+    agent('fili', { status: 'thinking' })
   ]);
-  assert.deepEqual(plan.toPark.map((a) => a.id), ['jim', 'pam', 'dwight']);
-  assert.deepEqual(plan.busy.map((a) => a.id), ['pam', 'dwight']);
+  assert.deepEqual(plan.toPark.map((a) => a.id), ['balin', 'dwalin', 'fili']);
+  assert.deepEqual(plan.busy.map((a) => a.id), ['dwalin', 'fili']);
   assert.equal(plan.needsConfirm, true);
 });
 
 test('planScopeSwitch leaves the god\'s ephemeral workers on the floor', () => {
-  const plan = planScopeSwitch([agent('jim'), agent('w-1', { ephemeral: true, status: 'working' })]);
-  assert.deepEqual(plan.toPark.map((a) => a.id), ['jim']);
+  const plan = planScopeSwitch([agent('balin'), agent('w-1', { ephemeral: true, status: 'working' })]);
+  assert.deepEqual(plan.toPark.map((a) => a.id), ['balin']);
   assert.deepEqual(plan.busy, []);
   assert.deepEqual(plan.staying.map((a) => a.id), ['w-1']);
 });
 
 test('switchScope does not park nor save an ephemeral worker', async () => {
   const { deps, calls } = fakeDeps({
-    agents: [agent('jim', { ptyId: 'pty-jim' }), agent('w-1', { ptyId: 'w-1', ephemeral: true })]
+    agents: [agent('balin', { ptyId: 'pty-balin' }), agent('w-1', { ptyId: 'w-1', ephemeral: true })]
   });
-  const r = await switchScope(deps, FROM, TO, '', ['jim']);
+  const r = await switchScope(deps, FROM, TO, '', ['balin']);
   assert.equal(r.ok, true);
-  assert.deepEqual(deps.saved.agents.map((a) => a.id), ['jim']);
+  assert.deepEqual(deps.saved.agents.map((a) => a.id), ['balin']);
   assert.ok(!calls.includes('parkPty:w-1'));
-  assert.ok(calls.includes('parkAgents:jim'));
+  assert.ok(calls.includes('parkAgents:balin'));
 });
 
 test('monorepo off: no team is remembered; the card only offers whole-repo teams', () => {
@@ -102,13 +102,13 @@ function fakeDeps({ agents: list, ...over } = {}) {
   const calls = [];
   const agents = list ?? [
     agent('god', { isGod: true, ptyId: 'pty-god' }),
-    agent('jim', { ptyId: 'pty-jim' }),
-    agent('pam', { ptyId: 'pty-pam' }),
+    agent('balin', { ptyId: 'pty-balin' }),
+    agent('dwalin', { ptyId: 'pty-dwalin' }),
     agent('ghost') // no live PTY: parked from the store, no parkPty
   ];
   const deps = {
     agents: () => agents,
-    queues: () => ({ jim: [{ id: 'q1', text: 'hello' }], god: [{ id: 'q2', text: 'boss' }] }),
+    queues: () => ({ balin: [{ id: 'q1', text: 'hello' }], god: [{ id: 'q2', text: 'boss' }] }),
     slim: (list) => list.map((a) => ({ ...a, slim: true })),
     parkPty: async (id) => { calls.push(`parkPty:${id}`); return { ok: true }; },
     // Like the store: hands back the current queues of the parked ids.
@@ -128,7 +128,7 @@ function fakeDeps({ agents: list, ...over } = {}) {
 
 const FROM = { enabled: true, scope: ['packages/services/live'] };
 const TO = { enabled: true, scope: ['packages/sdk/php'] };
-const ALL = ['jim', 'pam', 'ghost'];
+const ALL = ['balin', 'dwalin', 'ghost'];
 
 test('switchScope aborts without parking when save fails', async () => {
   const { deps, calls } = fakeDeps({
@@ -153,13 +153,13 @@ test('switchScope saves before parking', async () => {
   const { deps, calls } = fakeDeps();
   const r = await switchScope(deps, FROM, TO, 'Front + back', ALL);
   assert.deepEqual(r, { ok: true, known: [{ id: 'K1' }], notParked: [] });
-  assert.deepEqual(calls, ['teamsSave', 'parkPty:pty-jim', 'parkPty:pty-pam', 'parkAgents:jim,pam,ghost', 'scopeSet', 'teamsList']);
+  assert.deepEqual(calls, ['teamsSave', 'parkPty:pty-balin', 'parkPty:pty-dwalin', 'parkAgents:balin,dwalin,ghost', 'scopeSet', 'teamsList']);
   assert.deepEqual(deps.saved.scope, FROM.scope);
   assert.equal(deps.saved.summary, 'Front + back');
-  assert.deepEqual(deps.saved.agents.map((a) => a.id), ['jim', 'pam', 'ghost']);
+  assert.deepEqual(deps.saved.agents.map((a) => a.id), ['balin', 'dwalin', 'ghost']);
   assert.equal(deps.saved.agents[0].slim, true);
   // Only the parked agents' queues travel with the team.
-  assert.deepEqual(deps.saved.queues, { jim: [{ id: 'q1', text: 'hello' }] });
+  assert.deepEqual(deps.saved.queues, { balin: [{ id: 'q1', text: 'hello' }] });
   assert.equal('id' in deps.saved, false);
   assert.deepEqual(deps.scope, TO);
 });
@@ -168,7 +168,7 @@ test('switchScope reuses currentTeamId and falls back to a local summary', async
   const { deps } = fakeDeps({ currentTeamId: 'T0' });
   await switchScope(deps, FROM, TO, '  ', ALL);
   assert.equal(deps.saved.id, 'T0');
-  assert.equal(deps.saved.summary, '3 agents : jim — desc jim ; pam — desc pam ; ghost — desc ghost');
+  assert.equal(deps.saved.summary, '3 agents : balin — desc balin ; dwalin — desc dwalin ; ghost — desc ghost');
 });
 
 test('switchScope with no agents skips save', async () => {
@@ -191,7 +191,7 @@ test('switchScope with no agents forgets a never-launched current team (no saved
 test('switchScope never forgets a current team that has saved agents, even with no live worker', async () => {
   const { deps, calls } = fakeDeps({
     agents: [agent('god', { isGod: true })], currentTeamId: 'T0',
-    currentTeam: savedTeam('T0', [{ id: 'jim', name: 'jim' }])
+    currentTeam: savedTeam('T0', [{ id: 'balin', name: 'balin' }])
   });
   const r = await switchScope(deps, FROM, TO, '', []);
   assert.equal(r.ok, true);
@@ -208,54 +208,54 @@ test('switchScope keeps the saved agents (and queues) that are not on the floor'
   const { deps } = fakeDeps({
     currentTeamId: 'T0',
     currentTeam: savedTeam('T0',
-      [{ id: 'jim', name: 'jim', old: true }, { id: 'kevin', name: 'kevin' }],
-      { jim: [{ id: 'old' }], kevin: [{ id: 'qk' }] })
+      [{ id: 'balin', name: 'balin', old: true }, { id: 'kili', name: 'kili' }],
+      { balin: [{ id: 'old' }], kili: [{ id: 'qk' }] })
   });
   await switchScope(deps, FROM, TO, '', ALL);
   assert.equal(deps.saved.id, 'T0');
-  // Live entries win; kevin (failed resume, not on the floor) is kept with his queue.
-  assert.deepEqual(deps.saved.agents.map((a) => a.id), ['jim', 'pam', 'ghost', 'kevin']);
+  // Live entries win; kili (failed resume, not on the floor) is kept with his queue.
+  assert.deepEqual(deps.saved.agents.map((a) => a.id), ['balin', 'dwalin', 'ghost', 'kili']);
   assert.equal(deps.saved.agents[0].old, undefined);
-  assert.deepEqual(deps.saved.queues, { jim: [{ id: 'q1', text: 'hello' }], kevin: [{ id: 'qk' }] });
+  assert.deepEqual(deps.saved.queues, { balin: [{ id: 'q1', text: 'hello' }], kili: [{ id: 'qk' }] });
 });
 
 test('switchScope: a partial park re-save keeps the saved agents not on the floor', async () => {
   const saves = [];
   const { deps } = fakeDeps({
     currentTeamId: 'T0',
-    currentTeam: savedTeam('T0', [{ id: 'kevin', name: 'kevin' }], { kevin: [{ id: 'qk' }] }),
-    parkPty: async (id) => (id === 'pty-pam' ? { ok: false, error: 'busy' } : { ok: true }),
+    currentTeam: savedTeam('T0', [{ id: 'kili', name: 'kili' }], { kili: [{ id: 'qk' }] }),
+    parkPty: async (id) => (id === 'pty-dwalin' ? { ok: false, error: 'busy' } : { ok: true }),
     teamsSave: async (t) => { saves.push(t); return { ok: true, team: { id: 'T0' } }; }
   });
   const r = await switchScope(deps, FROM, TO, '', ALL);
-  assert.deepEqual(r.notParked, ['pam']);
-  assert.deepEqual(saves[1].agents.map((a) => a.id), ['jim', 'ghost', 'kevin']);
-  assert.deepEqual(saves[1].queues, { jim: [{ id: 'q1', text: 'hello' }], kevin: [{ id: 'qk' }] });
+  assert.deepEqual(r.notParked, ['dwalin']);
+  assert.deepEqual(saves[1].agents.map((a) => a.id), ['balin', 'ghost', 'kili']);
+  assert.deepEqual(saves[1].queues, { balin: [{ id: 'q1', text: 'hello' }], kili: [{ id: 'qk' }] });
 });
 
 test('switchScope: a PTY already gone (« no pty ») counts as parked', async () => {
   const { deps, calls } = fakeDeps({
-    parkPty: async (id) => { calls.push(`parkPty:${id}`); return id === 'pty-pam' ? { ok: false, error: 'no pty: pty-pam' } : { ok: true }; }
+    parkPty: async (id) => { calls.push(`parkPty:${id}`); return id === 'pty-dwalin' ? { ok: false, error: 'no pty: pty-dwalin' } : { ok: true }; }
   });
   const r = await switchScope(deps, FROM, TO, '', ALL);
   assert.deepEqual(r, { ok: true, known: [{ id: 'K1' }], notParked: [] });
-  assert.ok(calls.includes('parkAgents:jim,pam,ghost'));
+  assert.ok(calls.includes('parkAgents:balin,dwalin,ghost'));
 });
 
 test('switchScope re-saves the team when the parked queues differ from the snapshot', async () => {
   const saves = [];
-  let q = { jim: [{ id: 'q1' }] };
+  let q = { balin: [{ id: 'q1' }] };
   const { deps, calls } = fakeDeps({
     queues: () => q,
-    parkPty: async (id) => { calls.push(`parkPty:${id}`); q = { jim: [{ id: 'q1' }, { id: 'q-late' }] }; return { ok: true }; },
+    parkPty: async (id) => { calls.push(`parkPty:${id}`); q = { balin: [{ id: 'q1' }, { id: 'q-late' }] }; return { ok: true }; },
     teamsSave: async (t) => { calls.push('teamsSave'); saves.push(t); return { ok: true, team: { id: 'T1' } }; }
   });
   const r = await switchScope(deps, FROM, TO, '', ALL);
   assert.equal(r.ok, true);
-  assert.deepEqual(calls, ['teamsSave', 'parkPty:pty-jim', 'parkPty:pty-pam', 'parkAgents:jim,pam,ghost', 'teamsSave', 'scopeSet', 'teamsList']);
+  assert.deepEqual(calls, ['teamsSave', 'parkPty:pty-balin', 'parkPty:pty-dwalin', 'parkAgents:balin,dwalin,ghost', 'teamsSave', 'scopeSet', 'teamsList']);
   assert.equal(saves[1].id, 'T1');
-  assert.deepEqual(saves[1].agents.map((a) => a.id), ['jim', 'pam', 'ghost']);
-  assert.deepEqual(saves[1].queues, { jim: [{ id: 'q1' }, { id: 'q-late' }] });
+  assert.deepEqual(saves[1].agents.map((a) => a.id), ['balin', 'dwalin', 'ghost']);
+  assert.deepEqual(saves[1].queues, { balin: [{ id: 'q1' }, { id: 'q-late' }] });
 });
 
 test('switchScope: scope written but the team list fails -> ok with no known team', async () => {
@@ -277,7 +277,7 @@ test('switchScope: scopeSet failure after parking offers the just-saved team', a
 
 test('switchScope refuses when the team changed since the confirmation', async () => {
   const { deps, calls } = fakeDeps();
-  const r = await switchScope(deps, FROM, TO, '', ['jim', 'pam']);
+  const r = await switchScope(deps, FROM, TO, '', ['balin', 'dwalin']);
   assert.equal(r.ok, false);
   assert.equal(r.stale, true);
   assert.deepEqual(calls, []);
@@ -286,34 +286,34 @@ test('switchScope refuses when the team changed since the confirmation', async (
 test('switchScope keeps on the floor an agent whose PTY could not be parked', async () => {
   const saves = [];
   const { deps, calls } = fakeDeps({
-    parkPty: async (id) => { calls.push(`parkPty:${id}`); return id === 'pty-pam' ? { ok: false, error: 'no' } : { ok: true }; },
+    parkPty: async (id) => { calls.push(`parkPty:${id}`); return id === 'pty-dwalin' ? { ok: false, error: 'no' } : { ok: true }; },
     teamsSave: async (t) => { calls.push('teamsSave'); saves.push(t); return { ok: true, team: { id: 'T1' } }; },
-    queues: () => ({ jim: [{ id: 'q1' }], pam: [{ id: 'q2' }] })
+    queues: () => ({ balin: [{ id: 'q1' }], dwalin: [{ id: 'q2' }] })
   });
   const r = await switchScope(deps, FROM, TO, 'S', ALL);
-  assert.deepEqual(r, { ok: true, known: [{ id: 'K1' }], notParked: ['pam'] });
+  assert.deepEqual(r, { ok: true, known: [{ id: 'K1' }], notParked: ['dwalin'] });
   assert.deepEqual(calls, [
-    'teamsSave', 'parkPty:pty-jim', 'parkPty:pty-pam', 'teamsSave', 'parkAgents:jim,ghost', 'scopeSet', 'teamsList'
+    'teamsSave', 'parkPty:pty-balin', 'parkPty:pty-dwalin', 'teamsSave', 'parkAgents:balin,ghost', 'scopeSet', 'teamsList'
   ]);
-  // Re-saved under the same id without pam nor its queue.
+  // Re-saved under the same id without dwalin nor its queue.
   assert.equal(saves[1].id, 'T1');
-  assert.deepEqual(saves[1].agents.map((a) => a.id), ['jim', 'ghost']);
-  assert.deepEqual(saves[1].queues, { jim: [{ id: 'q1' }] });
+  assert.deepEqual(saves[1].agents.map((a) => a.id), ['balin', 'ghost']);
+  assert.deepEqual(saves[1].queues, { balin: [{ id: 'q1' }] });
 });
 
 test('switchScope: a throwing parkPty counts as not parked; nobody parked forgets a new team', async () => {
   const { deps, calls } = fakeDeps({
-    agents: [agent('jim', { ptyId: 'pty-jim' })],
+    agents: [agent('balin', { ptyId: 'pty-balin' })],
     parkPty: async (id) => { calls.push(`parkPty:${id}`); throw new Error('ipc'); }
   });
-  const r = await switchScope(deps, FROM, TO, '', ['jim']);
-  assert.deepEqual(r.notParked, ['jim']);
-  assert.deepEqual(calls, ['teamsSave', 'parkPty:pty-jim', 'teamsForget:T1', 'parkAgents:', 'scopeSet', 'teamsList']);
+  const r = await switchScope(deps, FROM, TO, '', ['balin']);
+  assert.deepEqual(r.notParked, ['balin']);
+  assert.deepEqual(calls, ['teamsSave', 'parkPty:pty-balin', 'teamsForget:T1', 'parkAgents:', 'scopeSet', 'teamsList']);
 });
 
 test('localSummary lists agents and truncates to 300', () => {
-  assert.equal(localSummary([{ name: 'Jim', description: 'sales' }]), '1 agent : Jim — sales');
-  assert.equal(localSummary([{ name: 'Pam' }]), '1 agent : Pam');
+  assert.equal(localSummary([{ name: 'Balin', description: 'sales' }]), '1 agent : Balin — sales');
+  assert.equal(localSummary([{ name: 'Dwalin' }]), '1 agent : Dwalin');
   const long = localSummary(Array.from({ length: 30 }, (_, i) => ({ name: `Agent${i}`, description: 'x'.repeat(40) })));
   assert.equal(long.length, 300);
   assert.ok(long.startsWith('30 agents : Agent0'));
@@ -321,40 +321,40 @@ test('localSummary lists agents and truncates to 300', () => {
 
 test('countOpenTasks counts non-done tasks assigned to the given agents', () => {
   const raw = { tasks: [
-    { id: '1', status: 'doing', assignee: 'jim' },
-    { id: '2', status: 'todo', assignee: 'pam' },
-    { id: '3', status: 'done', assignee: 'jim' },
+    { id: '1', status: 'doing', assignee: 'balin' },
+    { id: '2', status: 'todo', assignee: 'dwalin' },
+    { id: '3', status: 'done', assignee: 'balin' },
     { id: '4', status: 'blocked', assignee: 'god' },
     { id: '5', status: 'todo' },
-    { id: '6', status: 'blocked', assignee: 'jim' },
-    { id: '7', status: 'archived', assignee: 'jim' }
+    { id: '6', status: 'blocked', assignee: 'balin' },
+    { id: '7', status: 'archived', assignee: 'balin' }
   ] };
-  assert.equal(countOpenTasks(raw, ['jim', 'pam']), 3);
-  assert.equal(countOpenTasks(null, ['jim']), 0);
-  assert.equal(countOpenTasks({ tasks: 'nope' }, ['jim']), 0);
+  assert.equal(countOpenTasks(raw, ['balin', 'dwalin']), 3);
+  assert.equal(countOpenTasks(null, ['balin']), 0);
+  assert.equal(countOpenTasks({ tasks: 'nope' }, ['balin']), 0);
 });
 
 test('switchScope: scopeSet failure after a partial park still reports notParked', async () => {
   const { deps } = fakeDeps({
-    parkPty: async (id) => (id === 'pty-pam' ? { ok: false } : { ok: true }),
+    parkPty: async (id) => (id === 'pty-dwalin' ? { ok: false } : { ok: true }),
     scopeSet: async () => ({ ok: false, error: 'bad scope' })
   });
   const r = await switchScope(deps, FROM, TO, '', ALL);
   assert.equal(r.ok, false);
-  assert.deepEqual(r.notParked, ['pam']);
+  assert.deepEqual(r.notParked, ['dwalin']);
 });
 
 test('switchScope: nobody parked leaves a pre-existing current team untouched', async () => {
   const saves = [];
   const { deps, calls } = fakeDeps({
-    agents: [agent('jim', { ptyId: 'pty-jim' })],
+    agents: [agent('balin', { ptyId: 'pty-balin' })],
     currentTeamId: 'T0',
     parkPty: async (id) => { calls.push(`parkPty:${id}`); return { ok: false }; },
     teamsSave: async (t) => { calls.push('teamsSave'); saves.push(t); return { ok: true, team: { id: 'T0' } }; }
   });
-  const r = await switchScope(deps, FROM, TO, '', ['jim']);
-  assert.deepEqual(r.notParked, ['jim']);
-  assert.deepEqual(calls, ['teamsSave', 'parkPty:pty-jim', 'parkAgents:', 'scopeSet', 'teamsList']);
+  const r = await switchScope(deps, FROM, TO, '', ['balin']);
+  assert.deepEqual(r.notParked, ['balin']);
+  assert.deepEqual(calls, ['teamsSave', 'parkPty:pty-balin', 'parkAgents:', 'scopeSet', 'teamsList']);
   assert.equal(saves.length, 1);
 });
 
@@ -378,42 +378,42 @@ function resumeDeps({ floor = [], respawn, ...over } = {}) {
 
 const TEAM = {
   id: 'T0', scope: ['packages/services/live'], summary: 'S',
-  agents: [{ id: 'jim', name: 'Jim' }, { id: 'pam', name: 'Pam' }, { id: 'kevin', name: 'Kevin' }],
-  queues: { jim: [{ id: 'qj' }], pam: [{ id: 'qp' }], kevin: [{ id: 'qk' }] }
+  agents: [{ id: 'balin', name: 'Balin' }, { id: 'dwalin', name: 'Dwalin' }, { id: 'kili', name: 'Kili' }],
+  queues: { balin: [{ id: 'qj' }], dwalin: [{ id: 'qp' }], kili: [{ id: 'qk' }] }
 };
 
 test('resumeSavedTeam gives back the queues of respawned agents and re-saves the team without them', async () => {
   const { deps, calls } = resumeDeps({
-    respawn: async (e) => (e.id === 'kevin' ? { agent: null, error: 'spawn failed' } : { agent: { id: e.id } })
+    respawn: async (e) => (e.id === 'kili' ? { agent: null, error: 'spawn failed' } : { agent: { id: e.id } })
   });
   const notes = await resumeSavedTeam(deps, TEAM);
-  assert.deepEqual(calls, ['add:jim', 'add:pam', 'restoreQueues', 'current:T0', 'teamsSave', 'teamsList', 'known']);
-  assert.deepEqual(deps.restored, { jim: [{ id: 'qj' }], pam: [{ id: 'qp' }] });
-  // Kevin failed: his entry and his queue stay in the file.
+  assert.deepEqual(calls, ['add:balin', 'add:dwalin', 'restoreQueues', 'current:T0', 'teamsSave', 'teamsList', 'known']);
+  assert.deepEqual(deps.restored, { balin: [{ id: 'qj' }], dwalin: [{ id: 'qp' }] });
+  // Kili failed: his entry and his queue stay in the file.
   assert.deepEqual(deps.saved.agents, TEAM.agents);
-  assert.deepEqual(deps.saved.queues, { kevin: [{ id: 'qk' }] });
-  assert.deepEqual(notes, ['non relancé — Kevin : spawn failed']);
+  assert.deepEqual(deps.saved.queues, { kili: [{ id: 'qk' }] });
+  assert.deepEqual(notes, ['non relancé — Kili : spawn failed']);
 });
 
 test('resumeSavedTeam: « already exists » with the agent on the floor counts as present', async () => {
   const { deps, calls } = resumeDeps({
-    floor: ['jim'],
-    respawn: async (e) => (e.id === 'jim' ? { agent: null, error: 'pty pty-jim already exists' } : { agent: { id: e.id } })
+    floor: ['balin'],
+    respawn: async (e) => (e.id === 'balin' ? { agent: null, error: 'pty pty-balin already exists' } : { agent: { id: e.id } })
   });
-  const notes = await resumeSavedTeam(deps, { ...TEAM, agents: [TEAM.agents[0]], queues: { jim: [{ id: 'qj' }] } });
+  const notes = await resumeSavedTeam(deps, { ...TEAM, agents: [TEAM.agents[0]], queues: { balin: [{ id: 'qj' }] } });
   assert.deepEqual(notes, []);
   assert.deepEqual(deps.restored, {});
-  // Jim is on the floor: his queue leaves the file (his live queue is the store's).
+  // Balin is on the floor: his queue leaves the file (his live queue is the store's).
   assert.deepEqual(calls, ['restoreQueues', 'current:T0', 'teamsSave', 'teamsList', 'known']);
   assert.deepEqual(deps.saved.queues, {});
 });
 
 test('resumeSavedTeam: « already exists » without the agent on the floor is a failure', async () => {
   const { deps, calls } = resumeDeps({
-    respawn: async () => ({ agent: null, error: 'pty pty-jim already exists' })
+    respawn: async () => ({ agent: null, error: 'pty pty-balin already exists' })
   });
-  const notes = await resumeSavedTeam(deps, { ...TEAM, agents: [TEAM.agents[0]], queues: { jim: [{ id: 'qj' }] } });
-  assert.deepEqual(notes, ['non relancé — Jim : pty pty-jim already exists']);
+  const notes = await resumeSavedTeam(deps, { ...TEAM, agents: [TEAM.agents[0]], queues: { balin: [{ id: 'qj' }] } });
+  assert.deepEqual(notes, ['non relancé — Balin : pty pty-balin already exists']);
   // Nobody back: the team is neither made current nor rewritten.
   assert.deepEqual(calls, ['restoreQueues']);
   assert.deepEqual(deps.restored, {});
@@ -421,7 +421,7 @@ test('resumeSavedTeam: « already exists » without the agent on the floor is a 
 
 test('resumeSavedTeam: no queue to clear -> no re-save; notes for fresh and gone folders', async () => {
   const { deps, calls } = resumeDeps({
-    respawn: async (e) => ({ agent: { id: e.id }, fresh: true, note: e.id === 'jim' ? 'workdir-gone' : 'worktree-gone' })
+    respawn: async (e) => ({ agent: { id: e.id }, fresh: true, note: e.id === 'balin' ? 'workdir-gone' : 'worktree-gone' })
   });
   const notes = await resumeSavedTeam(deps, { ...TEAM, agents: TEAM.agents.slice(0, 2), queues: {} });
   assert.ok(!calls.includes('teamsSave'));

@@ -7,7 +7,7 @@ const loadTs = require('./load-ts.cjs');
 
 const { decideFloorOpen } = loadTs('src/main/floorOpen.ts');
 
-const own = (repo) => `/munder/${repo.split('/').pop()}`;
+const own = (repo) => `/ereboard/${repo.split('/').pop()}`;
 
 // ─── decideFloorOpen (pure) ──────────────────────────────────────────────────
 
@@ -23,7 +23,7 @@ test('a linked repo ignores a choice (its link wins)', () => {
 
 test("an unlinked repo with choice 'own' opens in its own hive and is linked", () => {
   const d = decideFloorOpen('/code/app', null, ['/h/other'], { hive: 'own' }, own);
-  assert.deepEqual(d, { kind: 'open', home: '/munder/app', link: true });
+  assert.deepEqual(d, { kind: 'open', home: '/ereboard/app', link: true });
 });
 
 test('an unlinked repo joining an active hive opens there and is linked', () => {
@@ -33,7 +33,7 @@ test('an unlinked repo joining an active hive opens there and is linked', () => 
 
 test('an unlinked repo with no active hive opens in its own hive (no question)', () => {
   const d = decideFloorOpen('/code/app', null, [], undefined, own);
-  assert.deepEqual(d, { kind: 'open', home: '/munder/app', link: true });
+  assert.deepEqual(d, { kind: 'open', home: '/ereboard/app', link: true });
 });
 
 test('an unlinked repo with an active hive and no choice asks', () => {

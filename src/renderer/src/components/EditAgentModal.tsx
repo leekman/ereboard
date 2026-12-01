@@ -122,7 +122,7 @@ export function EditAgentModal({ agent, onClose }: EditAgentModalProps) {
                   <input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Stanley"
+                    placeholder="Gimli"
                     style={{ ...inputStyle, flex: 1, minWidth: 0 }}
                     autoFocus
                   />

@@ -497,7 +497,7 @@ const telemetry = new TelemetryCollector({
   // summing every transcript in a (routinely shared) cwd.
   resolveSessionId: (agentId, hiveKey) => runtimeOwningAgent(agentId, hiveKey)?.hive.lastSession(agentId)
 });
-// Usage provider (Seam 1) — the INTEGRATION swap: Oscar's telemetry collector (#7)
+// Usage provider (Seam 1) — the INTEGRATION swap: Ori's telemetry collector (#7)
 // IS the provider, replacing Lane A's interim StubUsageProvider. Same
 // getAgentUsage(agentId) pull seam, so the breaker + cost ledger consumers are
 // untouched; telemetry has a transcript fallback built in, so it works before any
@@ -509,8 +509,8 @@ const usageProvider: UsageProvider = telemetry;
 // does, by admitting a row only when the numbers move. Claude's live OTel path
 // does not consult it.
 const grokLedgerGate = new CumulativeSampleGate();
-// Feed the breaker's api_error-storm trip from Oscar's OTel api_error spans —
-// Jim's one breaker input with no on-branch source (telemetry.onApiError seam),
+// Feed the breaker's api_error-storm trip from Ori's OTel api_error spans —
+// Balin's one breaker input with no on-branch source (telemetry.onApiError seam),
 // routed to the breaker of the hive that runs the agent.
 telemetry.onApiError((agentId, hiveKey) => runtimeOwningAgent(agentId, hiveKey)?.breaker.recordError(agentId));
 // Legacy shared roster.json: no window reads or writes it any more (each floor
@@ -925,7 +925,7 @@ function syncMissions(): void {
         // no dispatch body/target, so skip the hive.send and just fire auto-compact.
         // Gate on `kind!=='compact'` ALONE — that already excludes the compact mission;
         // we deliberately do NOT add `&& m.body`, so other (dispatch) missions keep
-        // their prior behaviour, including the historical empty-body send (Pam N1).
+        // their prior behaviour, including the historical empty-body send (Dwalin N1).
         if (m.kind !== 'compact') {
           for (const t of missionTargets(m.to, harnessViews())) {
             const rt = harnesses.all().find((r) => r.key === t.key);
@@ -1145,7 +1145,7 @@ function syncContextTriggers(): void {
  *  but has NO live PTY. This runs in bootstrapHiveServices, BEFORE the renderer can
  *  respawn anything, so at this point NO agent owns a PTY — every `archived:false`
  *  entry is therefore a stale carry-over from a prior session that quit/crashed
- *  WITHOUT archiving (e.g. the pre-acc13a3 'assistant' Dwight entry). Left as-is
+ *  WITHOUT archiving (e.g. the pre-acc13a3 'assistant' Fili entry). Left as-is
  *  they have no live PTY, so the breaker beat steers them and the steer bounces to
  *  GOD as a requires_reply GOD can't clear → inbox flood.
  *
@@ -1454,7 +1454,7 @@ function runBreakerBeat(rt: HarnessRuntime, progressWindowMs: number): void {
     if (a.archived) continue;
     // #57/#58: skip assistant + orphaned shells. The breaker must only evaluate
     // live, real agents. An assistant entry (e.g. the pre-acc13a3 headless
-    // 'Dwight') or any orphaned entry left archived:false with NO live PTY would
+    // 'Fili') or any orphaned entry left archived:false with NO live PTY would
     // otherwise be steered, and that steer bounces to GOD as a requires_reply GOD
     // can't clear → inbox flood. ptyForAgent(id) === undefined means no live PTY.
     // God is exempt from this orphan check (it keeps its own flow + the godId skip
@@ -1525,7 +1525,7 @@ function runBreakerBeat(rt: HarnessRuntime, progressWindowMs: number): void {
   }
 }
 
-/** Build + write the live fleet snapshot Michael reads (`<hive>/fleet.json`).
+/** Build + write the live fleet snapshot the orchestrator reads (`<hive>/fleet.json`).
  *  Always-on (independent of the heartbeat) since `claude agents` can't see the
  *  hive's sibling sessions. PII-free; never throws (called from a timer). */
 function writeFleetSnapshot(rt: HarnessRuntime): void {
@@ -1638,7 +1638,7 @@ function liveWebContents(): Electron.WebContents | null {
 }
 
 /** W3 — the bundled read-only `skills/` source dir copied into each agent's
- *  `.claude/skills/` at spawn. Tolerated-missing until lp-manifest (Kevin)
+ *  `.claude/skills/` at spawn. Tolerated-missing until lp-manifest (Kili)
  *  populates it (the hive copy is a no-op on an absent dir). */
 function skillsResourceDir(): string {
   return app.isPackaged
@@ -2931,7 +2931,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
         : cfg.defaultModel ?? modelForRole(opts.hive, cfg);
       if (m) args.push('--model', m);
     }
-    // Name the Remote Control session after the agent (Michael, Jim, Dev1…) so it
+    // Name the Remote Control session after the agent (Durin, Balin, Dev1…) so it
     // is identifiable in claude.ai / the mobile app. Otherwise Claude defaults the
     // prefix to the machine hostname (e.g. "vyapaks-macbook-pro-…"), which is
     // opaque when several agents run at once — especially with remoteControlAtStartup
@@ -3057,11 +3057,11 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
   // OpenCode / Crush / pi / qwen read BYOK API keys from standard env vars and, for
   // the local-LLM path, a per-provider base URL. Keys are write-only in the broker
   // (read MAIN-ONLY here, never logged); base URLs ride HarnessConfig. Claude/codex
-  // use their own login, so they skip this. Pam guardrails #3/#4/#5.
+  // use their own login, so they skip this. Dwalin guardrails #3/#4/#5.
   if (opts.hive && (provider === 'opencode' || provider === 'crush' || provider === 'pi' || provider === 'qwen')) {
     const cfg = readConfig();
     const extra: Record<string, string> = {};
-    // 1) BYOK keys — LEAST-PRIVILEGE (Pam/Jim NIT-2): inject ONLY the key for the
+    // 1) BYOK keys — LEAST-PRIVILEGE (Dwalin/Balin NIT-2): inject ONLY the key for the
     //    spawned model's provider prefix when we can identify it; fall back to all
     //    stored keys when the model/prefix is unknown (default model, qwen slugs,
     //    custom). Reduces the blast radius vs handing every CLI all keys.
@@ -3078,7 +3078,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
       if (!key) continue;
       extra[BACKEND_KEY_ENV[backend]] = key;
       // OpenCode/AI-SDK's Google provider reads GOOGLE_GENERATIVE_AI_API_KEY, not
-      // GEMINI_API_KEY — inject both so google/* authenticates (Jim NIT #1).
+      // GEMINI_API_KEY — inject both so google/* authenticates (Balin NIT #1).
       if (backend === 'google') extra.GOOGLE_GENERATIVE_AI_API_KEY = key;
     }
     // 2) Floor auto-state for pi's bundled extension auto-allow (guardrail #5): it
@@ -3094,7 +3094,7 @@ async function spawnAgentCore(opts: AgentSpawnOptions, owner: Electron.WebConten
         // Register the model id the user actually selects (the part after 'local/')
         // so `--model local/<id>` resolves; default to 'local'. Without this the
         // dropdown's `local/llama3` failed against a config that only declared model
-        // 'local' (Jim verify-opencode MUST-FIX #2).
+        // 'local' (Balin verify-opencode MUST-FIX #2).
         const localModel = (prefix === 'local' && modelSlug.slice(6)) || 'local';
         oc.provider = {
           local: { npm: '@ai-sdk/openai-compatible', name: 'Local (self-hosted)', options: { baseURL: baseUrl }, models: { [localModel]: { name: localModel } } }
@@ -3237,7 +3237,7 @@ ipcMain.handle('terminal:openAtFolder', async (_evt, cwd: unknown) => {
   });
 });
 
-// ─── IPC: integrations (Phase 2 registry — backend for Ryan's Settings UI) ────
+// ─── IPC: integrations (Phase 2 registry — backend for Bombur's Settings UI) ────
 // Records are metadata only (config-backed); secrets are encrypted at rest and NEVER
 // returned over IPC. `list` redacts secretRef to a `hasSecret` boolean.
 ipcMain.handle('integrations:list', () => integrations.listRecordsRedacted());
@@ -4054,7 +4054,7 @@ function harnessForRepo(repo: string): { harness: string; create: boolean } {
     exists: existsSync,
     isUnused: harnessUnused,
     looksLikeHarness,
-    defaultParent: join(homedir(), 'munder')
+    defaultParent: join(homedir(), 'ereboard')
   });
 }
 
@@ -4730,7 +4730,7 @@ ipcMain.handle('app:resetAll', async () => {
   for (const rt of runtimes) {
     try { rt.hive.removeExposedCodexData(); } catch (e) { console.error('[reset] removeExposedCodexData:', e); }
   }
-  // Erase the hive (Michael's + every agent's memory, inboxes, tasks, board,
+  // Erase the hive (the orchestrator's + every agent's memory, inboxes, tasks, board,
   // git history) and the semantic-memory palace. Only these harness-created
   // subdirs are removed — never the user's whole harnessHome folder.
   for (const dir of wipe) {
@@ -4837,7 +4837,7 @@ ipcMain.handle('telemetry:snapshot', async (evt) => {
 // Lane A's breaker calls this with a BreakerState; we fan it out to the renderer
 // on `control:breakerState`, where the avatar adapter gives it precedence over
 // hook-derived status (#5C looping/zombie). Defined here so the channel exists
-// before Jim's policy lands; he produces, this lane consumes.
+// before Balin's policy lands; he produces, this lane consumes.
 ipcMain.handle('control:setBreakerState', async (evt, state: unknown) => {
   // Echoed to every floor of the sender's hive, never to another hive.
   const rt = await runtimeForSenderReady(evt.sender);
@@ -5238,8 +5238,8 @@ async function processSpawnRequest(rt: HarnessRuntime, filePath: string): Promis
   const brokerEnv: Record<string, string> = {};
   if (integrationBroker.running()) {
     const token = integrationBroker.grant(workerPtyId, integrations.enabledIds());
-    brokerEnv.MD_BROKER_URL = integrationBroker.url();
-    brokerEnv.MD_BROKER_TOKEN = token;
+    brokerEnv.EB_BROKER_URL = integrationBroker.url();
+    brokerEnv.EB_BROKER_TOKEN = token;
   }
   const spawnOpts: AgentSpawnOptions = {
     id: workerPtyId, cwd, command: bin, cols: 120, rows: 32,
@@ -5696,7 +5696,7 @@ interface RuntimeBeats { fleet: NodeJS.Timeout; breaker: NodeJS.Timeout; wake: N
 const runtimeBeats = new WeakMap<HarnessRuntime, RuntimeBeats>();
 
 /** (Re)arm one hive's always-on beats (decoupled from the optional heartbeat):
- *  the live fleet snapshot Michael reads (~8s), the breaker/cost-ledger beat
+ *  the live fleet snapshot the orchestrator reads (~8s), the breaker/cost-ledger beat
  *  (~30s), the worker inbox-wake watchdog and the hook-socket health check.
  *  Registered on the runtime (its stop() clears them) and clear-then-set, so a
  *  powerMonitor resume can't stack duplicates — these are setInterval handles

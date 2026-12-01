@@ -43,9 +43,9 @@ async function floor(t) {
   const home = tmpHome();
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const hive = new HiveManager(() => home);
-  await hive.ensureAgent({ id: 'jim-1', name: 'Jim', provider: 'claude', cwd: home });
+  await hive.ensureAgent({ id: 'balin-1', name: 'Balin', provider: 'claude', cwd: home });
   const server = new HookServer(hive, () => {}, () => CONFIG, undefined, undefined);
-  const fire = (payload) => server.handle({ agent_id: 'jim-1', session_id: 's1', ...payload });
+  const fire = (payload) => server.handle({ agent_id: 'balin-1', session_id: 's1', ...payload });
   notifications.length = 0;
   return { home, hive, server, fire };
 }
@@ -54,7 +54,7 @@ test('Notification with notification_type "idle" fires a toast', async (t) => {
   const { fire } = await floor(t);
   await fire({ hook_event_name: 'Notification', notification_type: 'idle', message: 'anything' });
   assert.equal(notifications.length, 1);
-  assert.equal(notifications[0].title, 'jim-1');
+  assert.equal(notifications[0].title, 'balin-1');
 });
 
 test('Notification with message "waiting for your input" fires a toast (string fallback)', async (t) => {
@@ -105,10 +105,10 @@ test('notifications setting off suppresses the OS toast but the hook still resol
   const home = tmpHome();
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const hive = new HiveManager(() => home);
-  await hive.ensureAgent({ id: 'jim-1', name: 'Jim', provider: 'claude', cwd: home });
+  await hive.ensureAgent({ id: 'balin-1', name: 'Balin', provider: 'claude', cwd: home });
   const server = new HookServer(hive, () => {}, () => ({ notifications: false }), undefined, undefined);
   notifications.length = 0;
-  const res = await server.handle({ agent_id: 'jim-1', session_id: 's1', hook_event_name: 'Stop' });
+  const res = await server.handle({ agent_id: 'balin-1', session_id: 's1', hook_event_name: 'Stop' });
   assert.equal(notifications.length, 0, 'notifications:false must suppress the OS toast');
   assert.deepEqual(res, {}, 'the hook itself still resolves normally');
 });

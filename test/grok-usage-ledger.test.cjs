@@ -32,7 +32,7 @@ const loadTs = require('./load-ts.cjs');
 const { TelemetryCollector } = loadTs('src/main/telemetry.ts');
 const { CumulativeSampleGate } = loadTs('src/main/usage.ts');
 
-const AGENT = 'ryan-mu1mcvvx';
+const AGENT = 'bombur-mu1mcvvx';
 const CWD = '/Users/someone/dev/portfolio';
 const SESSION = '01a0a15a-0176-7f22-9a00-c81bcd4e3940';
 

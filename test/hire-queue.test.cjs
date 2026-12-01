@@ -12,33 +12,33 @@ const {
   hireQueueProgress
 } = loadTs('src/shared/hireQueue.ts');
 
-const hire = (name) => ({ spec: 'munder-difflin/hire@1', name });
+const hire = (name) => ({ spec: 'ereboard/hire@1', name });
 
 test('queued hires preserve arrival order across batches instead of overwriting', () => {
-  const first = enqueueHires(EMPTY_HIRE_QUEUE, [hire('Jim'), hire('Pam')]);
-  const appended = enqueueHires(first, [hire('Dwight'), hire('Angela')]);
+  const first = enqueueHires(EMPTY_HIRE_QUEUE, [hire('Balin'), hire('Dwalin')]);
+  const appended = enqueueHires(first, [hire('Fili'), hire('Gloin')]);
 
-  assert.deepEqual(appended.pending.map((m) => m.name), ['Jim', 'Pam', 'Dwight', 'Angela']);
-  assert.deepEqual(first.pending.map((m) => m.name), ['Jim', 'Pam'], 'enqueue is immutable');
+  assert.deepEqual(appended.pending.map((m) => m.name), ['Balin', 'Dwalin', 'Fili', 'Gloin']);
+  assert.deepEqual(first.pending.map((m) => m.name), ['Balin', 'Dwalin'], 'enqueue is immutable');
   assert.deepEqual(hireQueueProgress(appended), { current: 1, total: 4 });
 });
 
 test('spawn or skip advances exactly one hire and keeps progress stable', () => {
-  let queue = enqueueHires(EMPTY_HIRE_QUEUE, [hire('Jim'), hire('Pam'), hire('Dwight')]);
+  let queue = enqueueHires(EMPTY_HIRE_QUEUE, [hire('Balin'), hire('Dwalin'), hire('Fili')]);
 
   queue = finishCurrentHire(queue);
-  assert.deepEqual(queue.pending.map((m) => m.name), ['Pam', 'Dwight']);
+  assert.deepEqual(queue.pending.map((m) => m.name), ['Dwalin', 'Fili']);
   assert.deepEqual(hireQueueProgress(queue), { current: 2, total: 3 });
 
   queue = finishCurrentHire(queue);
-  assert.deepEqual(queue.pending.map((m) => m.name), ['Dwight']);
+  assert.deepEqual(queue.pending.map((m) => m.name), ['Fili']);
   assert.deepEqual(hireQueueProgress(queue), { current: 3, total: 3 });
 });
 
 test('draining the queue resets progress for the next independent import', () => {
-  const one = enqueueHires(EMPTY_HIRE_QUEUE, [hire('Jim')]);
+  const one = enqueueHires(EMPTY_HIRE_QUEUE, [hire('Balin')]);
   const drained = finishCurrentHire(one);
-  const next = enqueueHires(drained, [hire('Pam'), hire('Dwight')]);
+  const next = enqueueHires(drained, [hire('Dwalin'), hire('Fili')]);
 
   assert.deepEqual(drained, EMPTY_HIRE_QUEUE);
   assert.deepEqual(hireQueueProgress(drained), null);
@@ -46,14 +46,14 @@ test('draining the queue resets progress for the next independent import', () =>
 });
 
 test('cancelling review discards the remaining batch and resets later progress', () => {
-  let queue = enqueueHires(EMPTY_HIRE_QUEUE, [hire('Jim'), hire('Pam'), hire('Dwight')]);
+  let queue = enqueueHires(EMPTY_HIRE_QUEUE, [hire('Balin'), hire('Dwalin'), hire('Fili')]);
   queue = finishCurrentHire(queue);
 
   const cancelled = clearHireQueue(queue);
-  const fresh = enqueueHires(cancelled, [hire('Angela'), hire('Kevin')]);
+  const fresh = enqueueHires(cancelled, [hire('Gloin'), hire('Kili')]);
 
   assert.deepEqual(cancelled, EMPTY_HIRE_QUEUE);
-  assert.deepEqual(fresh.pending.map((m) => m.name), ['Angela', 'Kevin']);
+  assert.deepEqual(fresh.pending.map((m) => m.name), ['Gloin', 'Kili']);
   assert.deepEqual(hireQueueProgress(fresh), { current: 1, total: 2 });
 });
 

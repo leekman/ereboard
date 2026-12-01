@@ -36,16 +36,16 @@ async function settingsFor(t, meta) {
 }
 
 test('god settings turn the TUI auto-scroll off', async (t) => {
-  const s = await settingsFor(t, { id: 'god-1', name: 'Michael', isGod: true });
+  const s = await settingsFor(t, { id: 'god-1', name: 'Durin', isGod: true });
   assert.equal(s.autoScrollEnabled, false);
 });
 
 test('worker settings turn the TUI auto-scroll off', async (t) => {
-  const s = await settingsFor(t, { id: 'jim-1', name: 'Jim' });
+  const s = await settingsFor(t, { id: 'balin-1', name: 'Balin' });
   assert.equal(s.autoScrollEnabled, false);
 });
 
 test('the renderer mode is left to the user (tui is never forced)', async (t) => {
-  const s = await settingsFor(t, { id: 'jim-1', name: 'Jim' });
+  const s = await settingsFor(t, { id: 'balin-1', name: 'Balin' });
   assert.equal('tui' in s, false);
 });

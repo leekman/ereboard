@@ -1,10 +1,9 @@
 /**
  * One-time carry-over of the data folder from the app's earlier names.
  *
- * Electron derives userData from the app name, so each rename moved it: from
- * `<appData>/munder-difflin` (dev) or `<appData>/Munder Difflin` (packaged), then
- * `<appData>/Gaffer`, and now to `<appData>/Ereboard`. The most recent legacy
- * folder that holds a config wins. Without this, the first launch after the
+ * Electron derives userData from the app name, so the rename moved it from
+ * `<appData>/Gaffer` to `<appData>/Ereboard`. The first legacy folder that
+ * holds a config wins. Without this, the first launch after the
  * rename would look like a fresh install: no config, no teams, no rosters.
  *
  * Runs at import time and MUST be the first import of src/main/index.ts, so the
@@ -21,7 +20,7 @@ import { app } from 'electron';
 import { cpSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-const LEGACY_DIRS = ['Gaffer', 'gaffer', 'munder-difflin', 'Munder Difflin'];
+const LEGACY_DIRS = ['Gaffer', 'gaffer'];
 /** Top-level entries NOT carried over: Chromium caches and locks rebuild
  *  themselves, and copying a live lock would be wrong anyway. */
 const SKIP = new Set([

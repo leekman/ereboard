@@ -45,7 +45,7 @@ const posixOnly = { skip: process.platform === 'win32' ? 'named pipes have no so
 async function floor(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mdh-'));
   const hive = new HiveManager(() => home);
-  await hive.ensureAgent({ id: 'jim-1', name: 'Jim', provider: 'claude', cwd: home });
+  await hive.ensureAgent({ id: 'balin-1', name: 'Balin', provider: 'claude', cwd: home });
   const servers = [];
   const make = () => { const s = new HookServer(hive, () => {}, () => CONFIG, undefined, undefined); servers.push(s); return s; };
   t.after(() => { for (const s of servers) { try { s.stop(); } catch { /* noop */ } } fs.rmSync(home, { recursive: true, force: true }); });
@@ -54,7 +54,7 @@ async function floor(t) {
 }
 
 /** What a shim does: connect, send one JSON line, read the reply. */
-function roundTrip(sock, payload = { hook_event_name: 'Unknown', agent_id: 'jim-1' }) {
+function roundTrip(sock, payload = { hook_event_name: 'Unknown', agent_id: 'balin-1' }) {
   return new Promise((resolve, reject) => {
     const c = net.createConnection(sock, () => c.write(JSON.stringify(payload) + '\n'));
     let resp = '';

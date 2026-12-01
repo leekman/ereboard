@@ -24,7 +24,7 @@ export interface AgentCardProps {
   /** Context-window limit (tokens) assumed for the agent's model. */
   contextLimit?: number;
   selected?: boolean;
-  /** Your clone — gets a persistent accent frame + BOSS tag so it stands out.
+  /** Your clone — gets a persistent accent frame + lead tag so it stands out.
    *  (`isGod` / the `god` agent id stay as-is internally; this is display only.) */
   isGod?: boolean;
   onClick?: () => void;
@@ -136,7 +136,7 @@ export function AgentCard({
   const busy = !typing && BUSY.has(status);
   // Fork perso (Orca style): a borderless ROW, not a framed card. Selection is
   // a muted fill (identical on every agent, god included), hover a lighter one.
-  // God is marked only by a quiet "boss" tag — no accent surface any more.
+  // God is marked only by a quiet "lead" tag — no accent surface any more.
 
   // Context gauge as ONE thin grey fill (0..8 → 0..100%). It only takes a status
   // colour once the window is nearly full: amber from 6/8, red from 7/8.
@@ -240,7 +240,7 @@ export function AgentCard({
                 flexShrink: 0, fontSize: 10, lineHeight: '14px', padding: '0 5px',
                 border: '1px solid var(--cth-ink-300)', borderRadius: 4,
                 color: 'var(--cth-ink-700)'
-              }}>{t('agentCard.boss')}</span>
+              }}>{t('agentCard.lead')}</span>
             )}
           </span>
           {/* The ledger tasks this worker is actively DOING. Click → the first

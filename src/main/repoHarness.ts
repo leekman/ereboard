@@ -6,10 +6,10 @@ import { basename, join, sep } from 'node:path';
  * harness (`config.repoHarnesses`); a repo seen for the first time adopts one:
  *   1. its saved link, if that folder still exists;
  *   2. a known harness (current or recent) named like the repo, unless another
- *      repo already owns it — e.g. repo `Terramorph` → harness `~/munder/Terramorph`;
+ *      repo already owns it — e.g. repo `Terramorph` → harness `~/ereboard/Terramorph`;
  *   3. the current harness, if no repo owns it and it holds no team yet (first
  *      launch after onboarding);
- *   4. a new folder named after the repo under `defaultParent` (`~/munder/<repo>`),
+ *   4. a new folder named after the repo under `defaultParent` (`~/ereboard/<repo>`),
  *      suffixed with a short hash when that name is taken (another repo's
  *      harness, a folder that is not a harness, or the repo itself).
  * Pure apart from the injected probes.
@@ -24,7 +24,7 @@ export interface HarnessLookup {
   isUnused: (path: string) => boolean;
   /** True when an existing folder is a harness (or empty) and may be adopted. */
   looksLikeHarness: (path: string) => boolean;
-  /** Where new harnesses are created (`~/munder`). */
+  /** Where new harnesses are created (`~/ereboard`). */
   defaultParent: string;
 }
 

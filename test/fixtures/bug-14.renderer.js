@@ -272,21 +272,21 @@
 
   const AGENTS = [
     {
-      id: 'bug14-a', name: 'Ada', character: 'pam', accent: 'mint',
+      id: 'bug14-a', name: 'Ada', character: 'dwalin', accent: 'mint',
       description: 'watches the ledger', project: 'bug14', tmuxTarget: 't-a',
       cwd: CWD, status: 'working', action: 'reviewing the roadmap…', progress: 0,
       ptyId: 'pty-bug14-a', command: 'claude', provider: 'claude', model: 'claude-fable-5-1',
       isGod: false
     },
     {
-      id: 'bug14-b', name: 'Ben', character: 'jim', accent: 'sky',
+      id: 'bug14-b', name: 'Ben', character: 'balin', accent: 'sky',
       description: 'watches the queue', project: 'bug14', tmuxTarget: 't-b',
       cwd: CWD, status: 'working', action: 'reviewing the shipped build…', progress: 0,
       ptyId: 'pty-bug14-b', command: 'claude', provider: 'claude', model: 'claude-fable-5-1',
       isGod: false
     },
     {
-      id: 'bug14-c', name: 'Cy', character: 'kevin', accent: 'lemon',
+      id: 'bug14-c', name: 'Cy', character: 'kili', accent: 'lemon',
       description: 'watches the tests', project: 'bug14', tmuxTarget: 't-c',
       cwd: CWD, status: 'working', action: 'reviewing the backlog…', progress: 0,
       ptyId: 'pty-bug14-c', command: 'claude', provider: 'claude', model: 'claude-fable-5-1',

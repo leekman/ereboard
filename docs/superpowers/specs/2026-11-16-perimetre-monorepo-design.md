@@ -131,7 +131,7 @@ Appliquer une sélection **différente** de l'actuelle :
 │ 4 agents · composée le 12/11 · utilisée le 14/11 │
 │ « Dev back Laravel sur core, dev front Inertia   │
 │   sur live, testeur, reviewer »                  │
-│ • Kevin — back core   • Pam — front live …       │
+│ • Balin — back core  • Dwalin — front live …     │
 │ [Reprendre cette équipe]  [Repartir de zéro]     │
 └──────────────────────────────────────────────────┘
 ```

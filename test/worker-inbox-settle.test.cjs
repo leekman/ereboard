@@ -29,8 +29,8 @@ async function floor(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'md-inbox-settle-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const hive = new HiveManager(() => home, () => true);
-  await hive.ensureAgent({ id: 'god-1', name: 'Michael', provider: 'claude', cwd: home, isGod: true });
-  await hive.ensureAgent({ id: 'worker-phyllis', name: 'Phyllis', provider: 'claude', cwd: home });
+  await hive.ensureAgent({ id: 'god-1', name: 'Durin', provider: 'claude', cwd: home, isGod: true });
+  await hive.ensureAgent({ id: 'worker-nori', name: 'Nori', provider: 'claude', cwd: home });
   return { home, hive };
 }
 
@@ -46,73 +46,73 @@ function later() {
 
 test('settling files every unread message under inbox/.done and names the requests that got no answer', async (t) => {
   const { hive } = await floor(t);
-  hive.send({ to: 'worker-phyllis', act: 'request', subject: 'Phyllis', body: 'yesterday\'s work order' }, 'god-1');
-  hive.send({ to: 'worker-phyllis', act: 'inform', subject: 'IOCs', body: 'anchors from Ryan' }, 'god-1');
-  const before = jsonFiles(inboxDir(hive, 'worker-phyllis'));
+  hive.send({ to: 'worker-nori', act: 'request', subject: 'Nori', body: 'yesterday\'s work order' }, 'god-1');
+  hive.send({ to: 'worker-nori', act: 'inform', subject: 'IOCs', body: 'anchors from Bombur' }, 'god-1');
+  const before = jsonFiles(inboxDir(hive, 'worker-nori'));
   assert.equal(before.length, 2, 'both messages are pending before the worker is released');
 
-  const settled = hive.settleInbox('worker-phyllis');
+  const settled = hive.settleInbox('worker-nori');
   assert.equal(settled.moved, 2);
   assert.equal(settled.kept, 0);
-  assert.deepEqual(settled.unanswered.map((m) => [m.act, m.from, m.subject]), [['request', 'god-1', 'Phyllis']],
+  assert.deepEqual(settled.unanswered.map((m) => [m.act, m.from, m.subject]), [['request', 'god-1', 'Nori']],
     'the request is reported (its sender is owed an answer); the inform is not');
   assert.ok(settled.unanswered[0].id, 'the report carries the message id so god can find it');
   assert.equal(typeof settled.unanswered[0].conversation, 'string',
     'and the conversation, so the release path can leave the worker\'s own work order out of the report');
 
-  assert.deepEqual(hive.inbox('worker-phyllis'), [], 'nothing reads as pending any more');
-  assert.deepEqual(jsonFiles(path.join(inboxDir(hive, 'worker-phyllis'), '.done')), before,
+  assert.deepEqual(hive.inbox('worker-nori'), [], 'nothing reads as pending any more');
+  assert.deepEqual(jsonFiles(path.join(inboxDir(hive, 'worker-nori'), '.done')), before,
     'the messages are filed, not deleted — the same files, now under .done');
   const [logged] = entries(hive, 'inbox-settled');
-  assert.deepEqual({ agentId: logged.agentId, count: logged.count }, { agentId: 'worker-phyllis', count: 2 },
+  assert.deepEqual({ agentId: logged.agentId, count: logged.count }, { agentId: 'worker-nori', count: 2 },
     'the ledger records the settle so a later reader knows why the inbox is empty');
 });
 
 test('mail that arrived after the done signal stays pending (a follow-up that crossed the done)', async (t) => {
   const { hive } = await floor(t);
-  hive.send({ to: 'worker-phyllis', act: 'request', subject: 'Phyllis', body: 'the order she completed' }, 'god-1');
+  hive.send({ to: 'worker-nori', act: 'request', subject: 'Nori', body: 'the order she completed' }, 'god-1');
   const doneAt = later();
   later();
-  hive.send({ to: 'worker-phyllis', act: 'query', subject: 'One more thing', body: 'did you also check the DNS logs?' }, 'god-1');
+  hive.send({ to: 'worker-nori', act: 'query', subject: 'One more thing', body: 'did you also check the DNS logs?' }, 'god-1');
 
-  const settled = hive.settleInbox('worker-phyllis', doneAt);
+  const settled = hive.settleInbox('worker-nori', doneAt);
   assert.deepEqual({ moved: settled.moved, kept: settled.kept }, { moved: 1, kept: 1 });
-  assert.deepEqual(settled.unanswered.map((m) => m.subject), ['Phyllis'], 'only the filed request is reported');
-  assert.deepEqual(hive.inbox('worker-phyllis').map((m) => m.subject), ['One more thing'],
+  assert.deepEqual(settled.unanswered.map((m) => m.subject), ['Nori'], 'only the filed request is reported');
+  assert.deepEqual(hive.inbox('worker-nori').map((m) => m.subject), ['One more thing'],
     'the follow-up is still pending for whoever picks the mailbox up next');
   // No cut-off = everything, as the next incarnation's own done would do.
-  assert.equal(hive.settleInbox('worker-phyllis').moved, 1);
+  assert.equal(hive.settleInbox('worker-nori').moved, 1);
 });
 
 test('a message whose created_at is unreadable is dated by its file mtime', async (t) => {
   const { hive } = await floor(t);
-  const dir = inboxDir(hive, 'worker-phyllis');
+  const dir = inboxDir(hive, 'worker-nori');
   fs.writeFileSync(path.join(dir, 'half-written.json'), '{"act":"request","subject":"cut off', 'utf8');
-  assert.deepEqual(hive.settleInbox('worker-phyllis', 0), { moved: 0, kept: 1, unanswered: [] },
+  assert.deepEqual(hive.settleInbox('worker-nori', 0), { moved: 0, kept: 1, unanswered: [] },
     'a cut-off before the file was written keeps it');
-  const settled = hive.settleInbox('worker-phyllis', later() + 1_000);
+  const settled = hive.settleInbox('worker-nori', later() + 1_000);
   assert.deepEqual({ moved: settled.moved, kept: settled.kept, unanswered: settled.unanswered },
     { moved: 1, kept: 0, unanswered: [] }, 'unparseable mail is filed, never reported as a request');
 });
 
 test('a clean inbox settles to zero without touching the ledger; an unknown agent is a no-op', async (t) => {
   const { hive } = await floor(t);
-  assert.deepEqual(hive.settleInbox('worker-phyllis'), { moved: 0, kept: 0, unanswered: [] });
+  assert.deepEqual(hive.settleInbox('worker-nori'), { moved: 0, kept: 0, unanswered: [] });
   assert.deepEqual(hive.settleInbox('worker-nobody'), { moved: 0, kept: 0, unanswered: [] });
   assert.equal(entries(hive, 'inbox-settled').length, 0);
   // Idempotent: a second settle after a real one finds nothing left.
-  hive.send({ to: 'worker-phyllis', act: 'request', subject: 'Phyllis', body: 'order' }, 'god-1');
-  assert.equal(hive.settleInbox('worker-phyllis').moved, 1);
-  assert.equal(hive.settleInbox('worker-phyllis').moved, 0);
+  hive.send({ to: 'worker-nori', act: 'request', subject: 'Nori', body: 'order' }, 'god-1');
+  assert.equal(hive.settleInbox('worker-nori').moved, 1);
+  assert.equal(hive.settleInbox('worker-nori').moved, 0);
 });
 
 test('a message already filed under .done is left alone (never re-filed or duplicated)', async (t) => {
   const { hive } = await floor(t);
-  hive.send({ to: 'worker-phyllis', act: 'request', subject: 'Phyllis', body: 'order' }, 'god-1');
-  const dir = inboxDir(hive, 'worker-phyllis');
+  hive.send({ to: 'worker-nori', act: 'request', subject: 'Nori', body: 'order' }, 'god-1');
+  const dir = inboxDir(hive, 'worker-nori');
   const [f] = jsonFiles(dir);
   fs.renameSync(path.join(dir, f), path.join(dir, '.done', f));
-  assert.equal(hive.settleInbox('worker-phyllis').moved, 0);
+  assert.equal(hive.settleInbox('worker-nori').moved, 0);
   assert.deepEqual(jsonFiles(path.join(dir, '.done')), [f]);
 });
 

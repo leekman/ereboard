@@ -139,7 +139,7 @@ test('content direction in components is gated, never content-sniffed', () => {
 });
 
 test('the markdown auto-direction plugin only runs for an RTL language', () => {
-  // The one piece Kevin held explicitly, because it is content-driven by design:
+  // The one piece Kili held explicitly, because it is content-driven by design:
   // an English user reading a document that happens to contain Arabic would
   // have had blocks of it mirrored.
   const src = read('src/renderer/src/markdown/MarkdownPreview.tsx');
@@ -237,17 +237,12 @@ test('every interpolation variable survives translation', () => {
   assert.notEqual(vars('a {{x}}'), vars('a'));
 });
 
-test('inline markup and array shapes are preserved', () => {
-  // Several onboarding strings carry <strong>; the office flavour lines are
-  // arrays indexed by the scene, so a short array is an out-of-range read.
+test('inline markup is preserved', () => {
+  // Several onboarding strings carry <strong>.
   const e = pathsOf(en), a = pathsOf(ar);
   const tags = (s) => [...String(s).matchAll(/<\/?([a-z]+)>/g)].map((m) => m[1]).sort().join(',');
   for (const [k, v] of e) {
     assert.equal(tags(a.get(k)), tags(v), `markup changed in ${k}`);
-  }
-  const count = (o, p) => p.split('.').reduce((n, s) => n?.[s], o);
-  for (const p of ['office.errand.smoke', 'office.suckUp', 'office.gossip', 'office.cheer']) {
-    assert.equal(count(ar, p).length, count(en, p).length, `${p} changed length`);
   }
 });
 

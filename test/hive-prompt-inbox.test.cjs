@@ -28,13 +28,13 @@ async function promptFor(t, meta) {
 }
 
 test('god prompt carries the nudge protocol and the short-report rule', async (t) => {
-  const prompt = await promptFor(t, { id: 'god-1', name: 'Michael', isGod: true });
+  const prompt = await promptFor(t, { id: 'god-1', name: 'Durin', isGod: true });
   assert.ok(prompt.includes(INBOX_NUDGE_PROTOCOL));
   assert.ok(prompt.includes(GOD_INBOX_REPORT));
 });
 
 test('worker prompt carries the nudge protocol but not the god report rule', async (t) => {
-  const prompt = await promptFor(t, { id: 'jim-1', name: 'Jim' });
+  const prompt = await promptFor(t, { id: 'balin-1', name: 'Balin' });
   assert.ok(prompt.includes(INBOX_NUDGE_PROTOCOL));
   assert.ok(!prompt.includes(GOD_INBOX_REPORT));
 });

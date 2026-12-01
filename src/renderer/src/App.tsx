@@ -18,7 +18,7 @@ import { ScopePanel } from '@/components/ScopePanel';
 import { KnownTeamCard } from '@/components/KnownTeamCard';
 import { scopeLabel, showsKnownTeams, type Subproject } from '@/components/scopeFlow';
 import { loadFloorScope } from '@/store/scopeActions';
-import { MichaelBooting } from '@/components/MichaelBooting';
+import { GodBooting } from '@/components/GodBooting';
 import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { HivePicker } from '@/components/HivePicker';
 import { useOpenQuestionCount } from '@/components/ConversationView';
@@ -221,7 +221,7 @@ export function App() {
 
   // The hive: god-agent bootstrap, hook-driven avatars, idle-agent waking. Held
   // off until the user opens a hive in the launch picker (passing null no-ops the
-  // hook) so Michael doesn't boot against the current home while the user may be
+  // hook) so the orchestrator doesn't boot against the current home while the user may be
   // about to switch to a different one.
   // An unbound window (no floor repo yet) boots nothing: it only shows the
   // repo picker, and god belongs to a floor.
@@ -245,7 +245,7 @@ export function App() {
   // hive (it would fire fake envelope handoffs and step seeded agents). Run it
   // only as an explicit showcase (VITE_CTH_DEMO=1 in dev) or on a genuinely
   // empty floor, and stop it the instant the first real PTY agent appears
-  // (Michael always spawns, so in normal operation it effectively never runs).
+  // (the orchestrator always spawns, so in normal operation it effectively never runs).
   useEffect(() => {
     if (!config?.onboardingComplete || floorRepo === null) return;
     const DEMO = import.meta.env.DEV && import.meta.env.VITE_CTH_DEMO === '1';
@@ -611,7 +611,7 @@ export function App() {
               <AgentDetailPanel agent={agent} />
             </>
           ) : agentCount === 0 && godStatus === 'booting' ? (
-            <MichaelBooting />
+            <GodBooting />
           ) : agentCount === 0 ? (
             <div style={{
               position: 'absolute', inset: 0,

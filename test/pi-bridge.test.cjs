@@ -73,7 +73,7 @@ function runBridge(source, options = {}) {
   const mod = { exports: {} };
   const env = {
     AGENT_ID: 'pi-bridge-test',
-    ...(options.withoutSocket ? {} : { HIVE_SOCK: '\\\\.\\pipe\\munder-pi-test' }),
+    ...(options.withoutSocket ? {} : { HIVE_SOCK: '\\\\.\\pipe\\ereboard-pi-test' }),
     ...(options.autoApprove ? { HIVE_AUTO_APPROVE: '1' } : {})
   };
 
@@ -119,7 +119,7 @@ test('generated Pi bridge preserves tool identity and breaker semantics', async 
   const { source, manifest } = await installedPiBridge(t);
 
   await t.test('installs the repaired bridge manifest', () => {
-    assert.equal(manifest.name, 'munder-hive-bridge');
+    assert.equal(manifest.name, 'ereboard-hive-bridge');
     assert.equal(manifest.version, '0.3.2');
     assert.equal(manifest.main, 'extensions/hive-bridge.js');
     assert.equal(manifest.auto, true);

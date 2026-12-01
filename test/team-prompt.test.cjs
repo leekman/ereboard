@@ -8,10 +8,10 @@ const { validateHireManifest } = loadTs('src/shared/hire.ts');
 const { MCP_CATALOG } = loadTs('src/shared/mcpCatalog.ts');
 const { buildTeamPrompt, parseTeamResponse } = loadTs('src/shared/teamPrompt.ts');
 
-const base = { repoRoot: '/work/my-repo', existingAgents: [{ name: 'Dwight', description: 'Reviewer' }] };
+const base = { repoRoot: '/work/my-repo', existingAgents: [{ name: 'Fili', description: 'Reviewer' }] };
 
 test('HIRE_LIMITS drives the validator', () => {
-  const r = validateHireManifest({ spec: 'munder-difflin/hire@1', name: 'x'.repeat(41) });
+  const r = validateHireManifest({ spec: 'ereboard/hire@1', name: 'x'.repeat(41) });
   assert.equal(r.ok, false);
   assert.ok(r.errors.includes('"name" exceeds 40 chars'));
 });
@@ -20,10 +20,10 @@ test('the prompt embeds every limit and allowlist', () => {
   const p = buildTeamPrompt({ ...base, round: 1 });
   assert.ok(p.includes('4000'));
   assert.ok(p.includes('--model'));
-  assert.ok(p.includes('md-audit'));
+  assert.ok(p.includes('eb-audit'));
   for (const e of MCP_CATALOG) assert.ok(p.includes(e.id), e.id);
   assert.ok(p.includes('/work/my-repo'));
-  assert.ok(p.includes('Dwight'));
+  assert.ok(p.includes('Fili'));
 });
 
 test('round 2 carries analysis and answers', () => {
@@ -37,7 +37,7 @@ test('round 2 carries analysis and answers', () => {
 });
 
 test('parseTeamResponse reads JSON wrapped in prose and fences', () => {
-  const body = { agents: [{ spec: 'munder-difflin/hire@1', name: 'Ann', why: 'because {x}' }] };
+  const body = { agents: [{ spec: 'ereboard/hire@1', name: 'Ann', why: 'because {x}' }] };
   const text = 'Voici:\n```json\n' + JSON.stringify(body) + '\n```\nVoilà.';
   const r = parseTeamResponse(text);
   assert.equal(r.kind, 'agents');
@@ -56,8 +56,8 @@ test('parseTeamResponse caps questions at 3 and analysis at 6000', () => {
 
 test('parseTeamResponse keeps invalid agents apart', () => {
   const r = parseTeamResponse(JSON.stringify({ agents: [
-    { spec: 'munder-difflin/hire@1', name: 'Good' },
-    { spec: 'munder-difflin/hire@1', name: 'Bad', commandFlags: ['--dangerously-skip-permissions'] }
+    { spec: 'ereboard/hire@1', name: 'Good' },
+    { spec: 'ereboard/hire@1', name: 'Bad', commandFlags: ['--dangerously-skip-permissions'] }
   ] }));
   assert.equal(r.kind, 'agents');
   assert.equal(r.agents.length, 1);
@@ -86,8 +86,8 @@ test('the prompt asks for provider, model and effort per role, with the offered 
 
 test('an agent proposed with an effort keeps it; an unknown effort makes it invalid', () => {
   const r = parseTeamResponse(JSON.stringify({ agents: [
-    { spec: 'munder-difflin/hire@1', name: 'Arch', provider: 'claude', model: 'claude-opus-5-5', effort: 'max', why: 'revue' },
-    { spec: 'munder-difflin/hire@1', name: 'Bad', effort: 'turbo' }
+    { spec: 'ereboard/hire@1', name: 'Arch', provider: 'claude', model: 'claude-opus-5-5', effort: 'max', why: 'revue' },
+    { spec: 'ereboard/hire@1', name: 'Bad', effort: 'turbo' }
   ] }));
   assert.equal(r.kind, 'agents');
   assert.equal(r.agents[0].manifest.effort, 'max');
@@ -112,12 +112,12 @@ test('the agent draft prompt carries the request, the repo, existing agents and 
   const { buildAgentDraftPrompt } = loadTs('src/shared/teamPrompt.ts');
   const p = buildAgentDraftPrompt({
     repoRoot: '/work/my-repo', request: 'relit mes migrations SQL',
-    existingAgents: [{ name: 'Dwight' }], models: { claude: ['claude-opus-5-5'] }
+    existingAgents: [{ name: 'Fili' }], models: { claude: ['claude-opus-5-5'] }
   });
   assert.ok(p.includes('relit mes migrations SQL'));
   assert.ok(p.includes('/work/my-repo'));
-  assert.ok(p.includes('Dwight'));
-  assert.ok(p.includes('munder-difflin/hire@1'));
+  assert.ok(p.includes('Fili'));
+  assert.ok(p.includes('ereboard/hire@1'));
   assert.match(p, /- claude : claude-opus-5-5/);
   assert.match(p, /exactement UN agent/);
   const noRepo = buildAgentDraftPrompt({ repoRoot: null, request: 'x', existingAgents: [] });
@@ -136,7 +136,7 @@ test('buildTeamPrompt with scope lists each path and restricts analysis', () => 
 });
 
 test('buildTeamPrompt without scope is unchanged (apart from the teamSummary format)', () => {
-  const input = { repoRoot: '/work/repo', existingAgents: [{ name: 'Jim', description: 'QA' }], defaultModel: 'm1', models: { claude: ['a', 'b'] }, analysis: 'AN', answers: [{ question: 'Q', answer: 'R' }] };
+  const input = { repoRoot: '/work/repo', existingAgents: [{ name: 'Balin', description: 'QA' }], defaultModel: 'm1', models: { claude: ['a', 'b'] }, analysis: 'AN', answers: [{ question: 'Q', answer: 'R' }] };
   for (const round of [1, 2]) {
     const snap = fs.readFileSync(path.join(__dirname, 'fixtures', `team-prompt-noscope-r${round}.txt`), 'utf8');
     for (const scope of [undefined, []]) {
@@ -155,7 +155,7 @@ test('the prompt asks for teamSummary in round 1 (agents form) and round 2', () 
 });
 
 test('parseTeamResponse keeps teamSummary capped at 300; absent → undefined', () => {
-  const mk = (extra) => JSON.stringify({ ...extra, agents: [{ spec: 'munder-difflin/hire@1', name: 'Jim', why: 'x' }] });
+  const mk = (extra) => JSON.stringify({ ...extra, agents: [{ spec: 'ereboard/hire@1', name: 'Balin', why: 'x' }] });
   const a = parseTeamResponse(mk({ teamSummary: '  ' + 'x'.repeat(400) + '  ' }));
   assert.equal(a.kind, 'agents');
   assert.equal(a.teamSummary.length, 300);

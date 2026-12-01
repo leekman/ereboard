@@ -74,7 +74,7 @@ test('a row without a resolvable link is dropped rather than guessed at', () => 
 test('SKILL.md frontmatter reads a multi-line block description whole', () => {
   const fm = parseSkillFrontmatter([
     '---',
-    'name: md-audit',
+    'name: eb-audit',
     'description: |',
     '  Read-only code quality audit — scan the cwd',
     '  and return a prioritised report.',
@@ -82,7 +82,7 @@ test('SKILL.md frontmatter reads a multi-line block description whole', () => {
     '---',
     '# body'
   ].join('\n'));
-  assert.equal(fm.name, 'md-audit');
+  assert.equal(fm.name, 'eb-audit');
   assert.match(fm.description, /scan the cwd and return a prioritised report/);
 });
 

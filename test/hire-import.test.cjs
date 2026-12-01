@@ -10,23 +10,23 @@ const loadTs = require('./load-ts.cjs');
 const { readHireManifestFiles } = loadTs('src/main/hire.ts');
 const { validateHireManifest, isSafeRelPath, HIRE_LIMITS } = loadTs('src/shared/hire.ts');
 
-const manifest = (name) => ({ spec: 'munder-difflin/hire@1', name });
+const manifest = (name) => ({ spec: 'ereboard/hire@1', name });
 
 test('batch import keeps every valid manifest and reports invalid files independently', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'munder-hire-import-'));
+  const dir = mkdtempSync(join(tmpdir(), 'ereboard-hire-import-'));
   try {
-    const jim = join(dir, '01-jim.json');
+    const balin = join(dir, '01-balin.json');
     const brokenJson = join(dir, '02-broken.json');
     const invalidManifest = join(dir, '03-missing-name.json');
-    const pam = join(dir, '04-pam.json');
-    writeFileSync(jim, JSON.stringify(manifest('Jim')));
+    const dwalin = join(dir, '04-dwalin.json');
+    writeFileSync(balin, JSON.stringify(manifest('Balin')));
     writeFileSync(brokenJson, '{ definitely not json');
-    writeFileSync(invalidManifest, JSON.stringify({ spec: 'munder-difflin/hire@1' }));
-    writeFileSync(pam, JSON.stringify(manifest('Pam')));
+    writeFileSync(invalidManifest, JSON.stringify({ spec: 'ereboard/hire@1' }));
+    writeFileSync(dwalin, JSON.stringify(manifest('Dwalin')));
 
-    const result = readHireManifestFiles([jim, brokenJson, invalidManifest, pam]);
+    const result = readHireManifestFiles([balin, brokenJson, invalidManifest, dwalin]);
 
-    assert.deepEqual(result.manifests.map((m) => m.name), ['Jim', 'Pam']);
+    assert.deepEqual(result.manifests.map((m) => m.name), ['Balin', 'Dwalin']);
     assert.equal(result.errors.length, 2);
     assert.match(result.errors[0], /02-broken\.json/);
     assert.match(result.errors[1], /03-missing-name\.json/);
@@ -84,21 +84,21 @@ test('review UI exposes progress and an explicit skip without auto-spawn', () =>
 });
 
 test('workdir: a relative sub-path is accepted and kept', () => {
-  const r = validateHireManifest({ ...manifest('Jim'), workdir: 'packages/services/live.global-exam.com' });
+  const r = validateHireManifest({ ...manifest('Balin'), workdir: 'packages/services/live.global-exam.com' });
   assert.equal(r.ok, true, r.errors.join('; '));
   assert.equal(r.manifest.workdir, 'packages/services/live.global-exam.com');
   assert.equal(HIRE_LIMITS.workdir, 200);
 });
 
 test('workdir: normalises a leading ./ and a trailing slash', () => {
-  assert.equal(validateHireManifest({ ...manifest('Jim'), workdir: './a' }).manifest.workdir, 'a');
-  assert.equal(validateHireManifest({ ...manifest('Jim'), workdir: 'a/b/' }).manifest.workdir, 'a/b');
+  assert.equal(validateHireManifest({ ...manifest('Balin'), workdir: './a' }).manifest.workdir, 'a');
+  assert.equal(validateHireManifest({ ...manifest('Balin'), workdir: 'a/b/' }).manifest.workdir, 'a/b');
 });
 
 test('workdir: unsafe or malformed values are rejected with a "workdir" error', () => {
   const bad = ['../x', 'a/../../b', '/abs', 'C:\\x', 'a\\b', '', '.', './', 'x'.repeat(201), 42, ['a'], 'a\u0000b'];
   for (const workdir of bad) {
-    const r = validateHireManifest({ ...manifest('Jim'), workdir });
+    const r = validateHireManifest({ ...manifest('Balin'), workdir });
     assert.equal(r.ok, false, `should reject ${JSON.stringify(workdir)}`);
     assert.ok(r.errors.some((e) => e.includes('workdir')), `error mentions workdir for ${JSON.stringify(workdir)}: ${r.errors.join('; ')}`);
   }
@@ -110,7 +110,7 @@ test('isSafeRelPath answers on the raw string after normalisation', () => {
 });
 
 test('workdir: null is treated as absent', () => {
-  const r = validateHireManifest({ ...manifest('Jim'), workdir: null });
+  const r = validateHireManifest({ ...manifest('Balin'), workdir: null });
   assert.equal(r.ok, true, r.errors.join('; '));
   assert.equal(r.manifest.workdir, undefined);
 });

@@ -139,7 +139,7 @@
     "steerAria": "Send this agent a note"
   },
   "agentCard": {
-    "boss": "boss",
+    "lead": "lead",
     "contextTitle": "Context: {{used}} / {{limit}} tokens ({{pct}}%)",
     "contextGaugeTitle": "Context gauge — fills once the agent reports activity",
     "doingTasks": "actively working {{count}} task — click to open",
@@ -443,12 +443,12 @@
     },
     "terminalFullscreen": "Terminal is open in fullscreen. Press Esc to bring it back.",
     "noTerminal": "{{name}} has no live terminal.",
-    "dispatchViaMichael": "Dispatch — via {{godName}}",
+    "dispatchViaGod": "Dispatch — via {{godName}}",
     "suggestedOwner": "Suggested owner",
-    "michaelDecides": "{{godName}} decides",
+    "godDecides": "{{godName}} decides",
     "dispatchPlaceholder": "Describe the task… ({{godName}} decomposes, writes the card, and assigns)",
     "dispatch": "dispatch",
-    "sentToMichael": "sent to {{godName}}",
+    "sentToGod": "sent to {{godName}}",
     "sentToWithSuggestion": "sent to {{godName}} (suggesting {{name}})",
     "dispatchFailed": "failed: {{error}}",
     "dispatchSuggestion": "(The human suggests {{name}} ({{id}}) for this — your call as orchestrator.)",
@@ -696,8 +696,8 @@
       "note": "Think of this as the \"town hall.\" The harness pins agent state there so sessions can be picked back up after a restart."
     },
     "orchestrator": {
-      "descPlain": "{{godName}} is your clone — he reads your requests, breaks them into tasks, and hands them to the right agent. He's the boss of the floor; you're still the boss of him. Choose which AI engine powers him.",
-      "desc": "{{godName}} is your clone — the boss of the floor you just met. He triages your requests, assigns tasks, and manages the team, while escalating anything that genuinely needs you. Pick the engine and model that power him; give him a longer-context, higher-capability model.",
+      "descPlain": "{{godName}} is your clone: it reads your requests, breaks them into tasks, and hands them to the right agent. It leads the floor; you still lead it. Choose which AI engine powers it.",
+      "desc": "{{godName}} is your clone, the lead of the floor you just met. It triages your requests, assigns tasks, and manages the team, while escalating anything that genuinely needs you. Pick the engine and model that power it; give it a longer-context, higher-capability model.",
       "cliAgentPlain": "A <strong>CLI agent</strong> is an AI coding assistant that runs on your computer — popular ones are Claude Code (Anthropic), Codex (OpenAI) and Antigravity (Google Gemini). <strong>Your clone</strong> is the always-on one that runs your whole office. We recommend Claude Code on Opus 4.8 (1M). You can add or switch the others later.",
       "cliAgent": "Each option is a <strong>CLI engine</strong> (Claude Code, Codex, Antigravity/Gemini, or a local proxy like Qwen). Engines marked INSTALLED are already on this machine; INSTALLS ON FIRST RUN means the app sets it up when {{godName}} first starts. <strong>Your clone</strong> ({{godName}}) is the engine that orchestrates the whole hive. Recommended: Claude Code · Opus 4.8 · 1M. Other providers can be wired per agent later.",
       "recommended": "Recommended",
@@ -748,87 +748,6 @@
     "errCreateHome": "could not create harness home",
     "errEngineNotInstalled": "{{label}} is not installed. Install it and press \"check again\", or pick another engine."
   },
-  "office": {
-    "gpuError": "The office floor lost its GPU context.\n\nToo many terminals are using the GPU at once.\nClose a few agent terminals, or restart the app, to bring it back.",
-    "errand": {
-      "water": [
-        "watering the plants 🌿",
-        "giving the plants a drink",
-        "they grow so fast"
-      ],
-      "window": [
-        "letting some air in 🍃",
-        "a bit of fresh air",
-        "nice breeze today"
-      ],
-      "dispenser": [
-        "getting some water 💧",
-        "hydration break",
-        "staying sharp"
-      ],
-      "fridge": [
-        "anything good in the fridge?",
-        "who took my yogurt?",
-        "just looking…"
-      ],
-      "shelf": [
-        "checking out the shelf 📚",
-        "anything new in here?",
-        "so much good stuff"
-      ],
-      "bin": [
-        "out with the scrap paper 🗑️",
-        "desk cleanup day",
-        "tidying up a little"
-      ],
-      "smoke": [
-        "the floor runs itself 🚬",
-        "boss break.",
-        "thinking big thoughts 🚬",
-        "I DECLARE… a break"
-      ]
-    },
-    "suckUp": [
-      "already shipped {{done}} tasks, {{godName}}. raise? 🥺",
-      "{{done}} tasks done this week, boss!",
-      "great vision as always, boss!",
-      "I was JUST about to do exactly that!",
-      "love the tie today, {{godName}}",
-      "working hard, boss! 💪",
-      "best boss ever. genuinely."
-    ],
-    "gossip": [
-      "has he ever actually written code?",
-      "another 'quick sync' that took an hour…",
-      "'world's best boss' — he bought that mug himself",
-      "he pinned MY task as his idea",
-      "the cigar smell, honestly…",
-      "he watered the plant. ONE plant. his own.",
-      "did you hear him? 'I DECLARE… a break'"
-    ],
-    "cheer": [
-      "done! ✔",
-      "nailed it",
-      "that's a wrap",
-      "ship it 🚀",
-      "another one done",
-      "crushed it",
-      "in the books"
-    ],
-    "mugs": {
-      "empty": "no clean mugs left…",
-      "brewing": "brewing a fresh one ☕",
-      "washing": "washing the mug"
-    },
-    "activity": {
-      "waiting": "waiting",
-      "needsYou": "needs you",
-      "compacting": "compacting context",
-      "looping": "looping — breaker armed",
-      "runningFloor": "running the floor",
-      "idle": "idle"
-    }
-  },
   "setupPanel": {
     "title": "Prerequisites",
     "checking": "Checking what is installed…",
@@ -844,7 +763,7 @@
     "askDesc": "{{godName}} can install the {{count}} missing recommended tool for you. This fills in his dispatch box — nothing runs until you press dispatch.",
     "askDescPlural": "{{godName}} can install the {{count}} missing recommended tools for you. This fills in his dispatch box — nothing runs until you press dispatch.",
     "allReady": "Everything recommended is installed. Individual engines above are optional — set up only the ones you use.",
-    "askMichael": "ask {{godName}} to set up everything",
+    "askGod": "ask {{godName}} to set up everything",
     "sections": {
       "prerequisites": {
         "title": "Prerequisites",

@@ -1,5 +1,5 @@
 ---
-name: md-hive-sync
+name: eb-hive-sync
 version: 1.0.0
 description: |
   Ereboard hive sync — runs the start-of-task hive protocol steps:
@@ -8,7 +8,7 @@ description: |
   Use when asked to "sync with the hive", "check my inbox", "hive status",
   or "hive sync".
   Proactively suggest at the start of a new task if you haven't checked your
-  hive inbox in this conversation. (munder-difflin)
+  hive inbox in this conversation.
 allowed-tools:
   - Read
   - Bash

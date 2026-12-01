@@ -44,7 +44,7 @@ test('buildSpawnCommand appends the effort after the model, before auto flags', 
 });
 
 test('hire@1 accepts a known effort and rejects anything else', () => {
-  const base = { spec: 'munder-difflin/hire@1', name: 'Dwight' };
+  const base = { spec: 'ereboard/hire@1', name: 'Fili' };
   const ok = validateHireManifest({ ...base, effort: 'high' });
   assert.equal(ok.ok, true);
   assert.equal(ok.manifest.effort, 'high');

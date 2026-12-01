@@ -21,8 +21,8 @@ async function floor(t) {
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
 
   const hive = new HiveManager(() => home);
-  await hive.ensureAgent({ id: 'god-1', name: 'Michael', provider: 'claude', cwd: home, isGod: true });
-  await hive.ensureAgent({ id: 'worker-1', name: 'Creed', provider: 'claude', cwd: home });
+  await hive.ensureAgent({ id: 'god-1', name: 'Durin', provider: 'claude', cwd: home, isGod: true });
+  await hive.ensureAgent({ id: 'worker-1', name: 'Thrain', provider: 'claude', cwd: home });
 
   const outbox = path.join(home, 'hive', 'agents', 'worker-1', 'outbox');
   return { hive, outbox };

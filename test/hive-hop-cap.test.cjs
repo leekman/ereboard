@@ -39,8 +39,8 @@ async function floor(t) {
   // direct mail to it bounces to god (the hookless path). No PTY, no sidecar,
   // no net: routing exercises the bounce ladder with nothing running but the
   // router itself.
-  await hive.ensureAgent({ id: 'god-1', name: 'Michael', provider: 'claude', cwd: home, isGod: true });
-  await hive.ensureAgent({ id: 'worker-1', name: 'Dwight', provider: 'claude', cwd: home });
+  await hive.ensureAgent({ id: 'god-1', name: 'Durin', provider: 'claude', cwd: home, isGod: true });
+  await hive.ensureAgent({ id: 'worker-1', name: 'Fili', provider: 'claude', cwd: home });
   await hive.ensureAgent({ id: 'hopless-1', name: 'Kimi', provider: 'kimi', cwd: home });
   const outbox = (id) => path.join(home, 'hive', 'agents', id, 'outbox');
   return { hive, outbox };

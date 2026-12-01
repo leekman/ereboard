@@ -23,7 +23,7 @@ import { resolveGodName } from '../../../shared/godIdentity';
 import { resolveRestoreCwd } from '@/store/respawn';
 import { acquireTerminal, resetTerminal, isTerminalAutomationSafe } from '@/components/terminalPool';
 import { canDeliverToAgent, deliverWithAcknowledgement, checkPrecondition } from './queueDelivery';
-import { OFFICE_CAST, DEFAULT_CHARACTER } from '@/agents/cast';
+import { CAST, DEFAULT_CHARACTER } from '@/agents/cast';
 import { GOD_ID, godPtyIdFor, isGodPtyId } from '@shared/ptyIds';
 import { floorHiveKey } from '@/store/floorPty';
 
@@ -46,7 +46,7 @@ function buildGodAgent(
   return {
     id: GOD_ID,
     name: godName,
-    character: 'michael',
+    character: 'durin',
     accent: 'lemon',
     description: 'god — runs the floor, triages requests, escalates only critical calls to you',
     project: 'hive',
@@ -104,10 +104,10 @@ function withStandingGoal(agent: Agent, text: string): string {
   return `<goal>\n${goal}\n</goal>\n\n${text}`;
 }
 
-// The first thing Michael (god) is told on a fresh spawn — orient him and put
-// him to work running the floor. Kept terse and action-oriented.
+// The first thing the orchestrator (god) is told on a fresh spawn — orient it and put
+// it to work running the floor. Kept terse and action-oriented.
 const INITIAL_GOD_PROMPT = [
-  "You're online as Michael, the orchestrator of the hive. Get oriented, then start running the floor:",
+  "You're online as the orchestrator of the hive. Get oriented, then start running the floor:",
   '1. Read your memory.md and drain every message in your inbox.',
   '2. Review board.md + tasks.json and the current roster of agents (active vs archived).',
   '3. Check fleet health: read fleet.json in the hive root for every agent\'s live tokens, cost, status, breaker level, and inbox backlog (`claude agents` will NOT show your hive\'s agents). Flag anyone stalled, over-budget, or breaker-armed.',
@@ -197,7 +197,7 @@ function enrichTaskPrompt(text: string): string {
     `ENRICH TASK: ${text}`,
     '',
     '(Identify the relevant project, cd in, gather READ-ONLY context, then send the improved,',
-    'self-contained prompt to Michael via an outbox message with "to":"god". Do not do the task yourself.)'
+    'self-contained prompt to the orchestrator via an outbox message with "to":"god". Do not do the task yourself.)'
   ].join('\n');
 }
 
@@ -305,7 +305,7 @@ function passesContextPressure(a: Agent, rule: ContextRule): boolean {
 
 /**
  * The renderer-side glue for the hive:
- *   1. spawns the god agent into Michael's room when none is running,
+ *   1. spawns the god agent when none is running,
  *   2. drives avatar state from real Claude Code hook events, and
  *   3. wakes idle agents that have unread inbox messages so collaboration
  *      doesn't stall while an agent sits at its prompt.
@@ -319,7 +319,7 @@ export function useHive(config: HarnessConfig | null): void {
   // held, but an agent may set its own `id` in the outbox JSON and the hive keeps
   // it verbatim (hive.ts normalize: `partial.id ?? ...`). One such id in god's
   // inbox — `dev15-progress-canvas-v4` — sorts above EVERY `2026-*` timestamp and
-  // never drains, so the "newest" id was frozen on it: Michael was nudged once per
+  // never drains, so the "newest" id was frozen on it: the orchestrator was nudged once per
   // app launch and then never again, however much real mail piled up behind it.
   // Tracking the ids we have seen has no such ordering assumption, and it keeps
   // the property the high-water mark was there for: draining removes ids from the
@@ -349,7 +349,7 @@ export function useHive(config: HarnessConfig | null): void {
   const inFlightSends = useRef<Set<string>>(new Set());
   const sendFailures = useRef<Record<string, number>>({});
   // In-flight spawn guard so a re-render / StrictMode double-mount can't spawn
-  // Michael twice (the window between the listPtys check and spawnPty is racy).
+  // the orchestrator twice (the window between the listPtys check and spawnPty is racy).
   const godSpawning = useRef(false);
   // Per-agent timestamp until which auto-typers (inbox-wake #3, queue-drain #4)
   // must leave the agent alone — set while its boot sequence is typing so nothing
@@ -364,7 +364,7 @@ export function useHive(config: HarnessConfig | null): void {
   // mid-revive) within REVIVE_DEBOUNCE_MS is skipped. Set BEFORE the async spawn
   // so a re-entrant event can't race a second respawn for the same id.
   const reviving = useRef<Record<string, number>>({});
-  // Reactive so the assistant bootstrap (effect #1b) re-runs once Michael is ready.
+  // Reactive so the assistant bootstrap (effect #1b) re-runs once the orchestrator is ready.
   const godStatus = useStore((s) => s.godStatus);
   // Per-pty `lastOutputAt`, refreshed by the quiescence sweep (#2e) and read by
   // the queue drain (#4) so it can tell a terminal parked at its prompt from one
@@ -464,7 +464,7 @@ export function useHive(config: HarnessConfig | null): void {
         args,
         cols: 100,
         rows: 30,
-        // Restore Michael's prior conversation across an app restart. His session
+        // Restore the orchestrator's prior conversation across an app restart. Its session
         // id lives in the hive registry (recorded from his hooks), so the main
         // process attaches `--resume <id>`; a missing transcript falls back to a
         // fresh session. Without this the most important context on the floor —
@@ -477,15 +477,15 @@ export function useHive(config: HarnessConfig | null): void {
       useStore.getState().addAgent(buildGodAgent(config, godPty, godName, command, godProvider, godModel));
       useStore.getState().setGodStatus('ready');
 
-      // Kick Michael off once his TUI is up. Always re-enable remote control so
+      // Kick the orchestrator off once its TUI is up. Always re-enable remote control so
       // the human can approve permission prompts from their phone (best-effort — a
-      // failed/unknown slash command just prints to his terminal and is harmless).
-      // Then, ONLY on a genuinely fresh spawn, hand him the orientation prompt —
-      // a RESUMED Michael already has his full context and must not be re-oriented
+      // failed/unknown slash command just prints to its terminal and is harmless).
+      // Then, ONLY on a genuinely fresh spawn, hand it the orientation prompt —
+      // a RESUMED orchestrator already has its full context and must not be re-oriented
       // mid-thread (that would reset the floor's situational awareness). Both go
       // through the per-pty submit chain, so they're strictly sequential and can't
       // jam together; the boot-grace window keeps the inbox-wake/drain loops off
-      // Michael until he's settled. The live-PTY branch above skips this entirely.
+      // the orchestrator until it has settled. The live-PTY branch above skips this entirely.
       const resumedGod = res.resumed === true;
       bootGraceUntil.current[GOD_ID] = Date.now() + BOOT_GRACE_MS;
       void (async () => {
@@ -560,7 +560,7 @@ export function useHive(config: HarnessConfig | null): void {
         //   1. it genuinely needs the human (a permission / approval prompt), or
         //   2. the prompt has merely gone idle ("Claude is waiting for your
         //      input") — i.e. the agent answered and has nothing queued.
-        // Only (1) is a real "needs you". Treating (2) as blocked made Michael
+        // Only (1) is a real "needs you". Treating (2) as blocked made the orchestrator
         // march to the door with a red "!" right after finishing, so detect the
         // idle case and let him linger on the floor instead.
         const msg = (e.message ?? '').toLowerCase();
@@ -980,13 +980,13 @@ export function useHive(config: HarnessConfig | null): void {
       // addAgent is idempotent, but bail early if the renderer already carded it.
       if (useStore.getState().agents.some((a) => a.id === rec.id)) return;
       // An explicit character wins; otherwise infer it from the name, which is
-      // what makes "spawn one called Meredith" land on the Meredith avatar with
+      // what makes "spawn one called Ori" land on the Ori avatar with
       // nothing else asked for. The explicit field covers what inference cannot
       // express: an agent named something else that should still look like a
       // particular character. Unknown values fall through to the inference rather
       // than breaking the card.
       const castMember = (q?: string) =>
-        q ? OFFICE_CAST.find((m) => m.name === q || m.displayName.toLowerCase() === q)?.name : undefined;
+        q ? CAST.find((m) => m.name === q || m.displayName.toLowerCase() === q)?.name : undefined;
       const character =
         castMember(rec.character?.trim().toLowerCase()) ??
         castMember((rec.name || rec.id).toLowerCase()) ??
@@ -1120,7 +1120,7 @@ export function useHive(config: HarnessConfig | null): void {
     return () => { off?.(); offLegacy?.(); };
   }, [config?.onboardingComplete]);
 
-  // 7) Auto-revive wedged PTYs after the Mac sleeps/locks. Kevin's main-process
+  // 7) Auto-revive wedged PTYs after the Mac sleeps/locks. Kili's main-process
   //    keepalive catches up its schedules on wake and DETECTS terminals that were
   //    live before sleep but went silent after resume — it reports those ids on
   //    `power:resume`. We respawn EXACTLY those, resuming each agent's prior CLI

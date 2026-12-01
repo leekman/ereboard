@@ -124,10 +124,10 @@ test('hook events from a hive socket reach only that hive’s sinks', posixOnly,
   t.after(async () => { await a.stop(); await b.stop(); });
   await a.start();
   await b.start();
-  await a.hive.ensureAgent({ id: 'jim-1', name: 'Jim', provider: 'claude', cwd: a.home });
+  await a.hive.ensureAgent({ id: 'balin-1', name: 'Balin', provider: 'claude', cwd: a.home });
   assert.ok(await waitFor(() => fs.existsSync(sockOf(a))));
   await new Promise((resolve, reject) => {
-    const c = net.createConnection(sockOf(a), () => c.write(JSON.stringify({ hook_event_name: 'Notification', agent_id: 'jim-1', message: 'hi' }) + '\n'));
+    const c = net.createConnection(sockOf(a), () => c.write(JSON.stringify({ hook_event_name: 'Notification', agent_id: 'balin-1', message: 'hi' }) + '\n'));
     c.on('data', () => c.end());
     c.on('close', resolve);
     c.on('error', reject);

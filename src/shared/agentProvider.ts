@@ -105,8 +105,8 @@ export interface AgentProviderPreset {
    *  derives `{kind:'hooks'}` from their `hookBridge`. claude/custom leave it
    *  undefined (no bridge). Prefer `bridgeOf(provider)` over reading this directly. */
   bridge?: BridgeDescriptor;
-  /** The model the GOD orchestrator ("Michael") defaults to when this provider
-   *  powers it — surfaced as the picker default and the advisory "give Michael a
+  /** The model the GOD orchestrator ("Durin") defaults to when this provider
+   *  powers it — surfaced as the picker default and the advisory "give the orchestrator a
    *  longer-context, higher-capability model". `modelForRole` resolves the GOD
    *  model as `config.godModel ?? preset.recommendedOrchestratorModel ?? MODEL_GOD`.
    *  Advisory + user-overridable. */
@@ -179,7 +179,7 @@ export const AGENT_PROVIDER_PRESETS: AgentProviderPreset[] = [
     autoFlag: '--permission-mode bypassPermissions',
     hiveAware: true,
     canReceiveInbox: true,
-    // Longest-context Claude variant — matches the "give Michael a bigger model"
+    // Longest-context Claude variant — matches the "give the orchestrator a bigger model"
     // advisory and the Recommended tag on the orchestrator picker.
     recommendedOrchestratorModel: 'claude-opus-4-8[1m]',
     resumeFlag: '--resume',
@@ -355,7 +355,7 @@ export const AGENT_PROVIDER_PRESETS: AgentProviderPreset[] = [
     commandGroups: [],
     // OpenCode's TUI exposes no skip-permissions FLAG; headless auto-approve is a
     // config concern (permission:allow). To keep auto-mode gated behind the floor
-    // `config.autoMode` toggle (Pam guardrail #2), the permission JSON is NOT a
+    // `config.autoMode` toggle (Dwalin guardrail #2), the permission JSON is NOT a
     // static nonInteractiveEnv — spawnAgentCore builds OPENCODE_CONFIG_CONTENT
     // dynamically (permission:allow only when autoMode is on; + a local provider
     // block when a base-URL is set). So no auto flag is spliced onto the command.
@@ -441,7 +441,7 @@ export const AGENT_PROVIDER_PRESETS: AgentProviderPreset[] = [
     bridge: { kind: 'proxy', api: 'openai', baseUrlEnv: 'CRUSH_PROXY_BASE_URL', inboxDelivery: 'terminal' },
     // OpenAI-WIRE default so the out-of-box Crush god routes through the proxy
     // cleanly (the proxy serves one wire-shape; an anthropic/* default would route to
-    // the wrong upstream — Dwight verify-crush MF1). Advisory/editable; non-OpenAI-wire
+    // the wrong upstream — Fili verify-crush MF1). Advisory/editable; non-OpenAI-wire
     // Crush-via-proxy is on-device live-verify. // exact long-context id humanQA
     recommendedOrchestratorModel: 'openai/gpt-4o',
     // god-eligible via the proxy bridge (terminal inbox delivery on synthesized idle).
@@ -472,7 +472,7 @@ export const AGENT_PROVIDER_PRESETS: AgentProviderPreset[] = [
     // pi has NO yolo flag. `--approve` is per-run PROJECT trust (accept the cwd so pi
     // doesn't prompt to trust the folder); the actual tool auto-allow lives INSIDE the
     // bridge extension's tool_call handler, which respects the floor auto-state via
-    // HIVE_AUTO_APPROVE env (Pam guardrail #5). Gated by config.autoMode like the rest.
+    // HIVE_AUTO_APPROVE env (Dwalin guardrail #5). Gated by config.autoMode like the rest.
     autoModeFlag: '--approve',
     autoFlag: '--approve',
     // Suppress first-run version-check / telemetry chatter in the PTY. // humanQA exact names
@@ -534,7 +534,7 @@ export const AGENT_PROVIDER_PRESETS: AgentProviderPreset[] = [
     // TUI by default (no `-p`), so the session stays alive for hive mail via the
     // renderer idle / work-order path — same class as Crush. Print mode (`-p`) is
     // available for scripts but exits per turn; this preset intentionally does
-    // NOT use `-p` so Michael and workers remain god-eligible / inbox-capable.
+    // NOT use `-p` so the orchestrator and workers remain god-eligible / inbox-capable.
     // Models (including cheap gpt-5.6-luna-*) bill against Cursor credits via the
     // logged-in CLI — there is no separate "plain OpenAI API" path for Luna.
     id: 'cursor',

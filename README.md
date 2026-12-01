@@ -41,7 +41,7 @@ Si `node-pty` ne se charge plus après une mise à jour d'Electron, relance `npm
 
 Les réglages, équipes et l'historique sont dans le dossier `userData` d'Electron
 (`~/Library/Application Support/Ereboard` sur macOS). Au premier lancement, Ereboard copie
-le dossier d'une installation précédente (Gaffer, ou Munder Difflin) s'il en trouve un. L'original
+le dossier d'une installation précédente (Gaffer) s'il en trouve un. L'original
 n'est pas modifié.
 
 ## Architecture
@@ -49,11 +49,6 @@ n'est pas modifié.
 Voir [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md). Les specs et plans des chantiers
 sont dans [`docs/superpowers/`](./docs/superpowers/).
 
-## Origine et licence
-
-Ereboard est un fork de [Munder Difflin](https://github.com/HarnessMD/munder-difflin),
-de Chaitanya Giri, devenu un projet indépendant. Il n'a plus de scène en pixel-art, plus de
-mode vocal, plus de télémétrie ni d'auto-update, et il ajoute les étages par repo, la
-composition d'équipes, les périmètres monorepo et l'interface conversationnelle.
+## Licence
 
 Code sous licence MIT, voir [`LICENSE`](./LICENSE).

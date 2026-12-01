@@ -120,10 +120,10 @@ test('every provider preset has a considered context-command entry', () => {
 });
 
 test('Claude alone receives a remote-control slash command', () => {
-  assert.equal(remoteControlCommandForProvider('claude', 'Michael'), '/remote-control Michael');
-  assert.equal(remoteControlCommandForProvider('codex', 'Jim'), null);
+  assert.equal(remoteControlCommandForProvider('claude', 'Durin'), '/remote-control Durin');
+  assert.equal(remoteControlCommandForProvider('codex', 'Balin'), null);
   assert.equal(remoteControlCommandForProvider('grok', 'Grok'), null);
-  assert.equal(remoteControlCommandForProvider('kimi', 'Pam'), null);
+  assert.equal(remoteControlCommandForProvider('kimi', 'Dwalin'), null);
 });
 
 test('provider readiness policies allow each TUI to settle', () => {

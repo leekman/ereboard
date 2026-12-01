@@ -192,7 +192,7 @@ export interface HarnessConfig {
   repoHarnesses?: Record<string, string>;
   /** When true, new agents are spawned with --permission-mode bypassPermissions. */
   autoMode: boolean;
-  /** May the orchestrator ("Michael") spin up agents on its own?
+  /** May the orchestrator ("Durin") spin up agents on its own?
    *
    *  Default FALSE. Spawning an agent is a SPEND decision, so it should not
    *  happen unprompted. The ability itself shipped in v0.4.4 with no gate at all,
@@ -206,7 +206,7 @@ export interface HarnessConfig {
   defaultCommand: string;
   /** Default model for newly spawned agents (e.g. 'claude-sonnet-4-6[1m]'); unset = CLI default. */
   defaultModel?: string;
-  /** Which provider powers the GOD orchestrator ("Michael"). The persona is
+  /** Which provider powers the GOD orchestrator ("Durin"). The persona is
    *  constant; only its engine is selectable. Default 'claude'. Eligible providers
    *  are those that can receive inbox (claude/codex/antigravity/qwen). */
   godProvider?: AgentProvider;

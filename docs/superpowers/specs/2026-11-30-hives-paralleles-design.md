@@ -52,7 +52,7 @@ Un orchestrateur (god) par hive actif est voulu : « c'est le principe du logici
   `registry.godId` unique par hive).
 - Node 22 pour lancer l'app (voir mémoire projet).
 - Aucune donnée existante ne doit être perdue : les hives sur disque
-  (`~/munder/<repo>`, ancien `harnessHome`) et `config.repoHarnesses` restent valides.
+  (`~/ereboard/<repo>`, ancien `harnessHome`) et `config.repoHarnesses` restent valides.
 
 ## Approches envisagées
 

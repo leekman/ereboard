@@ -139,7 +139,7 @@
     "steerAria": "给该智能体发送一条笔记"
   },
   "agentCard": {
-    "boss": "老板",
+    "lead": "负责人",
     "contextTitle": "上下文：{{used}} / {{limit}} 令牌（{{pct}}%）",
     "contextGaugeTitle": "上下文指示条——智能体上报活动后开始填充",
     "doingTasks": "正在执行 {{count}} 项任务——点击查看",
@@ -443,12 +443,12 @@
     },
     "terminalFullscreen": "终端已全屏打开。按 Esc 返回。",
     "noTerminal": "{{name}} 没有实时终端。",
-    "dispatchViaMichael": "派发——经由 {{godName}}",
+    "dispatchViaGod": "派发——经由 {{godName}}",
     "suggestedOwner": "建议负责人",
-    "michaelDecides": "{{godName}} 决定",
+    "godDecides": "{{godName}} 决定",
     "dispatchPlaceholder": "描述任务…（{{godName}} 会拆解、写卡片并分配）",
     "dispatch": "派发",
-    "sentToMichael": "已发送给 {{godName}}",
+    "sentToGod": "已发送给 {{godName}}",
     "sentToWithSuggestion": "已发送给 {{godName}}（建议 {{name}}）",
     "dispatchFailed": "失败：{{error}}",
     "dispatchSuggestion": "（人类建议由 {{name}}（{{id}}）处理——你是调度者，你来定。）",
@@ -620,7 +620,7 @@
   },
   "onboarding": {
     "titles": {
-      "persona": "欢迎来到 MUNDER DIFFLIN",
+      "persona": "欢迎来到 EREBOARD",
       "welcome": "认识你的办公室",
       "home": "第 1 步，共 4 步 · HARNESS 主目录",
       "homePlain": "第 1 步，共 4 步 · 为应用找一个家",
@@ -696,8 +696,8 @@
       "note": "把它想成「市政厅」。harness 把智能体状态固定在那里，这样重启后会话可以重新接续。"
     },
     "orchestrator": {
-      "descPlain": "{{godName}} 就是你的克隆——他读取你的请求，拆成任务，分给合适的智能体。他是楼层的老板；而你仍然是他的老板。选择用什么 AI 引擎驱动他。",
-      "desc": "{{godName}} 就是你的克隆——你刚认识的那层楼的老板。他分流你的请求、分配任务、管理团队，同时把真正需要你的情况升级上来。选择驱动他的引擎和模型；给他一个更长上下文、更强能力的模型。",
+      "descPlain": "{{godName}} 就是你的克隆——它读取你的请求，拆成任务，分给合适的智能体。它带领整个楼层，而你依然带领它。选择用什么 AI 引擎驱动它。",
+      "desc": "{{godName}} 就是你的克隆——你刚认识的那层楼的负责人。它分流你的请求、分配任务、管理团队，同时把真正需要你的情况升级上来。选择驱动它的引擎和模型；给它一个更长上下文、更强能力的模型。",
       "cliAgentPlain": "一个<strong>CLI 智能体</strong>是运行在你电脑上的 AI 编程助手 —— 常见的有 Claude Code（Anthropic）、Codex（OpenAI）和 Antigravity（Google Gemini）。<strong>你的克隆体</strong>是常驻运行、打理整个办公室的那一个。我们推荐使用 Opus 4.8（1M）的 Claude Code。其他引擎之后可以随时添加或切换。",
       "cliAgent": "每个选项都是一个<strong>CLI 引擎</strong>（Claude Code、Codex、Antigravity/Gemini，或本地代理如 Qwen）。标记为 INSTALLED 的引擎已在本机就绪；INSTALLS ON FIRST RUN 表示应用会在 {{godName}} 首次启动时进行安装。<strong>你的克隆体</strong>（{{godName}}）是统筹整个 hive 的引擎。推荐：Claude Code · Opus 4.8 · 1M。其他提供方之后可按智能体逐一接入。",
       "recommended": "推荐",
@@ -748,87 +748,6 @@
     "errCreateHome": "无法创建 harness 主文件夹",
     "errEngineNotInstalled": "{{label}} 尚未安装。请先安装它并点击“重新检查”，或选择其他引擎。"
   },
-  "office": {
-    "gpuError": "办公楼层丢失了 GPU 上下文。\n\n同时使用 GPU 的终端太多了。\n关闭几个智能体终端，或重启应用，即可恢复。",
-    "errand": {
-      "water": [
-        "给植物浇水 🌿",
-        "给植物们喝点水",
-        "它们长得真快"
-      ],
-      "window": [
-        "开窗透透气 🍃",
-        "一点新鲜空气",
-        "今天微风不错"
-      ],
-      "dispenser": [
-        "接点水喝 💧",
-        "补水时间",
-        "保持精神"
-      ],
-      "fridge": [
-        "冰箱里有什么好东西？",
-        "谁拿走了我的酸奶？",
-        "随便看看…"
-      ],
-      "shelf": [
-        "看看书架 📚",
-        "有什么新东西吗？",
-        "好东西真多"
-      ],
-      "bin": [
-        "把废纸清掉 🗑️",
-        "收拾桌子的日子",
-        "稍微整理一下"
-      ],
-      "smoke": [
-        "这层楼自己就能运转 🚬",
-        "老板休息一下。",
-        "思考人生 🚬",
-        "我宣布……休息一下"
-      ]
-    },
-    "suckUp": [
-      "{{godName}}，已经交付了 {{done}} 个任务。加薪吗？🥺",
-      "老板，这周完成了 {{done}} 个任务！",
-      "一如既往的好眼光，老板！",
-      "我正要去做那件事！",
-      "今天领带不错，{{godName}}",
-      "努力工作，老板！💪",
-      "史上最好的老板。真心话。"
-    ],
-    "gossip": [
-      "他到底写过代码没有？",
-      "又一个拖了一小时的「快速同步」…",
-      "「世界上最好的老板」——那个杯子是他自己买的",
-      "他把我的任务据为己有，说是他的主意",
-      "说真的，那股雪茄味…",
-      "他浇了那盆植物。就一盆。他自己的。",
-      "你听见了吗？「我宣布……休息一下」"
-    ],
-    "cheer": [
-      "完成！✔",
-      "漂亮",
-      "收工",
-      "上线 🚀",
-      "又搞定一个",
-      "拿下了",
-      "记入战绩"
-    ],
-    "mugs": {
-      "empty": "没有干净的杯子了…",
-      "brewing": "正在冲一杯新的 ☕",
-      "washing": "在洗杯子"
-    },
-    "activity": {
-      "waiting": "等待中",
-      "needsYou": "需要你",
-      "compacting": "正在压缩上下文",
-      "looping": "循环中——断路器已启动",
-      "runningFloor": "正在管理楼层",
-      "idle": "空闲"
-    }
-  },
   "setupPanel": {
     "title": "前置条件",
     "checking": "正在检查已安装的工具…",
@@ -844,7 +763,7 @@
     "askDesc": "{{godName}} 可以为你安装 {{count}} 个缺失的推荐工具。这会填好他的派发框——在你按下派发前不会运行任何东西。",
     "askDescPlural": "{{godName}} 可以为你安装 {{count}} 个缺失的推荐工具。这会填好他的派发框——在你按下派发前不会运行任何东西。",
     "allReady": "所有推荐项都已安装。上面的单个引擎都是可选的——只设置你实际使用的即可。",
-    "askMichael": "让 {{godName}} 设置一切",
+    "askGod": "让 {{godName}} 设置一切",
     "sections": {
       "prerequisites": {
         "title": "前置条件",

@@ -43,7 +43,7 @@ const HOP_BY_HOP = new Set([
 ]);
 /** Request headers the worker is NEVER allowed to pass upstream. */
 const STRIP_REQUEST = new Set([
-  'authorization', 'x-md-broker-token', 'host', 'cookie', 'content-length', ...HOP_BY_HOP
+  'authorization', 'x-eb-broker-token', 'host', 'cookie', 'content-length', ...HOP_BY_HOP
 ]);
 /** Response headers never forwarded back (fetch already decodes the body, so the
  *  upstream content-encoding/length would be wrong). */
@@ -156,9 +156,9 @@ export class IntegrationBroker {
     res.end(JSON.stringify({ error: message, code }));
   }
 
-  /** Extract the bearer/x-md-broker-token from the request. */
+  /** Extract the bearer/x-eb-broker-token from the request. */
   private static tokenFrom(req: IncomingMessage): string | undefined {
-    const x = req.headers['x-md-broker-token'];
+    const x = req.headers['x-eb-broker-token'];
     if (typeof x === 'string' && x) return x;
     const auth = req.headers['authorization'];
     if (typeof auth === 'string') {

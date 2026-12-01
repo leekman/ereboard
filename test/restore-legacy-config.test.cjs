@@ -23,16 +23,17 @@ require.cache[electron] = {
   exports: { app: { getPath: () => userData } }
 };
 
-const { OFFICE_CAST, DEFAULT_CHARACTER } = loadTs('src/renderer/src/agents/cast.ts');
+const { CAST, DEFAULT_CHARACTER } = loadTs('src/renderer/src/agents/cast.ts');
 const { readConfig } = loadTs('src/main/config.ts');
 
 test.after(() => { fs.rmSync(userData, { recursive: true, force: true }); });
 
-test('the cast survives the office scene: saved characters stay known', () => {
-  for (const name of ['creed', 'meredith', 'michael', 'jim']) {
-    assert.ok(OFFICE_CAST.some((c) => c.name === name), name);
+test('the cast roster: the default character is part of it', () => {
+  for (const name of ['durin', 'balin', 'ori', 'gimli']) {
+    assert.ok(CAST.some((c) => c.name === name), name);
   }
-  assert.equal(DEFAULT_CHARACTER, 'jim');
+  assert.equal(DEFAULT_CHARACTER, 'balin');
+  assert.ok(CAST.some((c) => c.name === DEFAULT_CHARACTER));
 });
 
 test('a config persisted with tvShowOffices/officeTheme still loads', () => {

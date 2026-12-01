@@ -131,7 +131,7 @@
 - Consumes: Tasks 1-3.
 - Produces (IPC + preload `window.cth`) :
   - `floorRepoSync(): string | null` — IPC sync `floor:repoSync` → `floors.repoOf(evt.sender.id)`.
-  - `chooseFloorRepo(path: string): Promise<{ ok: true } | { ok: false; focused?: true; error?: string }>` — IPC `floor:chooseRepo` : `normalizeFloorRepo` ; si lié ailleurs → focus de cette fenêtre, `{ ok:false, focused:true }` ; sinon `bind`, persister `openFloors`, ajouter le repo en tête de `registeredRepos`, `win.setTitle('<basename> — Munder Difflin')`, `webContents.reload()`.
+  - `chooseFloorRepo(path: string): Promise<{ ok: true } | { ok: false; focused?: true; error?: string }>` — IPC `floor:chooseRepo` : `normalizeFloorRepo` ; si lié ailleurs → focus de cette fenêtre, `{ ok:false, focused:true }` ; sinon `bind`, persister `openFloors`, ajouter le repo en tête de `registeredRepos`, `win.setTitle('<basename> — Ereboard')`, `webContents.reload()`.
   - `listFloorRepos(): Promise<{ repoRoot: string; agentCount: number; open: boolean }[]>` — `listRepoRosters` ∪ `registeredRepos` (agentCount 0), `open` via `floors.ownerOf`.
   - `openFloorForRepo(path: string): Promise<{ ok: boolean; error?: string }>` — ouvre une nouvelle fenêtre déjà liée (ou focus si déjà ouverte).
 - Comportements :
@@ -228,7 +228,7 @@
 
 - [ ] **Step 1: Écrire les tests** :
   - `HIRE_LIMITS drives the validator` : nom de 41 caractères → erreur `"name" exceeds 40 chars`.
-  - `the prompt embeds every limit and allowlist` : `buildTeamPrompt` contient `4000`, `--model`, `md-audit`, chaque `MCP_CATALOG[i].id`, et le chemin du repo.
+  - `the prompt embeds every limit and allowlist` : `buildTeamPrompt` contient `4000`, `--model`, `eb-audit`, chaque `MCP_CATALOG[i].id`, et le chemin du repo.
   - `round 2 carries analysis and answers`.
   - `parseTeamResponse reads JSON wrapped in prose and fences`.
   - `parseTeamResponse caps questions at 3 and analysis at 6000`.
@@ -261,7 +261,7 @@
 - [ ] **Step 1: Écrire les tests** (`run` simulé) :
   - `a valid first answer needs no retry` (run appelé 1 fois).
   - `invalid JSON is retried once then reported` (run appelé 2 fois, `kind:'error'`).
-  - `writeTeamHires writes one file per manifest under hires/<slug>` et `does not overwrite on name collision` (2 × « Jim » → `…-jim.json` et `…-jim-2.json`).
+  - `writeTeamHires writes one file per manifest under hires/<slug>` et `does not overwrite on name collision` (2 × « Balin » → `…-balin.json` et `…-balin-2.json`).
   - `writeTeamHires rejects a manifest that fails validation` (dans `errors`, rien d'écrit pour lui).
   - `runHiddenClaude honours an abort signal` : test source (le signal déclenche le chemin `ensureKilled`).
 - [ ] **Step 2: Lancer** `node --test test/team-composer.test.cjs` → FAIL.

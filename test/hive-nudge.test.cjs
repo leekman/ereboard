@@ -26,7 +26,7 @@ const { inboxNudgeText, isInboxNudge, INBOX_NUDGE_PROTOCOL } = loadTs('src/share
 // — the queue's one-pending-nudge invariant depends entirely on this predicate —
 
 test('every nudge the app builds is recognised as one, whatever ids it carries', () => {
-  for (const ids of [[], ['a'], ['2026-08-19T18-01-00-000Z-ryan-notify-race', 'b-2']]) {
+  for (const ids of [[], ['a'], ['2026-08-19T18-01-00-000Z-bombur-notify-race', 'b-2']]) {
     assert.equal(isInboxNudge(inboxNudgeText(ids)), true, JSON.stringify(ids));
   }
 });

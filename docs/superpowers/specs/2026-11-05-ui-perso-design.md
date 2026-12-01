@@ -4,19 +4,19 @@ Date : 2026-11-05 · Auteur : Valentin Estreguil (avec Claude)
 
 ## Intention
 
-Fork personnel de Munder Difflin. Deux irritants :
+Fork personnel de l'app d'origine. Deux irritants :
 
 1. Les têtes d'agent en pixel art sont jugées moches.
 2. La vue « bureau » où les agents se déplacent n'apporte rien et prend la plus grande zone de l'écran.
 
-On remplace les têtes par un monogramme sobre, on supprime le bureau, et on profite de la place pour mettre la liste d'agents (aujourd'hui en bas) en colonne à gauche. On retire aussi le mode vocal du boss, inutilisé, dont le compteur en dollars inquiète pour rien (l'usage Claude se fait sur abonnement).
+On remplace les têtes par un monogramme sobre, on supprime le bureau, et on profite de la place pour mettre la liste d'agents (aujourd'hui en bas) en colonne à gauche. On retire aussi le mode vocal du lead, inutilisé, dont le compteur en dollars inquiète pour rien (l'usage Claude se fait sur abonnement).
 
 ## Objectifs
 
 - **Monogramme façon terminal** à la place de chaque `SpritePortrait`.
 - **Suppression du bureau animé** (scène Pixi, personnages, bulles, enveloppes, thèmes de bureau).
 - **Colonne d'agents à gauche** avec les cartes complètes empilées ; le panneau de l'agent sélectionné (terminal) occupe tout le reste.
-- **Suppression du mode vocal** (« Realtime Michael ») et de la dictée Free Flow.
+- **Suppression du mode vocal** (« Realtime voice ») et de la dictée Free Flow.
 - **Habillage sobre façon Orca**, thème sombre par défaut, à la place du pixel art.
 - **Moins de bruit dans le terminal de l'agent principal** : consigne d'inbox courte, compte rendu court, plus de retour forcé en bas.
 
@@ -43,7 +43,7 @@ On remplace les têtes par un monogramme sobre, on supprime le bureau, et on pro
 
 **Décidé avec l'utilisateur :**
 
-- Carré sombre (`#262626` en thème sombre, `#171717` en thème clair, cf. chantier 4), coins arrondis (environ 7px à 30px de côté), deux lettres en police mono (`--cth-font-mono`, SF Mono après le chantier 4), teintées de la couleur d'accent de l'agent (`--cth-<accent>`). Rendu validé sur maquette : par exemple « ji » en turquoise pour Jim.
+- Carré sombre (`#262626` en thème sombre, `#171717` en thème clair, cf. chantier 4), coins arrondis (environ 7px à 30px de côté), deux lettres en police mono (`--cth-font-mono`, SF Mono après le chantier 4), teintées de la couleur d'accent de l'agent (`--cth-<accent>`). Rendu validé sur maquette : par exemple « ba » en turquoise pour Balin.
 - Lettres dérivées du **nom de l'agent**, sans inférence de rôle.
 
 **Choix de Claude :**
@@ -54,11 +54,11 @@ On remplace les têtes par un monogramme sobre, on supprime le bureau, et on pro
   - `CommandCenterPanel.tsx` (3 usages)
   - `FullscreenTerminal.tsx`
   - `AddAgentModal.tsx`, `EditAgentModal.tsx` (sélecteurs de personnage)
-  - `OnboardingWizard.tsx` (portrait de Michael, 2 usages)
+  - `OnboardingWizard.tsx` (portrait de l'orchestrateur, 2 usages)
 - Règle des lettres : en minuscules ; deux mots ou plus → initiales des deux premiers ; un seul mot → ses deux premières lettres ; une seule lettre → cette lettre ; aucun caractère alphanumérique → « ?? ». Le monogramme suit les renommages.
 - Le carré est **pixel-net** : pas d'anti-crénelage particulier, mais pas de rendu `pixelated`.
 - **Sélecteurs de personnage** dans `AddAgentModal` / `EditAgentModal` : on retire la grille de personnages. Seuls le nom et l'accent comptent ; un aperçu du monogramme s'affiche à côté du champ nom. À la création, `character` prend une valeur par défaut (`DEFAULT_CHARACTER` ou la logique d'attribution existante) ; à l'édition, il reste inchangé.
-- Dans l'onboarding, le portrait de Michael devient le monogramme du nom du boss configuré (ou « mi » à défaut).
+- Dans l'onboarding, le portrait de l'orchestrateur devient le monogramme du nom du lead configuré (ou « du » à défaut).
 - `SpritePortrait.tsx` est supprimé. `portraitArt.ts` et `paintCastPortrait` sont supprimés s'ils n'ont plus d'usage après le chantier 2.
 
 ## Chantier 2 : mise en page sans bureau, sans vocal
@@ -68,7 +68,7 @@ On remplace les têtes par un monogramme sobre, on supprime le bureau, et on pro
 - Disposition (maquette « A, cartes complètes ») : colonne d'agents à gauche (environ 260px), terminal de l'agent sélectionné à droite sur toute la largeur restante.
 - Cartes complètes empilées verticalement : monogramme, nom (renommable), statut, projet / action, note, jauge de contexte, pastille de tâches en cours.
 - Le bureau disparaît entièrement, y compris le sélecteur de thème de bureau.
-- Le mode vocal disparaît : bouton voix, compteur en dollars (carte du boss, en-tête du mode focus, réglages).
+- Le mode vocal disparaît : bouton voix, compteur en dollars (carte du lead, en-tête du mode focus, réglages).
 
 **Choix de Claude :**
 
@@ -78,7 +78,7 @@ On remplace les têtes par un monogramme sobre, on supprime le bureau, et on pro
   - « Ajouter un agent », « Tout restaurer » et les agents congédiés restent dans la colonne, en bas.
   - Le popover d'édition de note s'ouvre à droite de la carte au lieu d'au-dessus.
   - Les cartes prennent toute la largeur de la colonne (largeur fixe actuelle remplacée par 100 %).
-- **États vides** : le message « EMPTY FLOOR » (aucun agent) et `MichaelBooting` s'affichent dans la zone de droite, à la place des panneaux « NO AGENT SELECTED » et « WAKING THE FLOOR » actuels. `MemoryPanel` s'ouvre en surimpression de la zone de droite.
+- **États vides** : le message « EMPTY FLOOR » (aucun agent) et l'écran de démarrage de l'orchestrateur s'affichent dans la zone de droite, à la place des panneaux « NO AGENT SELECTED » et « WAKING THE FLOOR » actuels. `MemoryPanel` s'ouvre en surimpression de la zone de droite.
 - **Code du bureau** à supprimer :
   - `src/renderer/src/scene/office/*`, sauf ce qui reste importé ailleurs. `cast.ts` garde au minimum `OfficeCharacterName`, `OFFICE_CAST`, `DEFAULT_CHARACTER`, nécessaires au store et à la persistance ; tout ce qui sert au rendu Pixi part.
   - `OfficeThemePicker.tsx` et son entrée dans `SettingsModal`.
@@ -87,9 +87,9 @@ On remplace les têtes par un monogramme sobre, on supprime le bureau, et on pro
   - Les champs du store propres à la scène (`currentStation`, `carrying`…) restent (non-objectif).
   - Le compteur « Ask Me » du tableau blanc et les raccourcis cliquables du bureau vers les onglets triggers / tâches / Ask Me disparaissent sans remplacement (décidé avec l'utilisateur, qui ne s'en sert pas) ; ces onglets restent accessibles via le Command Center.
 - **Vocal** à supprimer côté interface :
-  - `RealtimeMichaelToggle`, tout le dossier `src/renderer/src/realtime/` (dont `CostHud`, `DevicePicker`, `CompletionToast`, `session.ts`, `tools.ts`, `actions.ts`, `costStore.ts`), le bloc Realtime Michael de l'onglet « Voice » de `SettingsModal` et l'appel `realtimeHasOpenAiKey` dans `App.tsx`.
+  - le bouton de voix temps réel, tout le dossier `src/renderer/src/realtime/` (dont `CostHud`, `DevicePicker`, `CompletionToast`, `session.ts`, `tools.ts`, `actions.ts`, `costStore.ts`), le bloc Realtime voice de l'onglet « Voice » de `SettingsModal` et l'appel `realtimeHasOpenAiKey` dans `App.tsx`.
   - **Dictée Free Flow** (décidé avec l'utilisateur : supprimée aussi) : bouton micro et indice de configuration dans `MessageQueueComposer`, maintien de ⌥ pour parler (`useHoldOptionToTalk`, `src/renderer/src/freeflow/`), drapeaux associés du store et de la config, `src/main/freeflow.ts`, IPC et preload correspondants, gestion de la permission micro dans `main/index.ts`. L'onglet « Voice » de `SettingsModal` disparaît entièrement. **Attention :** `groq.ts` et la clé Groq servent peut-être aussi à autre chose (références dans `hive.ts`, `AiEnginesSettings.tsx`, `ossModels.ts`) ; on ne retire que ce qui est propre à la dictée.
-  - Sur la carte du boss, la ligne voix + coût disparaît. On garde la mise en forme « BOSS » ; la ligne libérée peut accueillir la note comme sur les autres cartes.
+  - Sur la carte du lead, la ligne voix + coût disparaît. On garde la mise en forme « LEAD » ; la ligne libérée peut accueillir la note comme sur les autres cartes.
   - Côté main process (`src/main/realtime*.ts`, IPC associés) : à supprimer si c'est séparable proprement, sinon laisser inerte. Au choix du constructeur ; le critère est que le typecheck passe et qu'aucune UI vocale ne reste.
 
 ## Chantier 3 : messages vers l'agent principal, moins de bruit
@@ -143,7 +143,7 @@ Contexte : les autres agents écrivent dans la boîte de réception de l'agent p
 - **Les accents d'agent** (`coral`, `mint`, `sky`, `lemon`, `lilac`, `peach`) sont remappés vers des teintes Orca lisibles sur fond sombre (par exemple `sky` → `#00bcfe`, `mint` → `#00d294`, `lemon` → `#fcbb00`, `coral` → `#ff667f`, `lilac` → `#a685ff`, `peach` → `#ff8b1a`). Ils ne servent qu'aux lettres du monogramme et à de rares surlignages, plus jamais en fond de carte.
 - **Les polices pixel** (`Press Start 2P`, `Pixelify Sans`, `VT323`, embarquées localement, cf. `src/renderer/index.html`) sont retirées. Geist est embarquée localement de la même manière (pas de Google Fonts, bloqué dans certains environnements selon le commentaire de `index.html`), sinon on se rabat sur la pile système. Les variables `--cth-font-display`, `--cth-font-ui` et `--cth-font-mono` pointent vers les nouvelles piles. Les tailles « display » (8 à 16px, calibrées pour la police pixel) sont réajustées (environ 11 à 15px) et les libellés en MAJUSCULES forcées passent en casse normale.
 - **Animations** : les transitions `steps(…)` deviennent des transitions douces et courtes (environ 120 à 150ms, `ease-out`).
-- **Cartes d'agent** dans la colonne (cf. maquette) : lignes sans bordure, fond `--muted` pour l'agent sélectionné, nom en 13px medium, pastille de statut ronde à droite, étiquette « boss » discrète, sous-ligne action / projet, note en italique, jauge de contexte fine (3px, grise). Toutes les infos du chantier 2 restent.
+- **Cartes d'agent** dans la colonne (cf. maquette) : lignes sans bordure, fond `--muted` pour l'agent sélectionné, nom en 13px medium, pastille de statut ronde à droite, étiquette « lead » discrète, sous-ligne action / projet, note en italique, jauge de contexte fine (3px, grise). Toutes les infos du chantier 2 restent.
 - **Terminaux xterm** : thème sombre sur fond `#0a0a0a` avec police SF Mono ; thème clair sur fond blanc.
 - **Styles en ligne** : beaucoup de composants codent en dur des styles pixel (tailles 7 à 10px, `fontFamily: 'var(--cth-font-display)'`, ombres en escalier, `imageRendering: 'pixelated'`). Le constructeur balaie le renderer pour les harmoniser. Le critère : plus aucun rendu pixel, rien d'illisible.
 - `DESIGN.md` reçoit un court avertissement en tête qui renvoie à ce document pour le fork ; on ne réécrit pas le fichier.

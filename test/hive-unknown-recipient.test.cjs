@@ -27,8 +27,8 @@ async function floor(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'md-unknown-to-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const hive = new HiveManager(() => home);
-  await hive.ensureAgent({ id: 'god-1', name: 'Michael', provider: 'claude', cwd: home, isGod: true });
-  await hive.ensureAgent({ id: 'jim-1', name: 'Jim', provider: 'claude', cwd: home });
+  await hive.ensureAgent({ id: 'god-1', name: 'Durin', provider: 'claude', cwd: home, isGod: true });
+  await hive.ensureAgent({ id: 'balin-1', name: 'Balin', provider: 'claude', cwd: home });
   return { home, hive };
 }
 
@@ -37,19 +37,19 @@ const entries = (hive, kind) => hive.logTail(500).filter((e) => e.kind === kind)
 test('mail to an id with no inbox bounces to god and is logged as a drop', async (t) => {
   const { hive } = await floor(t);
 
-  // "jim" is the display name; the contract is the agent id, so nothing resolves.
-  hive.send({ to: 'jim', act: 'request', subject: 'T15 — start the build', body: 'go' }, 'god-1');
+  // "balin" is the display name; the contract is the agent id, so nothing resolves.
+  hive.send({ to: 'balin', act: 'request', subject: 'T15 — start the build', body: 'go' }, 'god-1');
 
-  assert.equal(hive.inbox('jim-1').length, 0, 'nothing should reach the real agent');
+  assert.equal(hive.inbox('balin-1').length, 0, 'nothing should reach the real agent');
 
   const dropped = entries(hive, 'drop').filter((e) => e.reason === 'no-inbox');
   assert.equal(dropped.length, 1);
-  assert.equal(dropped[0].to, 'jim');
+  assert.equal(dropped[0].to, 'balin');
   assert.equal(dropped[0].from, 'god-1');
 
   const bounced = hive.inbox('god-1');
   assert.equal(bounced.length, 1);
-  assert.match(bounced[0].subject, /^\[undeliverable — no agent "jim"/);
+  assert.match(bounced[0].subject, /^\[undeliverable — no agent "balin"/);
   assert.match(bounced[0].subject, /T15 — start the build$/);
   assert.equal(bounced[0].body, 'go', 'the bounce carries the original body');
 });
@@ -57,11 +57,11 @@ test('mail to an id with no inbox bounces to god and is logged as a drop', async
 test('the message log records delivered targets, not intent', async (t) => {
   const { hive } = await floor(t);
 
-  hive.send({ to: 'jim-1', act: 'inform', subject: 'landed' }, 'god-1');
-  hive.send({ to: 'scheduler', act: 'inform', subject: 'standup' }, 'jim-1');
+  hive.send({ to: 'balin-1', act: 'inform', subject: 'landed' }, 'god-1');
+  hive.send({ to: 'scheduler', act: 'inform', subject: 'standup' }, 'balin-1');
 
   const [ok, lost] = entries(hive, 'message');
-  assert.deepEqual(ok.delivered, ['jim-1']);
+  assert.deepEqual(ok.delivered, ['balin-1']);
   assert.deepEqual(lost.delivered, [], 'a message nobody received must not read as delivered');
 });
 
@@ -75,8 +75,8 @@ test('an unknown recipient does not stop the rest of a broadcast', async (t) => 
 
   hive.send({ to: 'broadcast', act: 'inform', subject: 'all hands' }, 'god-1');
 
-  assert.equal(hive.inbox('jim-1').length, 1, 'the live agent still gets the broadcast');
+  assert.equal(hive.inbox('balin-1').length, 1, 'the live agent still gets the broadcast');
   const [msg] = entries(hive, 'message');
-  assert.deepEqual(msg.delivered, ['jim-1']);
+  assert.deepEqual(msg.delivered, ['balin-1']);
   assert.equal(entries(hive, 'drop').filter((e) => e.to === 'ghost-1').length, 1);
 });

@@ -20,7 +20,7 @@ projet et dans quel mode (repo direct / worktree isolé) il travaille.
 
 ## Ce qui existe déjà (à réutiliser, pas réinventer)
 
-- **Manifeste d'agent** `munder-difflin/hire@1` — `src/shared/hire.ts`. Validateur unique
+- **Manifeste d'agent** `ereboard/hire@1` — `src/shared/hire.ts`. Validateur unique
   `validateHireManifest` avec les plafonds : `name` ≤ 40 (requis), `description` ≤ 200, `goal` ≤ 4000,
   `character`/`accent` ≤ 24, `model` ≤ 80, `capabilities` ≤ 12 × 40, `commandFlags` ≤ 16 et allowlist,
   `skills`/`mcpServers` ≤ 8 et allowlists, `provider` ∈ claude/antigravity/codex/cursor, `isolate`, `tokenCap`,

@@ -7,32 +7,32 @@ const loadTs = require('./load-ts.cjs');
 const { selectBroadcastTargets } = loadTs('src/shared/broadcast.ts');
 
 const roster = {
-  michael: {},
+  durin: {},
   dev1: {},
   // A worker on a hookless provider (`custom`): no hook bridge, no proxy.
-  toby: {},
+  oin: {},
   prep: { isAssistant: true },
-  creed: { archived: true }
+  thrain: { archived: true }
 };
 
 test('a broadcast reaches every live agent except the sender', () => {
-  const targets = selectBroadcastTargets(roster, 'michael');
-  assert.deepEqual(targets.sort(), ['dev1', 'toby']);
+  const targets = selectBroadcastTargets(roster, 'durin');
+  assert.deepEqual(targets.sort(), ['dev1', 'oin']);
 });
 
 test('the send-only prep assistant is never a broadcast target', () => {
-  assert.ok(!selectBroadcastTargets(roster, 'michael').includes('prep'));
+  assert.ok(!selectBroadcastTargets(roster, 'durin').includes('prep'));
 });
 
 test('an archived agent (closed PTY tab) is skipped', () => {
-  assert.ok(!selectBroadcastTargets(roster, 'michael').includes('creed'));
+  assert.ok(!selectBroadcastTargets(roster, 'durin').includes('thrain'));
 });
 
 test('a hookless agent is included — direct mail already reaches it', () => {
   // Regression: fan-out used to gate on canReceiveInbox, so an agent on the
   // `custom` provider silently never heard a broadcast while a DIRECT message
   // to the same agent was delivered as a terminal work order.
-  assert.ok(selectBroadcastTargets(roster, 'michael').includes('toby'));
+  assert.ok(selectBroadcastTargets(roster, 'durin').includes('oin'));
 });
 
 test('the sender is excluded even when it is the only other agent', () => {
@@ -41,5 +41,5 @@ test('the sender is excluded even when it is the only other agent', () => {
 
 test('a missing registry entry is not a target', () => {
   const holes = { dev1: {}, ghost: undefined };
-  assert.deepEqual(selectBroadcastTargets(holes, 'michael'), ['dev1']);
+  assert.deepEqual(selectBroadcastTargets(holes, 'durin'), ['dev1']);
 });

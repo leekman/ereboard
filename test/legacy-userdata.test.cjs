@@ -33,7 +33,7 @@ function write(p, body) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs
 
 test('copies the legacy folder into a userData that Chromium already created', () => {
   const { appData, target } = run((appData, target) => {
-    const src = path.join(appData, 'munder-difflin');
+    const src = path.join(appData, 'Gaffer');
     write(path.join(src, 'config.json'), '{"onboardingComplete":true}');
     write(path.join(src, 'harness.db'), 'OLD');
     write(path.join(src, 'teams', 'a.json'), 'team');
@@ -48,23 +48,15 @@ test('copies the legacy folder into a userData that Chromium already created', (
   assert.equal(fs.readFileSync(path.join(target, 'teams', 'a.json'), 'utf8'), 'team');
   assert.ok(!fs.existsSync(path.join(target, 'harness.db-wal')), 'stale WAL must go');
   assert.ok(!fs.existsSync(path.join(target, 'Cache')), 'caches are not copied');
-  assert.ok(fs.existsSync(path.join(appData, 'munder-difflin', 'config.json')), 'the original stays');
+  assert.ok(fs.existsSync(path.join(appData, 'Gaffer', 'config.json')), 'the original stays');
 });
 
 test('never touches an Ereboard folder that already has its own config', () => {
   const { target } = run((appData, target) => {
-    write(path.join(appData, 'munder-difflin', 'config.json'), 'OLD');
+    write(path.join(appData, 'Gaffer', 'config.json'), 'OLD');
     write(path.join(target, 'config.json'), 'MINE');
   });
   assert.equal(fs.readFileSync(path.join(target, 'config.json'), 'utf8'), 'MINE');
-});
-
-test('prefers the Gaffer folder over the older Munder Difflin one', () => {
-  const { target } = run((appData) => {
-    write(path.join(appData, 'munder-difflin', 'config.json'), 'MD');
-    write(path.join(appData, 'Gaffer', 'config.json'), 'GAFFER');
-  });
-  assert.equal(fs.readFileSync(path.join(target, 'config.json'), 'utf8'), 'GAFFER');
 });
 
 test('does nothing without a legacy folder', () => {
