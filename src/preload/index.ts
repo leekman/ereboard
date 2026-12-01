@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { AgentProvider } from '../shared/agentProvider';
 import type { HireManifest } from '../shared/hire';
+import type { StorageScan, RemoveResult } from '../main/worktreeStorage';
 import type { TeamPromptInput, TeamResponse } from '../shared/teamPrompt';
 export type { TeamPromptInput, TeamResponse } from '../shared/teamPrompt';
 export type { HireManifest } from '../shared/hire';
@@ -653,6 +654,12 @@ const api = {
     ipcRenderer.invoke('git:worktrees', cwd) as Promise<
       Array<{ path: string; head: string; branch: string | null }> | { error: string }
     >,
+  /** Settings → Storage: every harness's weight and its worktrees' state. */
+  storageScan: () =>
+    ipcRenderer.invoke('storage:scan') as Promise<StorageScan | { error: string }>,
+  /** Remove worktrees; `confirmed` lists the at-risk ones the user accepted. */
+  storageRemove: (paths: string[], confirmed: string[]) =>
+    ipcRenderer.invoke('storage:remove', paths, confirmed) as Promise<RemoveResult | { error: string }>,
   gitCheckout: (cwd: string, ref: string, detach?: boolean) =>
     ipcRenderer.invoke('git:checkout', cwd, ref, detach === true) as Promise<
       { ok: true; detached: boolean } | { ok: false; error: string }

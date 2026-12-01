@@ -87,6 +87,10 @@ import { detectNodeVersion, nodeIsUsable, resolveNodeInstaller } from './nodeIns
 import { toolCatalog, type ToolStatus } from '../shared/toolCatalog';
 import { listLocalSkills, loadCatalog, installSkill, uninstallSkill, type LocalSkill } from './skills';
 import { resolveRepoHarness } from './repoHarness';
+import { harnessHomes, scanStorage, removeWorktrees } from './worktreeStorage';
+
+/** Where new harnesses are created, and where the Storage tab looks for them. */
+const HARNESS_PARENT = join(homedir(), 'ereboard');
 import {
   CODEX_REMOTE_SOCKET_RELATIVE,
   codexRemoteAliasPath,
@@ -3701,6 +3705,27 @@ ipcMain.handle('git:compareRefs', (_evt, cwd: unknown, base: unknown, head: unkn
   }
   return compareRefs(cwd, base, head, mode === 'two' ? 'two' : 'three');
 });
+// ─── IPC: storage (Settings → Storage) ──────────────────────────────────────
+// Disk usage of every harness's worktrees, and their removal. Measured only when
+// asked (the tab opening or "refresh"); the state is re-checked here before any
+// removal, never taken from the renderer.
+function storageHomes(): string[] {
+  return harnessHomes(HARNESS_PARENT, readConfig().repoHarnesses ?? {});
+}
+function liveCwds(): string[] {
+  return ptyManager.list().map((p) => p.cwd).filter((c): c is string => typeof c === 'string' && c.length > 0);
+}
+ipcMain.handle('storage:scan', async () => {
+  try { return await scanStorage(storageHomes(), liveCwds()); }
+  catch (e) { return { error: String(e) }; }
+});
+ipcMain.handle('storage:remove', async (_evt, paths: unknown, confirmed: unknown) => {
+  const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+  if (!strings(paths) || !strings(confirmed)) return { error: 'invalid args' };
+  try { return await removeWorktrees(paths, { homes: storageHomes(), confirmed, liveCwds: liveCwds() }); }
+  catch (e) { return { error: String(e) }; }
+});
+
 ipcMain.handle('git:worktrees', (_evt, cwd: unknown) => {
   if (typeof cwd !== 'string') return { error: 'invalid args' };
   return listWorktrees(cwd);
@@ -4054,7 +4079,7 @@ function harnessForRepo(repo: string): { harness: string; create: boolean } {
     exists: existsSync,
     isUnused: harnessUnused,
     looksLikeHarness,
-    defaultParent: join(homedir(), 'ereboard')
+    defaultParent: HARNESS_PARENT
   });
 }
 
