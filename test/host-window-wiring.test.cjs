@@ -116,3 +116,89 @@ test('activate reopens a floor when no host window is left', () => {
   const src = main();
   assert.match(src, /BaseWindow\.getAllWindows\(\)\.length === 0\) createFloor\(\{\}\)/);
 });
+
+// ─── Task 6: several floors as tabs ─────────────────────────────────────────
+
+test('the app menu has New Tab / New Window / Close Tab and no close role', () => {
+  const menu = between(main(), 'function installAppMenu(', '\n}\n');
+  assert.match(menu, /accelerator: 'CmdOrCtrl\+T'/);
+  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+N'/);
+  assert.match(menu, /accelerator: 'CmdOrCtrl\+W'/);
+  assert.doesNotMatch(menu, /role: 'close'/);
+  assert.match(menu, /openTab\(\)/);
+  assert.match(menu, /openFloor\(\)/);
+});
+
+test('Close Tab targets the focused host, never the focused webContents (the bar may hold focus)', () => {
+  const src = main();
+  const menu = between(src, 'function installAppMenu(', '\n}\n');
+  assert.match(menu, /closeActiveTab\(\)/);
+  assert.doesNotMatch(menu, /getFocusedWebContents\(/);
+  const close = between(src, 'function closeActiveTab(', '\n}\n');
+  assert.match(close, /focusedHost\(\)/);
+  assert.match(close, /closeTab\(/);
+  assert.doesNotMatch(close, /getFocusedWebContents\(/);
+  assert.match(between(src, 'function focusedHost(', '\n}\n'), /BaseWindow\.getFocusedWindow\(\)/);
+});
+
+test('tabs:* handlers resolve the host from the sending bar and ignore foreign floors', () => {
+  const src = main();
+  assert.match(between(src, 'function hostOfBar(', '\n}\n'), /\.barContents === sender/);
+  for (const ch of ['tabs:activate', 'tabs:close', 'tabs:new']) {
+    const h = between(src, `ipcMain.on('${ch}'`, '\n});');
+    assert.match(h, /const host = hostOfBar\(evt\.sender\);/, `${ch} resolves its host from evt.sender`);
+  }
+  for (const ch of ['tabs:activate', 'tabs:close']) {
+    const h = between(src, `ipcMain.on('${ch}'`, '\n});');
+    assert.match(h, /tabs\.hostOf\(id\) !== host\.id\) return;/, `${ch} ignores a floor of another host`);
+  }
+  assert.match(between(src, "ipcMain.on('tabs:new'", '\n});'), /openTab\(host\.id\)/);
+});
+
+test('closeTab confirms, drops the tab from its host at once, then unloads the floor', () => {
+  const src = main();
+  assert.match(src, /function closeTab\(floorId: number\): void/);
+  const body = between(src, 'function closeTab(', '\n}\n');
+  assert.doesNotMatch(body, /harnesses\.attach/);
+  // A single tab closes its host through the host's own path (one dialog).
+  assert.match(body, /tabs\.tabsOf\(host\.id\)\.length <= 1\) \{ host\.win\.close\(\); return; \}/);
+  const confirm = body.indexOf('confirmFloorClose(wc)');
+  const remove = body.indexOf('tabs.removeTab(floorId)');
+  const detach = body.indexOf('host.detach(view)');
+  const unload = body.indexOf('closeFloorContents(wc, floorId)');
+  assert.ok(confirm >= 0 && remove > confirm && detach > remove && unload > detach, 'confirm → removeTab → detach → unload');
+  // The new active tab is shown and focused.
+  assert.match(body, /focusFloor\(/);
+  // A floor without a repo leaves openFloors alone (onFloorClosed keeps hadRepo).
+  assert.match(between(src, 'function onFloorClosed(', '\n}\n'), /if \(hadRepo && !appQuitting && !allowQuit && !lastWindowQuits\) persistOpenFloors\(\);/);
+});
+
+test('a multi-tab host asks once (hostCloseWarning); a single-tab host keeps confirmFloorClose', () => {
+  const src = main();
+  const close = between(createHostBody(src), "win.on('close', (e)", '\n  });');
+  assert.match(close, /here\.length > 1 \? confirmHostClose\(host, here\) : confirmFloorClose\(here\[0\]\)/);
+  const confirm = between(src, 'function confirmHostClose(', '\n}\n');
+  assert.match(confirm, /hostCloseWarning\(/);
+  assert.match(confirm, /harnesses\.runtimeFor\(wc\.id\)/);
+  assert.match(confirm, /\.key/);
+  assert.match(confirm, /buttons: \['Close window', 'Cancel'\]/);
+  assert.match(confirm, /dialog\.showMessageBoxSync\(host\.win, options\)/);
+});
+
+test('openTab is gated by multiWindow and opens a floor tab in the focused host', () => {
+  const src = main();
+  const body = between(src, 'function openTab(', '\n}\n');
+  assert.match(body, /if \(!readConfig\(\)\.multiWindow\) return null;/);
+  assert.match(body, /createFloor\(\{ floor: true, host: /);
+  assert.match(body, /focusFloor\(wc\)/);
+  assert.match(src, /ipcMain\.handle\('window:newTab'/);
+  const preload = stripComments(fs.readFileSync('src/preload/index.ts', 'utf8'));
+  assert.match(preload, /newTab: \(\): Promise<\{ ok: boolean \}> => ipcRenderer\.invoke\('window:newTab'\)/);
+});
+
+test('pushTabs builds the bar state from the tab model', () => {
+  const body = between(main(), 'function pushTabs(', '\n}\n');
+  assert.match(body, /tabLabel\(floors\.repoOf\(id\)\)/);
+  assert.match(body, /\.setTabs\(/);
+  assert.match(between(main(), 'function refreshHost(', '\n}\n'), /pushTabs\(hostId\)/);
+});

@@ -167,10 +167,10 @@ const closeHandler = (source) => closeHostHandler(source, "win.on('close', (e)")
 test('closing the primary while other windows remain is a plain floor close', () => {
   const source = main();
   const close = closeHandler(source);
-  const marker = 'if (openHostCount() > 1 || here.some((wc) => isolatedFloors.has(wc.id))) {';
+  const marker = 'if (openHostCount() > 1 || here.every((wc) => isolatedFloors.has(wc.id))) {';
   assert.ok(close.includes(marker), 'floor branch for any host but the last');
   const floorBranch = close.slice(close.indexOf(marker));
-  assert.ok(floorBranch.indexOf('confirmFloorClose(wc)') < floorBranch.indexOf("app:closeRequested"), 'floor branch first');
+  assert.ok(floorBranch.indexOf('confirmFloorClose(here[0])') < floorBranch.indexOf("app:closeRequested"), 'floor branch first');
   const confirm = source.slice(source.indexOf('function confirmFloorClose('));
   assert.match(confirm.slice(0, confirm.indexOf('\n}\n')), /countByOwner\(wc\)/);
   const closed = closedHandler(source);

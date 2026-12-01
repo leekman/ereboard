@@ -36,7 +36,7 @@ import { harnessKey, normalizeHome } from './harnessKey';
 import { decideFloorOpen, type FloorOpenChoice } from './floorOpen';
 import { migratePausedAgents, withAutoDeliveryPaused, rekeyPausedAgents } from './agentKeys';
 import { moveTargetTaken, mergeLastRun } from './hiveMove';
-import { floorCloseWarning } from './floorClose';
+import { floorCloseWarning, hostCloseWarning } from './floorClose';
 import { HostWindow, MIN_WIN } from './hostWindow';
 import { TabModel } from './tabModel';
 import { tabLabel } from '../shared/tabs';
@@ -1792,17 +1792,38 @@ function focusFloor(wc: Electron.WebContents): void {
   host.win.focus();
 }
 
-/** A host's title follows its active floor; its tab bar gets the tab list
- *  (hidden while the host holds a single floor). */
+/** A host's title follows its active floor; its tab bar gets the tab list. */
 function refreshHost(hostId: number): void {
   const host = hosts.get(hostId);
   if (!host || host.win.isDestroyed()) return;
   const active = tabs.activeOf(hostId);
   const repo = active === null ? null : floors.repoOf(active);
   host.win.setTitle(repo ? floorTitle(repo) : 'Ereboard');
+  pushTabs(hostId);
+}
+
+/** Send a host's tab list to its bar (hidden while the host holds one floor).
+ *  Called after every change: tab added, removed or activated, repo bound. */
+function pushTabs(hostId: number): void {
+  const host = hosts.get(hostId);
+  if (!host || host.win.isDestroyed()) return;
+  const active = tabs.activeOf(hostId);
   host.setTabs({
     tabs: tabs.tabsOf(hostId).map((id) => ({ id, label: tabLabel(floors.repoOf(id)), askCount: 0, active: id === active }))
   });
+}
+
+/** The host window that has the focus (the bar or a floor inside it), or null. */
+function focusedHost(): HostWindow | null {
+  const win = BaseWindow.getFocusedWindow();
+  const host = win ? hosts.get(win.id) : undefined;
+  return host && !host.win.isDestroyed() ? host : null;
+}
+
+/** The host whose tab bar is this webContents, or null (not a bar). */
+function hostOfBar(sender: Electron.WebContents): HostWindow | null {
+  for (const host of hosts.values()) if (host.barContents === sender) return host;
+  return null;
 }
 
 /** Create a host window (empty) and wire its window-level lifecycle: focus
@@ -1857,13 +1878,16 @@ function createHost(geom: WindowBounds | null): HostWindow {
     if (here.length === 0) return;
     if (!allowQuit) {
       // Any host but the last one (the primary's included) closes as a floor;
-      // the app-wide quit warning is only for the last window.
-      if (openHostCount() > 1 || here.some((wc) => isolatedFloors.has(wc.id))) {
+      // the app-wide quit warning is only for the last window — unless that
+      // window holds only floors opened later (never the primary's session).
+      if (openHostCount() > 1 || here.every((wc) => isolatedFloors.has(wc.id))) {
         // A floor's close is NOT an app quit — confirm only its OWN terminals,
         // via a self-contained native dialog (no renderer modal). Confirming lets
         // the window close; its PTYs are stopped once the floor is gone.
-        for (const wc of here) {
-          if (!confirmFloorClose(wc)) { e.preventDefault(); return; }
+        // Several tabs: one aggregated dialog for the whole window.
+        if (!(here.length > 1 ? confirmHostClose(host, here) : confirmFloorClose(here[0]))) {
+          e.preventDefault();
+          return;
         }
       } else {
         // Last host: existing app-wide quit warning (renderer modal), sent to
@@ -1961,6 +1985,75 @@ function confirmFloorClose(wc: Electron.WebContents): boolean {
   const win = hostWindowOf(wc);
   const choice = win ? dialog.showMessageBoxSync(win, options) : dialog.showMessageBoxSync(options);
   return choice !== 1;
+}
+
+/** Confirm closing a host holding several floors, in ONE dialog: every floor's
+ *  own terminals, plus each hive left with no floor outside this host (closing
+ *  the host stops it). Returns false when the user cancels. */
+function confirmHostClose(host: HostWindow, here: Electron.WebContents[]): boolean {
+  const inHost = new Set(here.map((wc) => wc.id));
+  const hives = new Map<string, HarnessRuntime>();
+  const floorsHere = here.map((wc) => {
+    const rt = harnesses.runtimeFor(wc.id);
+    if (rt) hives.set(rt.key, rt);
+    return { owned: ptyManager.countByOwner(wc), hiveKey: rt?.key ?? null };
+  });
+  const warning = hostCloseWarning({
+    floors: floorsHere,
+    hiveFloorsElsewhere: (key) => {
+      const rt = hives.get(key);
+      return rt ? harnesses.floorsOf(rt.home).filter((id) => !inHost.has(id)).length : 0;
+    },
+    hiveLive: (key) => {
+      const rt = hives.get(key);
+      return rt ? ptyManager.list().filter((p) => ptyHive.get(p.id) === rt.home).length : 0;
+    }
+  });
+  if (!warning) return true;
+  const options: Electron.MessageBoxSyncOptions = {
+    type: 'warning',
+    buttons: ['Close window', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+    ...warning
+  };
+  return dialog.showMessageBoxSync(host.win, options) !== 1;
+}
+
+/** Close one tab. A host's only tab closes the host through its own close
+ *  path (one dialog: the floor's, or the app-wide one for the last window).
+ *  Otherwise: the floor's dialog, then the tab leaves its host at once (the
+ *  others relayout, the next one is shown) and the floor unloads like a
+ *  closing host's floors — beforeunload while its repo is still bound, the
+ *  cleanup from 'destroyed'. */
+function closeTab(floorId: number): void {
+  const hostId = tabs.hostOf(floorId);
+  const host = hostId === null ? undefined : hosts.get(hostId);
+  const view = floorViews.get(floorId);
+  if (!host || host.win.isDestroyed() || closingHosts.has(host.id) || !view) return;
+  const wc = view.webContents;
+  if (wc.isDestroyed()) return;
+  if (tabs.tabsOf(host.id).length <= 1) { host.win.close(); return; }
+  if (!confirmFloorClose(wc)) return;
+  // Re-read after the (modal) dialog: the tab may have gone meanwhile.
+  if (tabs.hostOf(floorId) !== host.id || wc.isDestroyed()) return;
+  const wasActive = tabs.activeOf(host.id) === floorId;
+  const removed = tabs.removeTab(floorId);
+  host.detach(view);
+  closeFloorContents(wc, floorId);
+  const next = removed?.active ?? null;
+  const nextWc = next === null ? undefined : floorViews.get(next)?.webContents;
+  if (wasActive && nextWc && !nextWc.isDestroyed()) focusFloor(nextWc);
+  else refreshHost(host.id);
+}
+
+/** ⌘W: the active tab of the focused host (its only tab closes the host). */
+function closeActiveTab(): void {
+  const host = focusedHost();
+  if (!host) return;
+  const active = tabs.activeOf(host.id);
+  if (active === null) host.win.close();
+  else closeTab(active);
 }
 
 /** Everything a closed floor leaves behind: its repo binding, its terminals,
@@ -2149,24 +2242,39 @@ function openFloor(): Electron.WebContents | null {
   return createFloor({ floor: true });
 }
 
+/** Open a new floor (the repo picker) as a tab — of `hostId`, else of the
+ *  focused host, else in a host of its own. Gated by the multiWindow flag. The
+ *  new tab becomes the active, focused one. */
+function openTab(hostId?: number): Electron.WebContents | null {
+  if (!readConfig().multiWindow) return null;
+  const target = hostId ?? focusedHost()?.id;
+  const host = target === undefined ? undefined : hosts.get(target);
+  const usable = !!host && !host.win.isDestroyed() && !closingHosts.has(host.id);
+  const wc = createFloor({ floor: true, host: usable ? host.id : 'new' });
+  // A new host shows itself once its floor has loaded (no early flash).
+  if (usable) focusFloor(wc);
+  return wc;
+}
+
 /** Build + install the application menu. Only called when multiWindow is on, so
  *  flag-off keeps Electron's default menu (zero behavior change). Uses standard
  *  role-based items so copy/paste/quit/etc. work per-platform, and adds the
  *  "New Floor" item (Cmd/Ctrl+Shift+N). */
 function installAppMenu(): void {
   const isMac = process.platform === 'darwin';
-  const newFloorItem = {
-    label: 'New Floor',
-    accelerator: 'CmdOrCtrl+Shift+N',
-    click: () => { openFloor(); }
-  };
+  const fileItems: Electron.MenuItemConstructorOptions[] = [
+    { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: () => { openTab(); } },
+    { label: 'New Window', accelerator: 'CmdOrCtrl+Shift+N', click: () => { openFloor(); } },
+    { type: 'separator' },
+    // The focused HOST's active tab — not the focused webContents, which may be
+    // the tab bar.
+    { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => { closeActiveTab(); } }
+  ];
   const template: Electron.MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: 'appMenu' as const }] : []),
     {
       label: 'File',
-      submenu: isMac
-        ? [newFloorItem, { type: 'separator' as const }, { role: 'close' as const }]
-        : [newFloorItem, { type: 'separator' as const }, { role: 'quit' as const }]
+      submenu: isMac ? fileItems : [...fileItems, { type: 'separator' as const }, { role: 'quit' as const }]
     },
     // The Edit menu is spelled out rather than `{ role: 'editMenu' }` for one
     // reason: `registerAccelerator: false` on the clipboard items.
@@ -4226,6 +4334,30 @@ ipcMain.handle('app:cancelClose', () => {
 ipcMain.handle('window:newFloor', () => {
   const floor = openFloor();
   return { ok: floor != null };
+});
+// Open a new floor as a tab of the sender floor's host (multiWindow-gated).
+ipcMain.handle('window:newTab', (evt) => {
+  const floor = openTab(tabs.hostOf(evt.sender.id) ?? undefined);
+  return { ok: floor != null };
+});
+
+// The tab bar of a host. The host is always the SENDING bar's: a floor id is
+// only honoured when it is a tab of that host.
+ipcMain.on('tabs:activate', (evt, id: unknown) => {
+  const host = hostOfBar(evt.sender);
+  if (!host || typeof id !== 'number' || tabs.hostOf(id) !== host.id) return;
+  const wc = floorViews.get(id)?.webContents;
+  if (wc && !wc.isDestroyed()) focusFloor(wc);
+});
+ipcMain.on('tabs:close', (evt, id: unknown) => {
+  const host = hostOfBar(evt.sender);
+  if (!host || typeof id !== 'number' || tabs.hostOf(id) !== host.id) return;
+  closeTab(id);
+});
+ipcMain.on('tabs:new', (evt) => {
+  const host = hostOfBar(evt.sender);
+  if (!host) return;
+  openTab(host.id);
 });
 
 // ─── IPC: closing time (graceful, data-loss-free shutdown) ──────────────────
