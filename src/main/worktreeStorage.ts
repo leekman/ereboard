@@ -166,7 +166,8 @@ export async function classifyWorktree(
   const branch = br.stdout.trim() === 'HEAD' ? null : br.stdout.trim();
   const entry = { ...base, repo, branch };
 
-  const status = await git(wtPath, ['status', '--porcelain']);
+  // Every untracked file, not one line per untracked folder: the count is what gets lost.
+  const status = await git(wtPath, ['status', '--porcelain', '--untracked-files=all']);
   if (!status.ok) return { ...entry, state: 'unknown' };
   const lines = status.stdout.split('\n').filter((l) => l.trim() && !touchesNodeModules(l));
   if (lines.length > 0) return { ...entry, state: 'dirty', dirtyCount: lines.length };

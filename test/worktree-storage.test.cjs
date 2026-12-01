@@ -254,3 +254,14 @@ test('live cwds are re-read before each removal', async () => {
   assert.deepEqual(r.removed, [first]);
   assert.deepEqual(r.refused, [{ path: second, reason: 'active' }]);
 });
+
+test('dirtyCount counts files, not untracked folders', async () => {
+  const { add } = setup();
+  const wt = add('many');
+  fs.mkdirSync(path.join(wt, 'newdir'));
+  fs.writeFileSync(path.join(wt, 'newdir', 'one.txt'), '1');
+  fs.writeFileSync(path.join(wt, 'newdir', 'two.txt'), '2');
+  const e = await classifyWorktree(wt, []);
+  assert.equal(e.state, 'dirty');
+  assert.equal(e.dirtyCount, 2);
+});

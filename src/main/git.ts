@@ -259,13 +259,18 @@ function agentBranchFor(wtPath: string): string {
 
 /** Provision an isolated git worktree for an agent at `wtPath`, branching off
  *  `baseBranch`. Tries to create a fresh `agent/<id>` branch first; if that
- *  branch already exists, falls back to checking out `baseBranch` directly. */
+ *  branch already exists, checks it out again, and only then falls back to
+ *  `baseBranch` directly. */
 export async function addWorktree(
   cwd: string, wtPath: string, baseBranch: string
 ): Promise<{ ok: boolean; error?: string }> {
   const branch = agentBranchFor(wtPath);
   const fresh = await runGit(cwd, ['worktree', 'add', wtPath, '-b', branch, baseBranch]);
   if (fresh.ok) return { ok: true };
+  // The agent's branch survives its worktree (removed by hand or from Settings →
+  // Storage): check it out again so the agent gets its own commits back.
+  const again = await runGit(cwd, ['worktree', 'add', wtPath, branch]);
+  if (again.ok) return { ok: true };
   // Branch likely already exists (or the path is taken) — retry without -b.
   const fallback = await runGit(cwd, ['worktree', 'add', wtPath, baseBranch]);
   if (fallback.ok) return { ok: true };

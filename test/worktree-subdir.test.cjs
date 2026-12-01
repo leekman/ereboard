@@ -50,3 +50,23 @@ test('a worktree made from a sub-folder starts in the same sub-folder', async ()
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('re-adding a removed worktree checks its agent branch out again, commits included', async () => {
+  const repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'eb-wt-again-')));
+  const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+  g(repo, 'init', '-q', '-b', 'main');
+  g(repo, 'config', 'user.email', 't@t.t');
+  g(repo, 'config', 'user.name', 't');
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'a');
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'init');
+  const wt = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'eb-wt-home-'))), 'balin-1');
+  assert.equal((await addWorktree(repo, wt, 'main')).ok, true);
+  fs.writeFileSync(path.join(wt, 'work.txt'), 'w');
+  g(wt, 'add', '.');
+  g(wt, 'commit', '-q', '-m', 'agent work');
+  g(repo, 'worktree', 'remove', '--force', wt);
+  assert.equal((await addWorktree(repo, wt, 'main')).ok, true);
+  assert.equal(g(wt, 'rev-parse', '--abbrev-ref', 'HEAD'), 'agent/balin-1');
+  assert.ok(fs.existsSync(path.join(wt, 'work.txt')), 'the agent finds its commits again');
+});

@@ -20,7 +20,7 @@ import { bridgeOf, providerPreset } from '../../../shared/agentProvider';
 import { isDurableRole, preferredAgentRole, roleForHiveSpawn } from '../../../shared/agentRole';
 import { inboxNudgeText } from '../../../shared/hiveNudge';
 import { resolveGodName } from '../../../shared/godIdentity';
-import { resolveRestoreCwd } from '@/store/respawn';
+import { resolveRestoreCwd, respawnTarget } from '@/store/respawn';
 import { acquireTerminal, resetTerminal, isTerminalAutomationSafe } from '@/components/terminalPool';
 import { canDeliverToAgent, deliverWithAcknowledgement, checkPrecondition } from './queueDelivery';
 import { CAST, DEFAULT_CHARACTER } from '@/agents/cast';
@@ -1144,8 +1144,8 @@ export function useHive(config: HarnessConfig | null): void {
       try {
         const cfg = await window.cth.getConfig();
         // Isolated agents run inside their worktree (a.cwd is the base repo); re-enter
-        // it if it still exists, else fall back to the base cwd — same as restoreTeam.
-        const { cwd } = await resolveRestoreCwd(a, floorRepo);
+        // it if it still exists, else re-isolate from the floor's repo — same as restoreTeam.
+        const { cwd, isolate } = respawnTarget(a, await resolveRestoreCwd(a, floorRepo), floorRepo);
         await window.cth.killPty(deadId);
         // Soft-reset the pooled xterm in place (no-op if none): re-arm input and
         // clear the stale frame so the revived TUI paints clean — like the button.
@@ -1173,16 +1173,19 @@ export function useHive(config: HarnessConfig | null): void {
           args,
           cols,
           rows,
-          // The worktree (if any) already exists on disk — re-enter it, do NOT
-          // re-isolate (that conflicts on the existing path/branch).
-          isolate: false,
+          // A live worktree is re-entered; a deleted one is re-created (same path,
+          // same agent branch).
+          isolate,
           // Reattach the agent's prior session so no context is lost on revive.
           resume: true,
           hive
         });
         if (res.ok) {
           reviving.current[deadId] = Date.now(); // re-stamp so the debounce covers the spawn
-          useStore.getState().updateAgent(a.id, { status: 'idle', action: 'revived after sleep' });
+          useStore.getState().updateAgent(a.id, {
+            status: 'idle', action: 'revived after sleep',
+            ...(isolate ? { worktreePath: res.worktreePath } : {})
+          });
         } else {
           delete reviving.current[deadId]; // let a later power:resume retry it
           console.error('[autorevive] respawn failed for', a.id, res.error);
