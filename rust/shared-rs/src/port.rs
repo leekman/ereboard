@@ -9,7 +9,6 @@
 #![forbid(unsafe_code)]
 
 use std::cmp::Ordering;
-use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -237,7 +236,7 @@ fn to_js_string(v: Option<&Value>) -> String {
         J::Num(n) => js::number_to_string(n),
         J::Str(s) => s.to_string(),
         J::Arr(a) => join_values(a, ","),
-        J::Obj(_) => "[object Object]".into(),
+        J::Obj(_) => "[object Object]".into(), // recorded-literal: JS Object.prototype.toString
     }
 }
 
@@ -283,8 +282,8 @@ fn string_to_number(s: &str) -> f64 {
         }
     }
     match t {
-        "Infinity" | "+Infinity" => return f64::INFINITY,
-        "-Infinity" => return f64::NEG_INFINITY,
+        "Infinity" | "+Infinity" => return f64::INFINITY, // recorded-literal: JS StringToNumber grammar
+        "-Infinity" => return f64::NEG_INFINITY, // recorded-literal: JS StringToNumber grammar
         _ => {}
     }
     let valid = t
@@ -537,11 +536,6 @@ fn to_fixed(x: f64, digits: usize) -> String {
     out
 }
 
-/// JS `Math.round` printed as `${...}`.
-fn round_str(x: f64) -> String {
-    js::number_to_string(js::math_round(x))
-}
-
 // ───────────────────────────── agentBranch.ts ─────────────────────────────
 
 static BRANCH_BAD: LazyLock<Regex> = LazyLock::new(|| rx(r"[^a-z0-9._-]+"));
@@ -550,8 +544,7 @@ static BRANCH_BAD: LazyLock<Regex> = LazyLock::new(|| rx(r"[^a-z0-9._-]+"));
 pub fn agent_branch_for(wt_path: String) -> Result<String, String> {
     let base = wt_path
         .split(['\\', '/'])
-        .filter(|p| !p.is_empty())
-        .next_back()
+        .rfind(|p| !p.is_empty())
         .unwrap_or("agent");
     let lowered = base.to_lowercase();
     let replaced = BRANCH_BAD.replace_all(&lowered, "-");
@@ -1833,7 +1826,10 @@ pub fn plan_op_for(
     name: String,
     input: serde_json::Value,
 ) -> Result<Option<serde_json::Value>, String> {
-    Ok(plan_op(&name, Some(&input)))
+    // JS returns `undefined`, not `null`, when no plan op applies.
+    Ok(Some(
+        plan_op(&name, Some(&input)).unwrap_or_else(js::undefined),
+    ))
 }
 
 static PLAN_ID: LazyLock<Regex> = LazyLock::new(|| rx(concat!("#[", ws!(), "]*([0-9]+)")));
@@ -2363,7 +2359,7 @@ pub fn parse_transcript_chunk(text: String) -> Result<Vec<serde_json::Value>, St
 fn map_key(v: Option<&Value>) -> String {
     match j(v) {
         J::Undef => "u".into(),
-        J::Num(n) if n == 0.0 => "n0".into(),
+        J::Num(0.0) => "n0".into(),
         J::Num(n) => format!("n{}", js::number_to_string(n)),
         _ => format!("v{}", v.map_or(String::new(), Value::to_string)),
     }
@@ -2539,12 +2535,13 @@ pub fn effort_for(
     provider: Option<String>,
     effort: Option<serde_json::Value>,
 ) -> Result<Option<serde_json::Value>, String> {
+    // JS returns `undefined` (not `null`) when the effort does not apply.
     if !truthy(effort.as_ref()) {
-        return Ok(None);
+        return Ok(Some(js::undefined()));
     }
     let levels = effort_levels(provider.as_deref());
     let Some(last) = levels.last() else {
-        return Ok(None);
+        return Ok(Some(js::undefined()));
     };
     match as_str(effort.as_ref()) {
         Some(e) if levels.contains(&e) => Ok(effort),
@@ -2841,8 +2838,9 @@ fn validate_manifest(raw: Option<&Value>) -> Value {
             None => errors.push("\"workdir\" must be a string".into()),
             Some(text) => {
                 let t = trim(text);
-                if len16(t) > 200 {
-                    errors.push("\"workdir\" exceeds 200 chars".into());
+                const WORKDIR_MAX: usize = 200;
+                if len16(t) > WORKDIR_MAX {
+                    errors.push(format!("\"workdir\" exceeds {WORKDIR_MAX} chars"));
                 } else if !safe_rel_path(t) {
                     errors.push("\"workdir\" must be a non-empty relative path with no \"..\", no \":\", no backslash and no leading \"/\"".into());
                 } else {
@@ -3203,8 +3201,7 @@ pub fn tab_label(repo_root: Option<String>) -> Result<String, String> {
     let root = repo_root.unwrap_or_default();
     Ok(root
         .split(['\\', '/'])
-        .filter(|p| !p.is_empty())
-        .next_back()
+        .rfind(|p| !p.is_empty())
         .unwrap_or("New floor")
         .to_string())
 }
@@ -4091,6 +4088,25 @@ mod tests {
         assert_eq!(
             next_weekly_fire_ms(json!({"days": [1], "minute": 0}), f64::NAN).unwrap(),
             None
+        );
+    }
+
+    #[test]
+    fn undefined_results() {
+        let undef = Some(js::undefined());
+        assert_eq!(plan_op_for("Nope".into(), json!({})).unwrap(), undef);
+        assert_eq!(effort_for(Some("claude".into()), None).unwrap(), undef);
+        assert_eq!(
+            effort_for(Some("x".into()), Some(json!("max"))).unwrap(),
+            undef
+        );
+        assert_eq!(
+            effort_for(Some("codex".into()), Some(json!("max"))).unwrap(),
+            Some(json!("xhigh"))
+        );
+        assert_eq!(
+            effort_arg(Some("x".into()), Some(json!("max"))).unwrap(),
+            ""
         );
     }
 }
