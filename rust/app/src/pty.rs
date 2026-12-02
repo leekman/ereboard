@@ -439,6 +439,11 @@ struct Resolved {
 
 struct Inner {
     sessions: Mutex<HashMap<String, Arc<PtySession>>>,
+    /// Ids between the "already exists" check and their session insert. Node checked
+    /// and inserted in one event-loop turn; here two floors of one hive spawning the
+    /// same agent at restore ran both, two processes on one resumed session.
+    /// Lock order: `sessions`, then `spawning`.
+    spawning: Mutex<std::collections::HashSet<String>>,
     web_contents: RwLock<Option<SinkRef>>,
     exit_handler: RwLock<Option<ExitHandler>>,
     broadcast_sinks: RwLock<BroadcastSinks>,
@@ -517,6 +522,7 @@ impl PtyManager {
         Self {
             inner: Arc::new(Inner {
                 sessions: Mutex::new(HashMap::new()),
+                spawning: Mutex::new(std::collections::HashSet::new()),
                 web_contents: RwLock::new(None),
                 exit_handler: RwLock::new(None),
                 broadcast_sinks: RwLock::new(none),
@@ -727,9 +733,21 @@ impl PtyManager {
 
     /// Spawn a PTY. `owner` receives its output (ignored when `shared`).
     pub fn spawn(&self, opts: SpawnOptions, owner: Option<SinkRef>, shared: bool) -> PtyResult {
-        if self.inner.sessions.lock().contains_key(&opts.id) {
-            return PtyResult::err(format!("pty already exists for id {}", opts.id));
+        {
+            let sessions = self.inner.sessions.lock();
+            let mut spawning = self.inner.spawning.lock();
+            if sessions.contains_key(&opts.id) || !spawning.insert(opts.id.clone()) {
+                return PtyResult::err(format!("pty already exists for id {}", opts.id));
+            }
         }
+        // Released once the session is in (or the spawn failed), whatever the path.
+        struct Reservation<'a>(&'a Inner, String);
+        impl Drop for Reservation<'_> {
+            fn drop(&mut self) {
+                self.0.spawning.lock().remove(&self.1);
+            }
+        }
+        let _reserved = Reservation(&self.inner, opts.id.clone());
         let cwd = expand_tilde(&opts.cwd);
         if !Path::new(&cwd).exists() {
             return PtyResult::err(format!("cwd does not exist: {cwd}"));
@@ -1507,6 +1525,31 @@ mod tests {
                 .contains("Illegal instruction")
         );
         assert!(!info.command.unwrap_or_default().is_empty());
+    }
+
+    #[test]
+    fn concurrent_spawns_of_one_id_start_a_single_pty() {
+        let m = Arc::new(PtyManager::new());
+        let barrier = Arc::new(std::sync::Barrier::new(8));
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let (m, barrier) = (m.clone(), barrier.clone());
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    m.spawn(sh("e2e-race", "sleep 5"), None, false).ok
+                })
+            })
+            .collect();
+        let started = handles
+            .into_iter()
+            .map(|h| h.join().expect("thread"))
+            .filter(|ok| *ok)
+            .count();
+        assert_eq!(started, 1, "one agent id, one process");
+        assert_eq!(m.list().len(), 1);
+        assert!(m.kill("e2e-race").ok);
+        // The reservation is released: the id can be spawned again.
+        assert!(m.spawn(sh("e2e-race", "true"), None, false).ok);
     }
 
     #[test]
