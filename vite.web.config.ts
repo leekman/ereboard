@@ -5,11 +5,13 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 
-const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8'));
+// The version is the Tauri app's (what the release tag and the bundles carry), not
+// package.json's, which is still the Electron app's.
+const tauriConf = JSON.parse(readFileSync(resolve(__dirname, 'rust/app/tauri.conf.json'), 'utf-8'));
 
 export default defineConfig({
   root: resolve(__dirname, 'src/renderer'),
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(tauriConf.version) },
   plugins: [react()],
   clearScreen: false,
   server: { port: 5173, strictPort: true },

@@ -61,6 +61,21 @@ pub(super) fn sha1_12(s: &str) -> String {
     hex::encode(h.finalize())[..12].to_string()
 }
 
+/// Longest UNIX socket path `bind` accepts: `sun_path` is 104 bytes on macOS/BSD and
+/// 108 on Linux, NUL included; the smaller one keeps both safe.
+const MAX_UNIX_SOCK_PATH: usize = 103;
+
+/// `<root>/hooks.sock`, or `<tmp>/ereboard-<sha1(root)>.sock` when that is too long to
+/// bind. The hash keeps one socket per hive, and the shim reads the path from
+/// `HIVE_SOCK`, so the fallback is transparent to it.
+pub(super) fn unix_sock_path(root: &str, tmp: &str) -> String {
+    let beside = crate::path_util::join(&[root, "hooks.sock"]);
+    if beside.len() <= MAX_UNIX_SOCK_PATH {
+        return beside;
+    }
+    crate::path_util::join(&[tmp, &format!("ereboard-{}.sock", sha1_12(root))])
+}
+
 pub(super) fn exists(p: &str) -> bool {
     Path::new(p).exists()
 }
@@ -321,4 +336,29 @@ pub(super) fn subdirs(dir: &str) -> Vec<String> {
         .collect();
     out.sort();
     out
+}
+
+#[cfg(test)]
+mod sock_path_tests {
+    use super::*;
+
+    #[test]
+    fn a_short_root_keeps_its_socket_beside_the_hive() {
+        assert_eq!(
+            unix_sock_path("/Users/me/ereboard-rs/harness/hive", "/tmp"),
+            "/Users/me/ereboard-rs/harness/hive/hooks.sock"
+        );
+    }
+
+    #[test]
+    fn a_deep_root_falls_back_to_a_short_per_hive_socket() {
+        let deep = format!("/private/tmp/{}/harness/hive", "d".repeat(120));
+        let other = format!("/private/tmp/{}/harness/hive", "e".repeat(120));
+        let tmp = "/var/folders/xy/abcdefghijklmnopqrstuvwxyz012345/T";
+        let a = unix_sock_path(&deep, tmp);
+        assert!(a.starts_with(tmp) && a.ends_with(".sock"), "{a}");
+        assert!(a.len() <= MAX_UNIX_SOCK_PATH);
+        assert_eq!(a, unix_sock_path(&deep, tmp), "stable for one hive");
+        assert_ne!(a, unix_sock_path(&other, tmp), "one socket per hive");
+    }
 }

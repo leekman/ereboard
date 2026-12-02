@@ -285,13 +285,17 @@ impl HiveManager {
     }
 
     /// IPC endpoint the hook shim talks to: `<root>/hooks.sock`, or a per-root named pipe on
-    /// Windows.
+    /// Windows. A root too deep for a UNIX socket path (bind fails with "path must be
+    /// shorter than SUN_LEN") gets a per-root socket in the temp dir instead.
     pub fn sock_path(&self) -> Option<String> {
         let root = self.root()?;
         if cfg!(windows) {
             return Some(format!("\\\\.\\pipe\\ereboard-{}", sha1_12(&root)));
         }
-        Some(join(&[root.as_str(), "hooks.sock"]))
+        Some(unix_sock_path(
+            &root,
+            &std::env::temp_dir().to_string_lossy(),
+        ))
     }
 
     fn shim_path(&self) -> Option<String> {
