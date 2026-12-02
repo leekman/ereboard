@@ -1035,6 +1035,7 @@ dependencies = [
  "log",
  "once_cell",
  "parking_lot",
+ "png",
  "portable-pty",
  "rand 0.9.5",
  "regex",

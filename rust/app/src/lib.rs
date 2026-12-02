@@ -73,6 +73,7 @@ pub fn run() {
             main_process::boot(app.handle())?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Ereboard");
+        .build(tauri::generate_context!())
+        .expect("error while building Ereboard")
+        .run(|app, event| main_process::on_run_event(app, &event));
 }
