@@ -69,3 +69,20 @@ fn write_tasks_can_still_empty_the_ledger() {
     f.hive.write_tasks(&[]).expect("write");
     assert!(ledger(&f).is_empty());
 }
+
+#[test]
+fn a_ledger_merge_never_writes_the_undefined_marker_to_disk() {
+    let f = Floor::new("md-task-ledger-undef-");
+    f.hive
+        .write_tasks(&[json!({"id": "a", "title": "A", "status": "todo"})])
+        .expect("write");
+    f.hive
+        .write_tasks(&[
+            json!({"id": "a", "status": "doing"}),
+            json!({"title": "no id"}),
+        ])
+        .expect("write");
+    let raw = read(&join(&[f.home.as_str(), "hive", "tasks.json"]));
+    assert!(!raw.contains("$undefined"), "{raw}");
+    assert_eq!(ledger(&f)[0]["title"], "A");
+}

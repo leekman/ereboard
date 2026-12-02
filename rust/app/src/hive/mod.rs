@@ -630,14 +630,15 @@ impl HiveManager {
         let claude_provider = shared::is_claude_provider(Some(provider.clone()))?;
 
         if !shared::is_hive_aware_provider(meta.provider.clone())? {
-            let preset = shared::provider_preset(provider)?;
+            let preset = crate::js_value::strip_undefined(shared::provider_preset(provider)?);
             let flag = preset
                 .get("initialPromptFlag")
                 .and_then(Value::as_str)
                 .filter(|f| !f.is_empty());
             let prompt = self.injected_prompt_for(&meta, &dir, &root)?;
             let mut pre_args: Vec<String> = Vec::new();
-            let desc = shared::bridge_of(meta.provider.clone())?;
+            let desc =
+                shared::bridge_of(meta.provider.clone())?.map(crate::js_value::strip_undefined);
             if let (Some(desc), Some(sock)) = (desc, self.sock_path()) {
                 inj.env.insert("HIVE_SOCK".into(), sock);
                 if desc.get("kind").and_then(Value::as_str) == Some("hooks") {
@@ -1614,7 +1615,10 @@ impl HiveManager {
         let path = join(&[root.as_str(), "tasks.json"]);
         let current = read_json(&path).unwrap_or_else(|| json!({ "tasks": [] }));
         let existing = current.get("tasks").cloned().unwrap_or(Value::Null);
-        let merged = shared::merge_task_ledger(existing, Value::Array(tasks.to_vec()))?;
+        let merged: Vec<Value> = shared::merge_task_ledger(existing, Value::Array(tasks.to_vec()))?
+            .into_iter()
+            .map(crate::js_value::strip_undefined)
+            .collect();
         let count = merged.len();
         write_json(&path, &json!({ "tasks": merged }))?;
         self.append_log(json!({ "kind": "tasks", "count": count }));
