@@ -22,26 +22,19 @@ impl Sink for WebviewSink {
     }
 }
 
-/// Tauri event names allow `[A-Za-z0-9-/:_]`; Electron channels such as
-/// `pty:data:<id>` may hold other characters, which the bridge encodes the same way.
-pub fn event_name(channel: &str) -> String {
-    channel
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || "-/:_".contains(c) {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
+/// The ONE Tauri event every `webContents.send` travels on, as `{ channel, payload }`.
+/// The bridge registers a single listener for it when the page starts and dispatches
+/// by channel locally, so `ipcRenderer.on` is synchronous as under Electron: a
+/// per-channel Tauri `listen` is asynchronous, and whatever was emitted before it
+/// resolved (a terminal's first output, the tab bar's state at load) was lost.
+pub const IPC_EVENT: &str = "ereboard:ipc";
 
 pub fn emit_to(app: &AppHandle, label: &str, channel: &str, payload: Value) {
     let target = EventTarget::Webview {
         label: label.to_string(),
     };
-    if let Err(e) = app.emit_to(target, &event_name(channel), payload) {
+    let message = serde_json::json!({ "channel": channel, "payload": payload });
+    if let Err(e) = app.emit_to(target, IPC_EVENT, message) {
         log::warn!("emit {channel} to {label}: {e}");
     }
 }

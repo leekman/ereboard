@@ -5,7 +5,6 @@
 
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import type { UnlistenFn } from '@tauri-apps/api/event';
 
 export interface IpcRendererEvent {
   sender: unknown;
@@ -13,14 +12,25 @@ export interface IpcRendererEvent {
 
 const fakeEvent: IpcRendererEvent = { sender: null };
 
-/** Tauri event names allow [A-Za-z0-9-/:_]; main encodes channels the same way. */
-function eventName(channel: string): string {
-  return channel.replace(/[^A-Za-z0-9\-/:_]/g, '_');
-}
-
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Listener = (event: IpcRendererEvent, ...args: any[]) => void;
-const listeners = new Map<string, Map<Listener, Promise<UnlistenFn>>>();
+const listeners = new Map<string, Set<Listener>>();
+
+/** Main sends every event on ONE Tauri event (`IPC_EVENT` in events.rs), registered
+ *  once here at page start; `on` only adds to a local map, synchronously, like
+ *  Electron's. (A Tauri `listen` per channel resolves later: an event emitted in
+ *  between, such as a terminal's first output, was lost.) */
+const ready: Promise<void> = getCurrentWebview()
+  .listen<{ channel: string; payload: unknown }>('ereboard:ipc', (e) => {
+    const { channel, payload } = e.payload;
+    const set = listeners.get(channel);
+    if (!set) return;
+    for (const l of [...set]) {
+      if (payload === null || payload === undefined) l(fakeEvent);
+      else l(fakeEvent, payload);
+    }
+  })
+  .then(() => undefined);
 
 function syncUrl(channel: string): string {
   const isWindows = navigator.userAgent.includes('Windows');
@@ -42,24 +52,19 @@ export const ipcRenderer = {
     if (xhr.status !== 200 || !xhr.responseText) return null;
     return JSON.parse(xhr.responseText);
   },
-  /** Resolves once the listener is registered: Tauri's `listen` is asynchronous, an
-   *  event emitted before then is lost (Electron's `on` was synchronous). */
+  /** Registers at once. The promise resolves once the page's single Tauri listener
+   *  is live: main's events reach the page from then on. */
   on(channel: string, listener: Listener): Promise<void> {
-    let byListener = listeners.get(channel);
-    if (!byListener) listeners.set(channel, (byListener = new Map()));
-    const un = getCurrentWebview().listen(eventName(channel), (e) => {
-      if (e.payload === null || e.payload === undefined) listener(fakeEvent);
-      else listener(fakeEvent, e.payload);
-    });
-    byListener.set(listener, un);
-    return un.then(() => undefined);
+    let set = listeners.get(channel);
+    if (!set) listeners.set(channel, (set = new Set()));
+    set.add(listener);
+    return ready;
   },
   removeListener(channel: string, listener: Listener): void {
-    const byListener = listeners.get(channel);
-    const un = byListener?.get(listener);
-    if (!un) return;
-    byListener!.delete(listener);
-    void un.then((f) => f());
+    const set = listeners.get(channel);
+    if (!set) return;
+    set.delete(listener);
+    if (set.size === 0) listeners.delete(channel);
   }
 };
 
