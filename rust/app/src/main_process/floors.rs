@@ -110,15 +110,26 @@ pub fn persist_layout() {
                 let index_of = |x: u32| ids.iter().position(|i| *i == x).map_or(-1, |i| i as i64);
                 let primary_index = primary.map_or(-1, index_of);
                 let active = s.tabs.active_of(h);
-                HostSnapshot {
+                let snap = HostSnapshot {
                     repos: ids.iter().map(|id| s.floors.repo_of(*id)).collect(),
                     active_index: active.map_or(0, |a| index_of(a).max(0)),
                     has_primary: primary_index >= 0,
                     primary_index,
-                }
+                    bounds: None,
+                };
+                (h, snap)
             })
             .collect::<Vec<_>>()
     };
+    // Each window's place, read outside the state lock (the window calls hop to the
+    // main thread): restored windows come back where they were, not stacked.
+    let snapshots: Vec<HostSnapshot> = snapshots
+        .into_iter()
+        .map(|(h, mut snap)| {
+            snap.bounds = super::windows::layout_bounds(h);
+            snap
+        })
+        .collect();
     let layout = serialize_layout(&snapshots);
     let Ok(value) = serde_json::to_value(&layout) else {
         return;

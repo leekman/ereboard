@@ -13,6 +13,10 @@ use std::collections::HashSet;
 pub struct LayoutWindow {
     pub repos: Vec<String>,
     pub active: usize,
+    /// The host's geometry (`{x, y, width, height}`, logical), validated and clamped
+    /// to a display when restored. Absent in layouts saved before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +39,8 @@ pub struct HostSnapshot {
     pub active_index: i64,
     pub has_primary: bool,
     pub primary_index: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<Value>,
 }
 
 fn clamp(n: i64, len: usize) -> usize {
@@ -80,6 +86,7 @@ pub fn serialize_layout(hosts: &[HostSnapshot]) -> FloorLayout {
         windows.push(LayoutWindow {
             repos,
             active: clamp(active as i64, len),
+            bounds: h.bounds.clone(),
         });
     }
     FloorLayout { windows, primary }
@@ -111,9 +118,12 @@ pub fn parse_layout(raw: &Value) -> Option<FloorLayout> {
             .collect::<Option<Vec<_>>>()?;
         let active = js_int(w.get("active"))?;
         let len = repos.len();
+        // Geometry is a hint: a malformed one is dropped, not the whole layout.
+        let bounds = w.get("bounds").filter(|b| b.is_object()).cloned();
         out.push(LayoutWindow {
             repos,
             active: clamp(active, len),
+            bounds,
         });
     }
     let primary = match raw.get("primary") {
@@ -167,6 +177,7 @@ pub fn plan_restore(
                 .map(|r| LayoutWindow {
                     repos: vec![r],
                     active: 0,
+                    bounds: None,
                 })
                 .collect(),
             primary: Some(LayoutPrimary { window: 0, tab: 0 }),
@@ -208,6 +219,7 @@ pub fn plan_restore(
         windows.push(LayoutWindow {
             repos,
             active: clamp(active as i64, len),
+            bounds: w.bounds.clone(),
         });
     }
     for r in open_floors {
@@ -215,6 +227,7 @@ pub fn plan_restore(
             windows.push(LayoutWindow {
                 repos: vec![r.clone()],
                 active: 0,
+                bounds: None,
             });
         }
     }
@@ -242,6 +255,7 @@ mod tests {
             active_index: active,
             has_primary,
             primary_index: primary,
+            bounds: None,
         }
     }
 
@@ -255,6 +269,24 @@ mod tests {
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn window_geometry_round_trips_and_a_bad_one_is_dropped() {
+        let geo = json!({ "x": 10.0, "y": 33.0, "width": 1440.0, "height": 900.0 });
+        let mut h = host(&[Some(A)], 0, true, 0);
+        h.bounds = Some(geo.clone());
+        let saved = serde_json::to_value(serialize_layout(&[h])).expect("ser");
+        let plan = plan_restore(&saved, &[], all);
+        assert_eq!(plan.windows[0].bounds, Some(geo));
+        // Layouts saved before geometry existed restore without it.
+        let old = json!({ "windows": [{ "repos": [A], "active": 0 }], "primary": null });
+        assert_eq!(plan_restore(&old, &[], all).windows[0].bounds, None);
+        // A malformed geometry is ignored, the layout itself still restores.
+        let bad = json!({ "windows": [{ "repos": [A], "active": 0, "bounds": 7 }] });
+        let plan = plan_restore(&bad, &[], all);
+        assert_eq!(plan.windows[0].repos, s(&[A]));
+        assert_eq!(plan.windows[0].bounds, None);
     }
 
     #[test]

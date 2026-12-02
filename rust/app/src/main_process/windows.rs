@@ -133,6 +133,16 @@ fn host_bounds(host_id: u32) -> Option<WindowBounds> {
     })
 }
 
+/// A host's geometry for the saved tab layout; none while minimized (its bounds are
+/// then meaningless): that window then restores at the cascade position.
+pub(super) fn layout_bounds(host_id: u32) -> Option<Value> {
+    let win = host_window(host_id)?;
+    if win.is_minimized().unwrap_or(false) {
+        return None;
+    }
+    serde_json::to_value(host_bounds(host_id)?).ok()
+}
+
 /// The mouse cursor in logical screen points. tao returns it in physical pixels
 /// scaled by the primary monitor's factor, so the same factor brings it back.
 fn cursor_point() -> Option<(f64, f64)> {
@@ -389,6 +399,8 @@ fn save_bounds_soon(host_id: u32) {
         let current = STATE.lock().hosts.get(&host_id).map(|h| h.save_gen);
         if current == Some(gen_now) {
             save_bounds(host_id);
+            // Every window's place lives in the tab layout, not only the primary's.
+            persist_layout();
         }
     });
 }
@@ -927,6 +939,8 @@ pub struct CreateFloorOpts {
     pub host: Option<u32>,
     /// A new host takes the saved `window.bounds` even for a non-primary floor.
     pub saved_bounds: bool,
+    /// A new host's geometry from the saved tab layout; wins over the rest when valid.
+    pub bounds: Option<Value>,
 }
 
 /// A stable data store id per floor partition (`persist:floor-<n>`).
@@ -945,8 +959,11 @@ fn partition_id(seq: u32) -> [u8; 16] {
 pub fn create_floor(opts: CreateFloorOpts) -> Option<u32> {
     app()?;
     let existing = opts.host.filter(|h| STATE.lock().hosts.contains_key(h));
+    let restored = opts.bounds.as_ref().and_then(clamp);
     let geom = if existing.is_some() {
         None
+    } else if restored.is_some() {
+        restored
     } else if opts.floor && !opts.saved_bounds {
         floor_cascade(None)
     } else {
@@ -1098,6 +1115,11 @@ pub fn restore_layout(plan: &FloorLayout) {
                 repo_root: Some(repo.clone()),
                 host,
                 saved_bounds: host.is_none() && holds_primary,
+                bounds: if host.is_none() {
+                    w.bounds.clone()
+                } else {
+                    None
+                },
             }) else {
                 continue;
             };
