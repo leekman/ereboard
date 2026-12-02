@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 static USER_DATA: RwLock<Option<PathBuf>> = RwLock::new(None);
-static NOTIFIER: RwLock<Option<Arc<dyn Fn(&str, &str) + Send + Sync>>> = RwLock::new(None);
+pub type Notifier = Arc<dyn Fn(&str, &str) + Send + Sync>;
+
+static NOTIFIER: RwLock<Option<Notifier>> = RwLock::new(None);
 
 /// `app.getPath('userData')`. Set once at startup by the app; tests set a temp dir.
 pub fn user_data_dir() -> PathBuf {
@@ -41,7 +43,7 @@ pub fn notify(title: &str, body: &str) {
     }
 }
 
-pub fn set_notifier(f: Arc<dyn Fn(&str, &str) + Send + Sync>) {
+pub fn set_notifier(f: Notifier) {
     *NOTIFIER.write() = Some(f);
 }
 
