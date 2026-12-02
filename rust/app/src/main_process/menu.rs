@@ -289,10 +289,16 @@ mod tests {
     fn every_accelerator_parses() {
         let src = include_str!("menu.rs");
         let re = regex::Regex::new(r#""((?:CmdOrCtrl|Ctrl|Alt|Shift|Cmd)\+[^"]+)""#).unwrap();
-        let accels: Vec<&str> = re.captures_iter(src).map(|c| c.get(1).unwrap().as_str()).collect();
+        let accels: Vec<&str> = re
+            .captures_iter(src)
+            .map(|c| c.get(1).unwrap().as_str())
+            .collect();
         assert!(accels.len() > 10, "{accels:?}");
         for a in accels {
-            assert!(a.parse::<muda::accelerator::Accelerator>().is_ok(), "accélérateur invalide : {a}");
+            assert!(
+                a.parse::<muda::accelerator::Accelerator>().is_ok(),
+                "accélérateur invalide : {a}"
+            );
         }
     }
 }

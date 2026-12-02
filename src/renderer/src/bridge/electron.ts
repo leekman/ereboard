@@ -42,7 +42,9 @@ export const ipcRenderer = {
     if (xhr.status !== 200 || !xhr.responseText) return null;
     return JSON.parse(xhr.responseText);
   },
-  on(channel: string, listener: Listener): void {
+  /** Resolves once the listener is registered: Tauri's `listen` is asynchronous, an
+   *  event emitted before then is lost (Electron's `on` was synchronous). */
+  on(channel: string, listener: Listener): Promise<void> {
     let byListener = listeners.get(channel);
     if (!byListener) listeners.set(channel, (byListener = new Map()));
     const un = getCurrentWebview().listen(eventName(channel), (e) => {
@@ -50,6 +52,7 @@ export const ipcRenderer = {
       else listener(fakeEvent, e.payload);
     });
     byListener.set(listener, un);
+    return un.then(() => undefined);
   },
   removeListener(channel: string, listener: Listener): void {
     const byListener = listeners.get(channel);

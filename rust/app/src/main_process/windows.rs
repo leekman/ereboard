@@ -1307,6 +1307,13 @@ pub async fn handle(ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResul
                 .unwrap_or(0.0);
             return Some(Ok(Value::from(super::menu::zoom_percent(level))));
         }
+        // The bar's listener is registered: replay the last state (the one sent at
+        // page load may have been emitted before it existed).
+        "tabs:ready" => {
+            if let Some(host) = host_of_bar(&ctx.label) {
+                super::host_window::on_bar_loaded(host);
+            }
+        }
         "tabs:activate" => {
             if let Some((_, id)) = bar_tab(ctx, arg(args, 0))
                 && floor_alive(id)

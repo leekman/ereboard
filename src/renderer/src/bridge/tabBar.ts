@@ -5,7 +5,9 @@ import { installDragRegions } from './dragRegion';
 const tabBar = {
   onState(cb: (s: TabBarState) => void): () => void {
     const handler = (_e: IpcRendererEvent, s: TabBarState): void => cb(s);
-    ipcRenderer.on('tabs:state', handler);
+    // The state main sent when this page loaded may have gone before the listener
+    // existed: ask for it again once registered.
+    void ipcRenderer.on('tabs:state', handler).then(() => ipcRenderer.send('tabs:ready'));
     return () => { ipcRenderer.removeListener('tabs:state', handler); };
   },
   activate: (id: number): void => ipcRenderer.send('tabs:activate', id),
