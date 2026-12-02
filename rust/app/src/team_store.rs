@@ -520,7 +520,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: is_safe_rel_path"]
     fn rejects_unsafe_scope_paths() {
         let (_d, home) = tmp_home();
         assert!(save_team(&home, REPO, &team("x", &["../x"])).is_err());

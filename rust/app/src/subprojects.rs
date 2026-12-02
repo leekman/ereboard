@@ -424,7 +424,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: is_safe_rel_path"]
     fn resolve_workdir_cases() {
         let (_d, root) = tree(&["apps/web/package.json", "notes.txt"]);
         let web = join(&[root.as_str(), "apps/web"]);

@@ -1295,7 +1295,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: agent_branch_for"]
     fn add_worktree_relaunch_and_fresh() {
         let (_d, repo) = make_repo(true);
         let (_e, home) = tmp();

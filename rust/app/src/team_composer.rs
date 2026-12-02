@@ -146,7 +146,8 @@ pub struct AgentDraftInput {
 }
 
 fn to_response(v: Value) -> TeamResponse {
-    serde_json::from_value(v).unwrap_or_else(|e| TeamResponse::error(e.to_string()))
+    serde_json::from_value(crate::js_value::strip_undefined(v))
+        .unwrap_or_else(|e| TeamResponse::error(e.to_string()))
 }
 
 /// `runTeamAnalysis`: runs the hidden analysis; one retry when the answer is not JSON.
@@ -517,7 +518,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "attend shared-core: build_team_prompt, parse_team_response"]
     async fn valid_first_answer_needs_no_retry() {
         let calls = Arc::new(AtomicUsize::new(0));
         let c = calls.clone();
@@ -539,7 +539,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "attend shared-core: build_team_prompt, parse_team_response"]
     async fn invalid_json_is_retried_once() {
         let prompts = Arc::new(parking_lot::Mutex::new(Vec::<String>::new()));
         let p2 = prompts.clone();
@@ -633,7 +632,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: validate_hire_manifest"]
     fn write_team_hires_writes_without_overwriting() {
         let (_d, home) = tmp();
         let repo = "/work/my-repo";
@@ -764,7 +762,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: is_safe_rel_path"]
     fn sanitize_scope_drops_unsafe_paths() {
         let raw = json!({ "round": 1, "scope": ["packages/b", "../x"] });
         assert_eq!(
@@ -803,7 +800,6 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "attend shared-core: build_agent_draft_prompt, parse_team_response"]
     async fn agent_draft_keeps_first_and_rejects_empty_or_questions() {
         let draft = AgentDraftInput {
             repo_root: Some("/r".into()),

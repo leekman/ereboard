@@ -709,7 +709,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: image_mime_for_path"]
     fn symlink_binary_read_is_refused() {
         let ws = make_workspace();
         assert!(!read_file_binary(&ws.root, "innocent.bin", None).is_ok());
@@ -814,7 +813,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: image_mime_for_path"]
     fn binary_read_returns_bytes_and_mime() {
         let (_d, _dir, root) = img_workspace();
         let r = read_file_binary(&root, "docs/shot.png", None).ok().unwrap();

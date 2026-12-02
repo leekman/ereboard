@@ -3,6 +3,7 @@
 
 pub mod events;
 pub mod ipc;
+pub mod js_value;
 pub mod main_process;
 pub mod path_util;
 pub mod platform;

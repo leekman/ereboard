@@ -502,11 +502,12 @@ impl Default for HarnessConfig {
 
 /// `DEFAULTS`.
 fn defaults() -> HarnessConfig {
-    let mcp: BTreeMap<String, McpConsent> = serde_json::from_value(shared_or(
-        shared_core::port::default_mcp_defaults,
-        Value::Object(Map::new()),
-    ))
-    .unwrap_or_default();
+    let mcp: BTreeMap<String, McpConsent> =
+        serde_json::from_value(crate::js_value::strip_undefined(shared_or(
+            shared_core::port::default_mcp_defaults,
+            Value::Object(Map::new()),
+        )))
+        .unwrap_or_default();
     HarnessConfig {
         onboarding_complete: false,
         audience: None,
@@ -1263,7 +1264,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: is_agent_provider"]
     fn removed_god_engine_falls_back_to_claude() {
         let _g = SERIAL.lock();
         let e = env();
