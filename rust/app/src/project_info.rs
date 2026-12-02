@@ -35,15 +35,27 @@ pub fn project_block(info: &ProjectInfo) -> String {
     if !info.is_git {
         return format!("Projet : `{}`.", info.repo_root);
     }
-    let sub = info.subdir.as_ref().map(|s| format!(" Sous-projet : `{s}`.")).unwrap_or_default();
-    let head = format!("Projet : `{}` (`{}`).{sub}", basename(&info.repo_root), info.repo_root);
+    let sub = info
+        .subdir
+        .as_ref()
+        .map(|s| format!(" Sous-projet : `{s}`."))
+        .unwrap_or_default();
+    let head = format!(
+        "Projet : `{}` (`{}`).{sub}",
+        basename(&info.repo_root),
+        info.repo_root
+    );
     let branch = info.branch.as_deref().unwrap_or("inconnue");
     if !info.isolated {
         return format!(
             "{head} Tu travailles directement dans ce repo, branche `{branch}`. D'autres agents peuvent travailler dans le même arbre."
         );
     }
-    let from = info.base_branch.as_ref().map(|b| format!(" créée depuis `{b}`")).unwrap_or_default();
+    let from = info
+        .base_branch
+        .as_ref()
+        .map(|b| format!(" créée depuis `{b}`"))
+        .unwrap_or_default();
     format!(
         "{head} Tu travailles dans un worktree isolé `{}`, branche `{branch}`{from}. Tes changements n'arrivent dans le repo qu'une fois mergés.",
         info.worktree_path.as_deref().unwrap_or("undefined")

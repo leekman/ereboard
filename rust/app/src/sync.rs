@@ -6,7 +6,10 @@ use tauri::{Runtime, UriSchemeContext};
 
 pub const SCHEME: &str = "ereboard-sync";
 
-pub fn handle<R: Runtime>(ctx: UriSchemeContext<'_, R>, req: Request<Vec<u8>>) -> Response<Vec<u8>> {
+pub fn handle<R: Runtime>(
+    ctx: UriSchemeContext<'_, R>,
+    req: Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
     let label = ctx.webview_label().to_string();
     let channel = req.uri().path().trim_start_matches('/').to_string();
     let channel = percent_decode(&channel);

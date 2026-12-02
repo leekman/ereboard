@@ -27,12 +27,20 @@ impl Sink for WebviewSink {
 pub fn event_name(channel: &str) -> String {
     channel
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || "-/:_".contains(c) { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "-/:_".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect()
 }
 
 pub fn emit_to(app: &AppHandle, label: &str, channel: &str, payload: Value) {
-    let target = EventTarget::Webview { label: label.to_string() };
+    let target = EventTarget::Webview {
+        label: label.to_string(),
+    };
     if let Err(e) = app.emit_to(target, &event_name(channel), payload) {
         log::warn!("emit {channel} to {label}: {e}");
     }
