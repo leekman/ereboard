@@ -54,7 +54,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: is_god_pty_id"]
     fn god_pty_is_shared() {
         assert_eq!(GOD_PTY_ID, "pty-god");
         assert!(is_shared_pty_spawn("pty-god", false));

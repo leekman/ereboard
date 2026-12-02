@@ -566,7 +566,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: inbox_nudge_text, is_inbox_nudge"]
     fn nudge_text_matches_shared() {
         let n = worker_wake_nudge();
         assert_eq!(n, shared_core::port::inbox_nudge_text(vec![]).unwrap());

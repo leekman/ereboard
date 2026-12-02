@@ -38,9 +38,23 @@ pub fn capture_from_login_shell(script: &str) -> Option<String> {
 }
 
 /// `spawnSync(..., { timeout })`: runs `cmd`, kills it after `timeout`, returns stdout.
-pub(crate) fn output_with_timeout(mut cmd: Command, timeout: Duration) -> Option<String> {
+pub(crate) fn output_with_timeout(cmd: Command, timeout: Duration) -> Option<String> {
+    run_with_timeout(cmd, timeout, true).map(|(_, out)| out)
+}
+
+/// `spawnSync`/`execFileSync` with a timeout: `(status, stdout)`, `status` being `None`
+/// when the timeout fired. `own_group` puts the child in its own process group so the
+/// timeout can kill its grandchildren too; Node did not, so a login shell (`zsh -i`,
+/// which may grab the terminal) runs without it.
+pub(crate) fn run_with_timeout(
+    mut cmd: Command,
+    timeout: Duration,
+    own_group: bool,
+) -> Option<(Option<std::process::ExitStatus>, String)> {
     #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    if own_group {
+        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    }
     let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -55,23 +69,25 @@ pub(crate) fn output_with_timeout(mut cmd: Command, timeout: Duration) -> Option
         let _ = tx.send(buf);
     });
     let start = Instant::now();
-    loop {
+    let status = loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(st)) => break Some(st),
             Ok(None) if start.elapsed() >= timeout => {
                 // Kill the whole group: a grandchild holding the pipe would block the read.
                 #[cfg(unix)]
-                crate::proc_kill::hard_kill_tree(child.id() as i32);
+                if own_group {
+                    crate::proc_kill::hard_kill_tree(child.id() as i32);
+                }
                 let _ = child.kill();
                 let _ = child.wait();
-                break;
+                break None;
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
-            Err(_) => break,
+            Err(_) => break None,
         }
-    }
+    };
     let buf = rx.recv_timeout(Duration::from_millis(500)).ok()?;
-    Some(String::from_utf8_lossy(&buf).into_owned())
+    Some((status, String::from_utf8_lossy(&buf).into_owned()))
 }
 
 fn capture_from_login_shell_uncached(script: &str) -> Option<String> {
@@ -82,7 +98,9 @@ fn capture_from_login_shell_uncached(script: &str) -> Option<String> {
         "-ilc",
         &format!("printf %s {mark}; {script}; printf %s {mark}"),
     ]);
-    let out = output_with_timeout(cmd, Duration::from_millis(3000)).unwrap_or_default();
+    let out = run_with_timeout(cmd, Duration::from_millis(3000), false)
+        .map(|(_, out)| out)
+        .unwrap_or_default();
     let start = out.find(mark)?;
     let end = out.rfind(mark)?;
     if end <= start {
@@ -235,8 +253,8 @@ mod tests {
 
     #[test]
     fn resolve_command_returns_non_plain_unchanged() {
-        let dir = tempfile::tempdir().unwrap();
-        let probe = dir.path().join("md_wiring_probe");
+        // `touch` would land in the current directory, where the probe looks.
+        let probe = std::env::current_dir().unwrap().join("md_wiring_probe");
         let non_plain = format!("claude;touch {}", "md_wiring_probe");
         assert_eq!(resolve_command(&non_plain), non_plain);
         assert!(!probe.exists());

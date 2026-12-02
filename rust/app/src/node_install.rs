@@ -24,7 +24,7 @@ pub const NODE_FLOOR_MAJOR: u32 = 20;
 const DIST: &str = "https://nodejs.org/dist";
 
 static MAJOR_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^v?(\d+)\.").expect("static regex"));
+    LazyLock::new(|| Regex::new(r"^v?([0-9]+)\.").expect("static regex"));
 static SHA_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([0-9a-f]{64})\s+(\S+)\s*$").expect("static regex"));
 
@@ -33,6 +33,7 @@ static SHA_RE: LazyLock<Regex> =
 pub struct NodeDistEntry {
     pub version: String,
     /// `false` or the LTS codename.
+    #[serde(default)]
     pub lts: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub npm: Option<String>,
@@ -79,8 +80,11 @@ pub fn node_is_usable(version: Option<&str>) -> bool {
 pub fn exec_node_version(node_path: &str) -> Result<String, String> {
     let mut cmd = std::process::Command::new(node_path);
     cmd.arg("--version");
-    crate::shell_env::output_with_timeout(cmd, Duration::from_millis(5000))
-        .ok_or_else(|| "probe failed".to_string())
+    // execFileSync throws on a timeout or a non-zero exit.
+    match crate::shell_env::run_with_timeout(cmd, Duration::from_millis(5000), true) {
+        Some((Some(st), out)) if st.success() => Ok(out),
+        _ => Err("probe failed".to_string()),
+    }
 }
 
 /// `node --version` of `node_path`, `None` when absent or the probe fails.
@@ -90,7 +94,8 @@ pub fn detect_node_version(
 ) -> Option<String> {
     let p = node_path.filter(|p| !p.is_empty())?;
     let out = probe(p).ok()?.trim().to_string();
-    static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^v?\d+\.").expect("static regex"));
+    static RE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^v?[0-9]+\.").expect("static regex"));
     if RE.is_match(&out) { Some(out) } else { None }
 }
 
@@ -183,7 +188,12 @@ pub fn resolve_node_installer(
     if !ok {
         return None;
     }
-    let index: Vec<NodeDistEntry> = serde_json::from_str(&body).ok()?;
+    // `find((e) => e && e.lts)` skips null or odd entries instead of failing the index.
+    let index: Vec<Value> = serde_json::from_str(&body).ok()?;
+    let index: Vec<NodeDistEntry> = index
+        .into_iter()
+        .filter_map(|e| serde_json::from_value(e).ok())
+        .collect();
     let lts = pick_latest_lts(&index)?;
     let artifact = node_artifact_for(&lts.version, platform, arch)?;
     let (ok, body) = fetch(&format!("{DIST}/{}/SHASUMS256.txt", lts.version)).ok()?;
@@ -492,7 +502,7 @@ pub(crate) mod tests {
         assert!(!line.contains('"'));
         assert!(!line.contains('\n'));
         let stripped = line.replace(" & ", " ");
-        let re = Regex::new(r"[^^]&\S").unwrap();
+        let re = Regex::new(r"[^^]&(\S|$)").unwrap();
         assert!(!re.is_match(&stripped));
         assert!(
             Regex::new(r"certutil -hashfile .* SHA256 \| findstr /i /c:a{64}")

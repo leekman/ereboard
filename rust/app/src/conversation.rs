@@ -50,8 +50,8 @@ pub fn read_conversation(file: &str, offset: i64) -> Option<ConversationChunk> {
     let mut buf = Vec::with_capacity(len as usize);
     f.take(len as u64).read_to_end(&mut buf).ok()?;
     let read = buf.len() as i64;
-    // Work on bytes: `\n` never appears inside a UTF-8 sequence, so byte offsets match
-    // the original's `Buffer.byteLength` arithmetic.
+    // Work on bytes: `\n` never appears inside a UTF-8 sequence, so line positions
+    // match the original's decoded-text arithmetic.
     let mut text: &[u8] = &buf;
     let mut consumed = read;
     if truncated {
@@ -61,8 +61,7 @@ pub fn read_conversation(file: &str, offset: i64) -> Option<ConversationChunk> {
         text = &text[nl + 1..];
     }
     let Some(last_nl) = text.iter().rposition(|b| *b == b'\n') else {
-        // Original: `start + (buf.indexOf(10) + 1)`; unreachable when truncated (the
-        // first newline was found above), so this is `start`.
+        // Original: `truncated ? start + (buf.indexOf(10) + 1) : start`.
         let off = if truncated {
             start
                 + buf
@@ -74,10 +73,14 @@ pub fn read_conversation(file: &str, offset: i64) -> Option<ConversationChunk> {
         };
         return Some(chunk(vec![], off, reset, truncated));
     };
-    let tail = (text.len() - last_nl - 1) as i64;
+    // Original bug kept: `Buffer.byteLength` of the DECODED tail. A last line cut
+    // mid-character decodes to U+FFFD (3 bytes) for 1-2 partial bytes, so the offset
+    // can land 1-2 bytes before the line boundary.
+    let tail = String::from_utf8_lossy(&text[last_nl + 1..]).len() as i64;
     consumed -= tail;
     let body = String::from_utf8_lossy(&text[..last_nl]).into_owned();
-    let items = shared_core::port::parse_transcript_chunk(body).unwrap_or_default();
+    // A throw in the parser is caught by the original: `null`, offset untouched.
+    let items = shared_core::port::parse_transcript_chunk(body).ok()?;
     Some(chunk(items, start + consumed, reset, truncated))
 }
 
@@ -113,7 +116,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: parse_transcript_chunk"]
     fn reads_complete_lines_only() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("t.jsonl");
@@ -121,5 +123,54 @@ mod tests {
         std::fs::write(&p, "{\"type\":\"user\"}\n{\"torn\"").unwrap();
         let c = read_conversation(&ps, 0).unwrap();
         assert_eq!(c.offset, 16);
+    }
+
+    // ── conversation-view.test.cjs ──
+    #[test]
+    fn reads_incrementally_and_holds_back_a_torn_line() {
+        let user = |uuid: &str, content: &str| {
+            serde_json::json!({ "type": "user", "uuid": uuid, "message": { "role": "user", "content": content } })
+                .to_string()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("s.jsonl");
+        let ps = p.to_string_lossy().into_owned();
+        assert_eq!(read_conversation(&ps, -1), None);
+        std::fs::write(&p, user("u1", "hello") + "\n").unwrap();
+        let a = read_conversation(&ps, -1).unwrap();
+        assert!(a.reset);
+        assert!(!a.truncated);
+        assert_eq!(a.items.len(), 1);
+        let torn = user("u2", "world");
+        let append = |s: &str| {
+            use std::io::Write;
+            let mut f = std::fs::OpenOptions::new().append(true).open(&p).unwrap();
+            f.write_all(s.as_bytes()).unwrap();
+        };
+        append(&torn[..10]);
+        let b = read_conversation(&ps, a.offset).unwrap();
+        assert!(b.items.is_empty());
+        assert_eq!(b.offset, a.offset);
+        append(&(torn[10..].to_string() + "\n"));
+        let c = read_conversation(&ps, b.offset).unwrap();
+        assert_eq!(c.items.len(), 1);
+        assert_eq!(c.items[0]["text"], "world");
+        assert!(!c.reset);
+        std::fs::write(&p, user("u3", "new") + "\n").unwrap();
+        let d = read_conversation(&ps, c.offset).unwrap();
+        assert!(d.reset);
+        assert_eq!(d.items[0]["text"], "new");
+    }
+
+    #[test]
+    fn torn_multibyte_tail_moves_offset_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("t.jsonl");
+        let ps = p.to_string_lossy().into_owned();
+        let mut bytes = b"{}\n".to_vec();
+        bytes.extend_from_slice(&"é".as_bytes()[..1]);
+        std::fs::write(&p, &bytes).unwrap();
+        // 4 bytes read, tail = 1 partial byte decoded as U+FFFD (3 bytes): 4 - 3.
+        assert_eq!(read_conversation(&ps, 0).unwrap().offset, 1);
     }
 }

@@ -75,11 +75,10 @@ fn seed_session_transcript_in(home: &str, cwd: &str, session_id: &str) -> bool {
         return true;
     }
     let projects_root = join(&[home, ".claude/projects"]);
-    let Ok(rd) = std::fs::read_dir(&projects_root) else {
+    let Some(dirs) = sorted_dir_names(&projects_root) else {
         return false;
     };
-    for entry in rd.flatten() {
-        let dir = entry.file_name().to_string_lossy().into_owned();
+    for dir in dirs {
         let candidate = join(&[projects_root.as_str(), &dir, &file]);
         if exists(&candidate) {
             if std::fs::create_dir_all(dirname(&target)).is_err() {
@@ -89,6 +88,18 @@ fn seed_session_transcript_in(home: &str, cwd: &str, session_id: &str) -> bool {
         }
     }
     false
+}
+
+/// `readdirSync` order: libuv's scandir sorts names (strcmp), `read_dir` does not.
+/// It decides which copy wins when a session id sits in several project dirs.
+fn sorted_dir_names(dir: &str) -> Option<Vec<String>> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    Some(names)
 }
 
 /// The original cwd a session ran in, read from a transcript record's `cwd`.
@@ -103,8 +114,7 @@ fn resolve_session_cwd_in(home: &str, session_id: &str) -> Option<String> {
     let projects_root = join(&[home, ".claude/projects"]);
     let file = format!("{session_id}.jsonl");
     let mut best: Option<(String, std::time::SystemTime)> = None;
-    for entry in std::fs::read_dir(&projects_root).ok()?.flatten() {
-        let dir = entry.file_name().to_string_lossy().into_owned();
+    for dir in sorted_dir_names(&projects_root)? {
         let candidate = join(&[projects_root.as_str(), &dir, &file]);
         if let Ok(m) = std::fs::metadata(&candidate).and_then(|m| m.modified())
             && best.as_ref().is_none_or(|(_, t)| m > *t)
@@ -113,7 +123,7 @@ fn resolve_session_cwd_in(home: &str, session_id: &str) -> Option<String> {
         }
     }
     let (file, _) = best?;
-    let text = std::fs::read_to_string(file).ok()?;
+    let text = String::from_utf8_lossy(&std::fs::read(file).ok()?).into_owned();
     for line in text.split('\n') {
         let t = line.trim();
         if t.is_empty() {
@@ -158,13 +168,26 @@ pub fn read_context_tokens(transcript_path: &str) -> Option<f64> {
         let Ok(rec) = serde_json::from_str::<Value>(t) else {
             continue;
         };
+        // Original bug kept: a `null` record throws on `rec.type` outside the inner
+        // try, so the whole read gives up instead of looking at older lines.
+        if rec.is_null() {
+            return None;
+        }
         if rec.get("type").and_then(Value::as_str) != Some("assistant") {
             continue;
         }
         let Some(u) = rec.get("message").and_then(|m| m.get("usage")) else {
             continue;
         };
-        if u.is_null() {
+        // `if (!u) continue`: every falsy value, not only null.
+        let falsy = match u {
+            Value::Null => true,
+            Value::Bool(b) => !b,
+            Value::Number(n) => n.as_f64() == Some(0.0),
+            Value::String(s) => s.is_empty(),
+            _ => false,
+        };
+        if falsy {
             continue;
         }
         return Some(
@@ -236,6 +259,33 @@ mod tests {
     }
 
     #[test]
+    fn real_failing_path_resolves_to_dashed_dir() {
+        with_home(|h, mk| {
+            mk("-Users-vyapakgoyal-Documents-HarnessAgents");
+            mk("Users-vyapakgoyal-Documents-HarnessAgents");
+            assert_eq!(
+                basename(&project_dir_in(
+                    h,
+                    "/Users/vyapakgoyal/Documents/HarnessAgents"
+                )),
+                "-Users-vyapakgoyal-Documents-HarnessAgents"
+            );
+        });
+    }
+
+    #[test]
+    fn first_sorted_project_dir_wins_the_seed() {
+        with_home(|h, mk| {
+            for (d, body) in [("-b", "B"), ("-a", "A"), ("-c", "C")] {
+                std::fs::write(join(&[mk(d).as_str(), "s2.jsonl"]), body).unwrap();
+            }
+            assert!(seed_session_transcript_in(h, "/x", "s2"));
+            let seeded = join(&[project_dir_in(h, "/x").as_str(), "s2.jsonl"]);
+            assert_eq!(std::fs::read_to_string(seeded).unwrap(), "A");
+        });
+    }
+
+    #[test]
     fn root_cwd_never_projects_root() {
         with_home(|h, _| {
             let r = project_dir_in(h, "/");
@@ -288,5 +338,21 @@ mod tests {
         )
         .unwrap();
         assert_eq!(read_context_tokens(&ps), Some(20.0));
+        // Falsy usage is skipped; a `null` record aborts the scan (original bug).
+        std::fs::write(
+            &p,
+            concat!(
+                "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":7}}}\n",
+                "{\"type\":\"assistant\",\"message\":{\"usage\":0}}\n",
+            ),
+        )
+        .unwrap();
+        assert_eq!(read_context_tokens(&ps), Some(7.0));
+        std::fs::write(
+            &p,
+            "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":7}}}\nnull\n",
+        )
+        .unwrap();
+        assert_eq!(read_context_tokens(&ps), None);
     }
 }

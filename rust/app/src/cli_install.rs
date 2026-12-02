@@ -73,6 +73,13 @@ static UNSAFE_BIN: LazyLock<Regex> =
 fn install_info(provider: &str, platform: &str) -> ProviderInstallInfo {
     shared_core::port::install_info_for_provider(provider.to_string(), Some(platform.to_string()))
         .ok()
+        .map(|mut v| {
+            // shared-core encodes JS `undefined` fields as `{"$undefined":true}`: drop them.
+            if let Some(o) = v.as_object_mut() {
+                o.retain(|_, f| !shared_core::js::is_undefined(f));
+            }
+            v
+        })
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_default()
 }
@@ -278,26 +285,12 @@ mod tests {
     use super::*;
     use crate::node_install::tests::{installer, sha, win_installer};
 
-    // Fixtures standing in for `installInfoForProvider` until shared-core lands.
+    // The real `installInfoForProvider` data, as the original tests use.
     fn claude_info(platform: &str) -> ProviderInstallInfo {
-        ProviderInstallInfo {
-            command: Some("npm install -g @anthropic-ai/claude-code".into()),
-            native_command: Some(if platform == "win32" {
-                "powershell -NoProfile -Command irm https://claude.ai/install.ps1 | iex".into()
-            } else {
-                "curl -fsSL https://claude.ai/install.sh | bash".into()
-            }),
-            label: "Claude Code".into(),
-            docs_url: Some("https://docs.claude.com".into()),
-        }
+        install_info("claude", platform)
     }
     fn codex_info() -> ProviderInstallInfo {
-        ProviderInstallInfo {
-            command: Some("npm install -g @openai/codex".into()),
-            native_command: None,
-            label: "Codex".into(),
-            docs_url: Some("https://github.com/openai/codex".into()),
-        }
+        install_info("codex", "darwin")
     }
     fn script(
         info: &ProviderInstallInfo,
@@ -461,14 +454,52 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: install_info_for_provider"]
     fn real_provider_infos() {
         for p in ["claude", "codex", "gemini", "opencode"] {
             let info = install_info(p, "linux");
             let r = choose_install_rung(&info, true, None);
             assert_eq!(r.kind, InstallRungKind::Npm, "{p}");
             assert_eq!(r.command, info.command);
+            assert!(!r.node_missing, "{p}");
         }
         assert_eq!(install_info("codex", "linux").native_command, None);
+        let native = choose_install_rung(&install_info("claude", "darwin"), false, None);
+        assert_eq!(native.kind, InstallRungKind::Native);
+        assert!(native.node_missing);
+        assert!(
+            !Regex::new(r"\bnpm\b")
+                .unwrap()
+                .is_match(native.command.as_deref().unwrap())
+        );
+    }
+
+    // cli-install-ladder: on linux, every executable line of the no-node script is an echo.
+    #[test]
+    fn no_node_script_only_echoes() {
+        let out = build_missing_cli_script("codex", "codex", false, "linux", None);
+        let executable: Vec<&str> = out
+            .split('\n')
+            .filter(|l| !l.trim().is_empty() && !l.trim().starts_with("echo"))
+            .collect();
+        assert!(executable.is_empty(), "{executable:?}");
+        let native = install_info("claude", "linux").native_command.unwrap();
+        let claude = build_missing_cli_script("claude", "claude", false, "linux", None);
+        assert!(claude.split('\n').any(|l| l == native));
+    }
+
+    // node-install: a usable npm never gets a Node install, for every real provider.
+    #[test]
+    fn usable_npm_untouched_for_every_provider() {
+        for p in ["claude", "codex", "opencode", "gemini"] {
+            let s = build_missing_cli_script(p, p, true, "darwin", Some(&installer()));
+            assert!(!s.contains("nodejs.org"), "{p}");
+            assert!(!s.contains("sudo"), "{p}");
+        }
+        for p in ["claude", "codex"] {
+            for npm in [true, false] {
+                let out = build_missing_cli_script(p, p, npm, "win32", None);
+                assert!(!out.contains('"') && !out.contains('\n'), "{p}/{npm}");
+            }
+        }
     }
 }

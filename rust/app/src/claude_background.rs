@@ -39,45 +39,18 @@ pub fn release_background_session(claude_bin: &str, session_id: &str) -> bool {
 fn run(bin: &str, args: &[&str]) -> Option<String> {
     let mut cmd = Command::new(bin);
     cmd.args(args);
-    run_with_timeout(cmd, Duration::from_millis(8000))
-}
-
-fn run_with_timeout(mut cmd: Command, timeout: Duration) -> Option<String> {
-    use std::process::Stdio;
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut stdout = child.stdout.take()?;
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut s = Vec::new();
-        let _ = std::io::Read::read_to_end(&mut stdout, &mut s);
-        let _ = tx.send(s);
-    });
-    let start = std::time::Instant::now();
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(st)) => break Some(st),
-            Ok(None) if start.elapsed() >= timeout => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
-            Err(_) => break None,
-        }
-    }?;
-    if !status.success() {
+    let (status, out) =
+        crate::shell_env::run_with_timeout(cmd, Duration::from_millis(8000), false)?;
+    // execFile's default `maxBuffer` (1 MiB): beyond it, an error.
+    if !status?.success() || out.len() > MAX_BUFFER {
         return None;
     }
-    let buf = rx.recv_timeout(Duration::from_millis(500)).ok()?;
-    Some(String::from_utf8_lossy(&buf).into_owned())
+    Some(out)
 }
 
-#[cfg(test)]
+const MAX_BUFFER: usize = 1024 * 1024;
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;

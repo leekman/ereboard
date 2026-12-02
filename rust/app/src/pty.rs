@@ -409,7 +409,9 @@ struct PtySession {
     pid: Option<u32>,
     state: Mutex<SessionState>,
     master: Mutex<Box<dyn MasterPty + Send>>,
-    writer: Mutex<Box<dyn Write + Send>>,
+    /// Feeds the session's writer thread: node-pty's `write` never blocks the caller,
+    /// even when the child stops reading and the pty buffer is full.
+    writer: Mutex<std::sync::mpsc::Sender<Vec<u8>>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
 }
 
@@ -835,8 +837,9 @@ impl PtyManager {
         // Only the child keeps the slave open, so the reader sees EOF when it exits.
         drop(pair.slave);
         let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-        let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        let mut writer = pair.master.take_writer().map_err(|e| e.to_string())?;
         let killer = child.clone_killer();
+        let (write_tx, write_rx) = std::sync::mpsc::channel::<Vec<u8>>();
         let pid = child.process_id();
 
         let session = Arc::new(PtySession {
@@ -852,7 +855,7 @@ impl PtyManager {
                 has_output: false,
             }),
             master: Mutex::new(pair.master),
-            writer: Mutex::new(writer),
+            writer: Mutex::new(write_tx),
             killer: Mutex::new(killer),
         });
         self.inner
@@ -860,6 +863,21 @@ impl PtyManager {
             .lock()
             .insert(opts.id.clone(), session.clone());
 
+        // Writer thread: ends when the session (its sender) is dropped or the pty closes.
+        std::thread::Builder::new()
+            .name(format!("pty-write-{}", opts.id))
+            .spawn(move || {
+                for bytes in write_rx {
+                    if writer
+                        .write_all(&bytes)
+                        .and_then(|_| writer.flush())
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
         let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
         // Reader thread: output → owner/broadcast sinks.
         {
@@ -966,8 +984,7 @@ impl PtyManager {
         let Some(s) = self.get(id) else {
             return PtyResult::err(format!("no pty: {id}"));
         };
-        let mut w = s.writer.lock();
-        match w.write_all(data.as_bytes()).and_then(|_| w.flush()) {
+        match s.writer.lock().send(data.as_bytes().to_vec()) {
             Ok(()) => PtyResult::ok(),
             Err(e) => PtyResult::err(e.to_string()),
         }
@@ -1002,20 +1019,14 @@ impl PtyManager {
     }
 
     pub fn kill(&self, id: &str) -> PtyResult {
-        let Some(s) = self.get(id) else {
-            return PtyResult::err(format!("no pty: {id}"));
-        };
         // Removed BEFORE signalling (the original deletes right after `proc.kill()`,
         // which is equivalent single-threaded): the waiter thread could otherwise see the
-        // session still current and run the natural-exit teardown. On a kill error the
-        // original keeps the session, so it is put back.
-        let mut sessions = self.inner.sessions.lock();
-        sessions.remove(id);
-        if let Err(e) = s.kill_proc() {
-            sessions.insert(id.to_string(), s);
-            return PtyResult::err(e);
-        }
-        drop(sessions);
+        // session still current and run the natural-exit teardown. node-pty's `kill()`
+        // swallows its own errors (a process already gone), so this never fails.
+        let Some(s) = self.inner.sessions.lock().remove(id) else {
+            return PtyResult::err(format!("no pty: {id}"));
+        };
+        let _ = s.kill_proc();
         ensure_killed(s.pid_i32(), KILL_GRACE_MS);
         PtyResult::ok()
     }
@@ -1077,8 +1088,9 @@ impl PtyManager {
     }
 }
 
-/// Wait for the child; `(exit_code, signal)` as node-pty reports them (a signal death
-/// has exit code 0 and the signal number).
+/// Wait for the child; `(exit_code, signal)` as node-pty reports them: on unix a signal
+/// death is code 0 + the signal number and a normal exit is the code + signal 0; on
+/// Windows (conpty) only the code, `signal` undefined.
 fn wait_child(child: &mut Box<dyn Child + Send + Sync>) -> (i32, Option<i32>) {
     #[cfg(unix)]
     {
@@ -1086,11 +1098,13 @@ fn wait_child(child: &mut Box<dyn Child + Send + Sync>) -> (i32, Option<i32>) {
         let dyn_child: &mut dyn Child = &mut **child;
         if let Some(c) = dyn_child.downcast_mut::<std::process::Child>() {
             return match c.wait() {
+                // node-pty (unix) always reports a number: `signal_code` stays 0 on a
+                // normal exit, `exit_code` stays 0 on a signal death.
                 Ok(st) => match st.signal() {
                     Some(sig) => (0, Some(sig)),
-                    None => (st.code().unwrap_or(0), None),
+                    None => (st.code().unwrap_or(0), Some(0)),
                 },
-                Err(_) => (1, None),
+                Err(_) => (1, Some(0)),
             };
         }
     }
@@ -1418,7 +1432,11 @@ mod tests {
         let (id, code, info) = rx.recv_timeout(T).expect("exit");
         assert_eq!(id, "p1");
         assert_eq!(code, Some(0));
-        assert_eq!(info.signal, None);
+        assert_eq!(
+            info.signal,
+            Some(0),
+            "node-pty reports signal 0 on a clean exit"
+        );
         assert!(info.tail.unwrap().contains("hi"));
         let sent = owner.sent.lock();
         let data: String = sent
@@ -1431,7 +1449,7 @@ mod tests {
             .iter()
             .find(|(c, _)| c == "pty:exit:p1")
             .expect("exit event");
-        assert_eq!(exit.1, json!({ "exitCode": 0, "signal": null }));
+        assert_eq!(exit.1, json!({ "exitCode": 0, "signal": 0 }));
         assert!(other.sent.lock().is_empty(), "owned output must not leak");
         assert!(m.list().is_empty());
         assert_eq!(m.count_by_owner(&owner_ref), 0);
@@ -1505,7 +1523,7 @@ mod tests {
         );
         let (_, code, info) = rx.recv_timeout(T).expect("exit");
         assert_eq!(code, Some(127));
-        assert_eq!(info.signal, None);
+        assert_eq!(info.signal, Some(0));
         assert!(info.tail.unwrap_or_default().contains("command not found"));
     }
 

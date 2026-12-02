@@ -155,7 +155,8 @@ fn extract_from_dir(dir: &str, spawned_at: i64, session_id: Option<&str>) -> Opt
     }
     candidates.sort_by(|a, b| b.1.total_cmp(&a.1));
     let (f, _) = candidates.first()?;
-    let text = std::fs::read_to_string(join(&[dir, f.as_str()])).ok()?;
+    let raw = std::fs::read(join(&[dir, f.as_str()])).ok()?;
+    let text = String::from_utf8_lossy(&raw);
     for line in text.split('\n').rev() {
         let t = line.trim();
         if t.is_empty() {
@@ -164,6 +165,11 @@ fn extract_from_dir(dir: &str, spawned_at: i64, session_id: Option<&str>) -> Opt
         let Ok(rec) = serde_json::from_str::<Value>(t) else {
             continue;
         };
+        // Original bug kept: `rec.type` on a `null` line throws, the outer catch
+        // gives up on the whole transcript.
+        if rec.is_null() {
+            return None;
+        }
         if rec.get("type").and_then(Value::as_str) != Some("assistant") {
             continue;
         }
@@ -175,6 +181,9 @@ fn extract_from_dir(dir: &str, spawned_at: i64, session_id: Option<&str>) -> Opt
             continue;
         };
         for block in content.iter().rev() {
+            if block.is_null() {
+                return None;
+            }
             if block.get("type").and_then(Value::as_str) == Some("text")
                 && let Some(txt) = block.get("text").and_then(Value::as_str)
                 && !txt.trim().is_empty()
@@ -294,6 +303,21 @@ pub fn run_hidden_claude(prompt: &str, opts: HiddenClaudeOptions) -> HiddenClaud
         }
     };
 
+    // node-pty's `write` never blocks the caller: a dedicated thread owns the writer,
+    // so a child that stops reading cannot stall the deadlines below.
+    let (wtx, wrx) = mpsc::channel::<Vec<u8>>();
+    std::thread::spawn(move || {
+        for bytes in wrx {
+            if writer
+                .write_all(&bytes)
+                .and_then(|_| writer.flush())
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+
     let (tx, rx) = mpsc::channel::<Ev>();
     {
         let tx = tx.clone();
@@ -342,16 +366,14 @@ pub fn run_hidden_claude(prompt: &str, opts: HiddenClaudeOptions) -> HiddenClaud
             && now >= d
         {
             enter_deadline = None;
-            let _ = writer.write_all(b"\r").and_then(|_| writer.flush());
+            let _ = wtx.send(b"\r".to_vec());
         }
         let boot_due = boot_deadline.is_some_and(|d| now >= d) || now >= boot_max_deadline;
         if !prompt_sent && boot_due {
             prompt_sent = true;
             boot_deadline = None;
             // Bracketed paste + enter — same mechanism as submitToPty in useHive.ts.
-            let _ = writer
-                .write_all(format!("\x1b[200~{prompt}\x1b[201~").as_bytes())
-                .and_then(|_| writer.flush());
+            let _ = wtx.send(format!("\x1b[200~{prompt}\x1b[201~").into_bytes());
             enter_deadline = Some(now + Duration::from_millis(140));
         }
         if idle_deadline.is_some_and(|d| now >= d) {
@@ -386,7 +408,7 @@ pub fn run_hidden_claude(prompt: &str, opts: HiddenClaudeOptions) -> HiddenClaud
     result
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;

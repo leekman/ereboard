@@ -101,7 +101,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: tokenize_command, infer_agent_provider"]
     fn splits_command_line() {
         let l = launch(Some("claude"), false);
         assert_eq!(l.bin, "claude");
@@ -117,7 +116,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: tokenize_command, infer_agent_provider"]
     fn model_field() {
         let mk = |c: &str| WorkerLaunchOpts {
             request_command: Some(json!(c)),
@@ -132,7 +130,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: auto_mode_flag_for_provider, has_auto_mode_stance"]
     fn auto_mode_flags() {
         let l = launch(Some("claude"), true);
         assert_eq!(l.args, ["--permission-mode", "bypassPermissions"]);
@@ -165,7 +162,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "attend shared-core: normalize_agent_provider, default_command_for_provider"]
     fn provider_resolution() {
         let l = build_worker_launch(WorkerLaunchOpts {
             request_command: Some(json!("my-codex-wrapper")),

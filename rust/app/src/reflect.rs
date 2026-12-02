@@ -250,7 +250,23 @@ fn reflect_now(inner: &Inner, only_id: Option<&str>) -> Vec<ReflectResult> {
     if let Some(only) = only_id.filter(|o| !o.is_empty()) {
         ids.retain(|id| id == only);
     }
-    inner.reflecting.store(true, Ordering::SeqCst);
+    // Test-and-set in one step: the timer thread and a manual IPC call may race here,
+    // where the original's single JS thread could not.
+    if inner
+        .reflecting
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return vec![];
+    }
+    // `finally { this.reflecting = false }`, panics included.
+    struct Release<'a>(&'a std::sync::atomic::AtomicBool);
+    impl Drop for Release<'_> {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::SeqCst);
+        }
+    }
+    let _release = Release(&inner.reflecting);
     let mut results = Vec::new();
     for id in ids {
         let mem = join(&[agents_dir.as_str(), &id, "memory.md"]);
@@ -263,13 +279,19 @@ fn reflect_now(inner: &Inner, only_id: Option<&str>) -> Vec<ReflectResult> {
         if only_id.is_none_or(str::is_empty) && !should_condense(bytes, &mem, &settings) {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(&mem) else {
+        // `readFileSync(mem, 'utf8')` decodes invalid bytes as U+FFFD.
+        let Ok(raw) = std::fs::read(&mem) else {
             continue;
         };
+        let text = String::from_utf8_lossy(&raw).into_owned();
         results.push(condense(inner, &home, &id, &mem, &text, &settings));
     }
-    inner.reflecting.store(false, Ordering::SeqCst);
     results
+}
+
+/// `String(e)` of a thrown `Error`: `Error: <message>`.
+fn js_error(e: &dyn std::fmt::Display) -> String {
+    format!("Error: {e}")
 }
 
 fn should_condense(bytes: u64, mem: &str, s: &ReflectSettings) -> bool {
@@ -279,8 +301,8 @@ fn should_condense(bytes: u64, mem: &str, s: &ReflectSettings) -> bool {
     if bytes as f64 > (BUDGET_BYTES * s.byte_trigger_pct) / 100.0 {
         return true;
     }
-    match std::fs::read_to_string(mem) {
-        Ok(t) => count_sections(&t) > s.section_trigger,
+    match std::fs::read(mem) {
+        Ok(t) => count_sections(&String::from_utf8_lossy(&t)) > s.section_trigger,
         Err(_) => false,
     }
 }
@@ -325,7 +347,7 @@ fn condense(
     if let Err(e) =
         std::fs::create_dir_all(dirname(&backup)).and_then(|_| std::fs::copy(mem, &backup))
     {
-        log_abort(inner, id, "backup-failed", Some(&e.to_string()), None);
+        log_abort(inner, id, "backup-failed", Some(&js_error(&e)), None);
         return result(id, false, "backup-failed", old_bytes, None);
     }
 
@@ -339,7 +361,7 @@ fn condense(
     ) {
         Ok(s) => s,
         Err(e) => {
-            log_abort(inner, id, "summarize-failed", Some(&e), None);
+            log_abort(inner, id, "summarize-failed", Some(&js_error(&e)), None);
             return result(id, false, "summarize-failed", old_bytes, None);
         }
     };
@@ -372,7 +394,7 @@ fn condense(
         let mut extra = Map::new();
         extra.insert("oldBytes".into(), json!(old_bytes));
         extra.insert("newBytes".into(), json!(new_bytes));
-        log_abort(inner, id, "swap-failed", Some(&e.to_string()), Some(extra));
+        log_abort(inner, id, "swap-failed", Some(&js_error(&e)), Some(extra));
         return result(id, false, "swap-failed", old_bytes, Some(new_bytes));
     }
 
@@ -1064,7 +1086,7 @@ mod tests {
         assert_eq!(res[0].reason, "summarize-failed");
         assert_eq!(std::fs::read_to_string(&m).unwrap(), memory(4));
         assert_eq!(log.lock()[0]["kind"], "condense-abort");
-        assert_eq!(log.lock()[0]["detail"], "boom");
+        assert_eq!(log.lock()[0]["detail"], "Error: boom");
         let res = reflector(&home, Some("garbage"), log.clone()).reflect_now(Some("bob"));
         assert_eq!(res[0].reason, "summarize-failed");
         agent(d.path(), "one", "## only\nx\n");
