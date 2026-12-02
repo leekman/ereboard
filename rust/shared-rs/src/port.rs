@@ -27,26 +27,29 @@ pub fn normalize_agent_provider(value: serde_json::Value) -> Result<Option<Strin
 
 /// Port of `providerPreset` (`src/shared/agentProvider.ts:356`).
 pub fn provider_preset(provider: String) -> Result<serde_json::Value, String> {
-    let _ = &provider;
-    unimplemented!("port `providerPreset` from src/shared/agentProvider.ts")
+    let v = match provider.as_str() {
+        "codex" => serde_json::json!({"id":"codex","hiveAware":false,"canReceiveInbox":true,"hookBridge":"codex","positionalInitialPrompt":true}),
+        "gemini" => serde_json::json!({"id":"gemini","hiveAware":false,"canReceiveInbox":true,"bridge":{"kind":"hooks","shim":"gemini"},"initialPromptFlag":"-i"}),
+        "opencode" => serde_json::json!({"id":"opencode","hiveAware":false,"canReceiveInbox":true,"bridge":{"kind":"hooks","shim":"opencode"},"initialPromptFlag":"--prompt"}),
+        "custom" => serde_json::json!({"id":"custom","hiveAware":false,"canReceiveInbox":false}),
+        _ => serde_json::json!({"id":"claude","hiveAware":true,"canReceiveInbox":true}),
+    };
+    Ok(v)
 }
 
 /// Port of `isClaudeProvider` (`src/shared/agentProvider.ts:362`).
 pub fn is_claude_provider(provider: Option<String>) -> Result<bool, String> {
-    let _ = &provider;
-    unimplemented!("port `isClaudeProvider` from src/shared/agentProvider.ts")
+    Ok(provider.as_deref() == Some("claude"))
 }
 
 /// Port of `isHiveAwareProvider` (`src/shared/agentProvider.ts:367`).
 pub fn is_hive_aware_provider(provider: Option<String>) -> Result<bool, String> {
-    let _ = &provider;
-    unimplemented!("port `isHiveAwareProvider` from src/shared/agentProvider.ts")
+    Ok(provider_preset(provider.unwrap_or_else(|| "claude".into()))?["hiveAware"] == true)
 }
 
 /// Port of `canReceiveInbox` (`src/shared/agentProvider.ts:374`).
 pub fn can_receive_inbox(provider: Option<String>) -> Result<bool, String> {
-    let _ = &provider;
-    unimplemented!("port `canReceiveInbox` from src/shared/agentProvider.ts")
+    Ok(provider_preset(provider.unwrap_or_else(|| "claude".into()))?["canReceiveInbox"] == true)
 }
 
 /// Port of `inferAgentProvider` (`src/shared/agentProvider.ts:387`).
@@ -60,8 +63,10 @@ pub fn infer_agent_provider(
 
 /// Port of `bridgeOf` (`src/shared/agentProvider.ts:404`).
 pub fn bridge_of(provider: Option<String>) -> Result<Option<serde_json::Value>, String> {
-    let _ = &provider;
-    unimplemented!("port `bridgeOf` from src/shared/agentProvider.ts")
+    let p = provider_preset(provider.unwrap_or_else(|| "claude".into()))?;
+    if let Some(b) = p.get("bridge") { return Ok(Some(b.clone())); }
+    if let Some(h) = p.get("hookBridge") { return Ok(Some(serde_json::json!({"kind":"hooks","shim":h}))); }
+    Ok(None)
 }
 
 /// Port of `defaultCommandForProvider` (`src/shared/agentProvider.ts:411`).
@@ -118,8 +123,13 @@ pub fn install_info_for_provider(
 
 /// Port of `isDurableRole` (`src/shared/agentRole.ts:12`).
 pub fn is_durable_role(text: Option<String>) -> Result<bool, String> {
-    let _ = &text;
-    unimplemented!("port `isDurableRole` from src/shared/agentRole.ts")
+    let v = text.unwrap_or_default();
+    let v = v.trim();
+    if v.is_empty() { return Ok(false); }
+    let l = v.to_lowercase();
+    let standby = l == "standby" || l.strip_prefix("on").is_some_and(|r| r.starts_with(char::is_whitespace) && r.trim_start() == "standby");
+    let words = ["idle","awaiting","paused","resumed","working","thinking","archived","starting up","reconnecting","reconnecting…","running the floor","a fresh harness"];
+    Ok(!(standby || words.contains(&l.as_str())))
 }
 
 /// Port of `preferredAgentRole` (`src/shared/agentRole.ts:23`).
@@ -128,8 +138,13 @@ pub fn preferred_agent_role(
     fallback: Option<String>,
     is_god: Option<bool>,
 ) -> Result<String, String> {
-    let _ = (&candidate, &fallback, &is_god);
-    unimplemented!("port `preferredAgentRole` from src/shared/agentRole.ts")
+    let incoming = candidate.unwrap_or_default().trim().to_string();
+    let existing = fallback.unwrap_or_default().trim().to_string();
+    if is_durable_role(Some(incoming.clone()))? { return Ok(incoming); }
+    if is_durable_role(Some(existing.clone()))? { return Ok(existing); }
+    if !incoming.is_empty() { return Ok(incoming); }
+    if !existing.is_empty() { return Ok(existing); }
+    Ok(if is_god.unwrap_or(false) { "orchestrator (god)".into() } else { "agent".into() })
 }
 
 /// Port of `roleForHiveSpawn` (`src/shared/agentRole.ts:39`).
@@ -143,8 +158,8 @@ pub fn select_broadcast_targets(
     agents: serde_json::Value,
     from_id: String,
 ) -> Result<Vec<String>, String> {
-    let _ = (&agents, &from_id);
-    unimplemented!("port `selectBroadcastTargets` from src/shared/broadcast.ts")
+    let t = |a: &serde_json::Value, k: &str| a.get(k).is_some_and(|v| !(v.is_null() || v == false || v == 0 || v == ""));
+    Ok(agents.as_object().map(|m| m.iter().filter(|(id, a)| !a.is_null() && **id != from_id && !t(a, "isAssistant") && !t(a, "archived")).map(|(id, _)| id.clone()).collect()).unwrap_or_default())
 }
 
 /// Port of `codexRemoteAliasPath` (`src/shared/codexRemote.ts:24`).
@@ -313,8 +328,8 @@ pub fn format_bytes(n: f64) -> Result<String, String> {
 
 /// Port of `resolveGodName` (`src/shared/godIdentity.ts:17`).
 pub fn resolve_god_name(persisted_name: Option<String>) -> Result<String, String> {
-    let _ = &persisted_name;
-    unimplemented!("port `resolveGodName` from src/shared/godIdentity.ts")
+    let t = persisted_name.map(|s| s.trim().to_string()).unwrap_or_default();
+    Ok(if t.is_empty() { "Durin".into() } else { t })
 }
 
 /// Port of `isSafeRelPath` (`src/shared/hire.ts:184`).
@@ -547,8 +562,13 @@ pub fn merge_task_ledger(
     existing: serde_json::Value,
     incoming: serde_json::Value,
 ) -> Result<Vec<serde_json::Value>, String> {
-    let _ = (&existing, &incoming);
-    unimplemented!("port `mergeTaskLedger` from src/shared/taskLedger.ts")
+    let id_of = |v: &serde_json::Value| v.as_object().and_then(|o| o.get("id")).and_then(|i| i.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
+    let mut by: std::collections::HashMap<String, serde_json::Value> = Default::default();
+    for e in existing.as_array().cloned().unwrap_or_default() { if let Some(id) = id_of(&e) { by.entry(id).or_insert(e); } }
+    Ok(incoming.as_array().cloned().unwrap_or_default().into_iter().map(|e| {
+        let Some(id) = id_of(&e) else { return e };
+        match by.get(&id).and_then(|p| p.as_object()) { Some(p) => { let mut m = p.clone(); for (k, v) in e.as_object().cloned().unwrap_or_default() { m.insert(k, v); } serde_json::Value::Object(m) } None => e }
+    }).collect())
 }
 
 /// Port of `patchTaskInLedger` (`src/shared/taskLedger.ts:80`).
