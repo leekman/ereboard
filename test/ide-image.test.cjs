@@ -21,7 +21,7 @@ const os = require('node:os');
 const path = require('node:path');
 const loadTs = require('./load-ts.cjs');
 
-const { extensionOf, imageMimeForPath, isImagePath, isSvgPath, formatBytes } = loadTs('src/shared/imageTypes.ts');
+const { extensionOf, imageMimeForPath, isImagePath, isSvgPath, formatImageBytes: formatBytes } = loadTs('src/shared/imageTypes.ts');
 const { readFileBinary } = loadTs('src/main/fs.ts');
 const { resolveLocalImageRel, resolveRel } = loadTs('src/renderer/src/markdown/mdLinks.ts');
 

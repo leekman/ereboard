@@ -1,0 +1,50 @@
+# Décisions du portage Rust d'Ereboard
+
+## ADR-001: Tauri 2, renderer React conservé
+Status: accepted (2026-12-02)
+Context: Ereboard est une app Electron : process main Node (~17k lignes), preload (IPC), renderer React (~17k lignes, xterm, Monaco).
+Decision: le backend devient une app Tauri 2 en Rust (`rust/app`). Le renderer React reste tel quel ; le preload est remplacé par un bridge (`src/renderer/src/bridge/`) qui expose la même API `window.cth` / `window.tabBar` au-dessus de l'IPC Tauri.
+Consequences: aucun code UI à réécrire. Une UI 100 % Rust reste possible plus tard, en décision séparée.
+
+## ADR-002: Périmètre
+Status: accepted (2026-12-02)
+Decision: toutes les fonctionnalités de la v0.4.6 sont portées. `tools/` (patchs node-pty postinstall) disparaît avec node-pty. `resources/skills/temporal/when.mjs` est une ressource livrée aux agents et reste en JS.
+
+## ADR-003: Compatibilité libre
+Status: accepted (2026-12-02)
+Context: aucun utilisateur pour l'instant.
+Decision: les formats sur disque (config, SQLite, roster, hive) et le protocole des hooks peuvent changer si ça simplifie le portage. On les garde par défaut, parce que c'est le moins cher, mais rien ne l'impose.
+
+## ADR-004: Niveau d'équivalence
+Status: accepted (2026-12-02)
+Decision: logique pure (`src/shared`, parties pures de `src/main`) : sorties identiques aux cas enregistrés (`rust-anything diff`/`gate`). Effets de bord (pty, git, fs) : mêmes commandes lancées, mêmes fichiers écrits, avec des tests Rust tirés de `test/*.test.cjs`. Les messages d'erreur peuvent différer.
+
+## ADR-005: Espace de travail
+Status: accepted (2026-12-02)
+Decision: branche `feat/rust-port`, worktree `~/code/perso/ereboard-rust`. `main` reste la référence Electron.
+
+## ADR-006: Autonomie
+Status: accepted (2026-12-02)
+Decision: pas de point d'arrêt entre les vagues ; l'utilisateur a délégué le portage complet.
+
+## ADR-007: Bascule
+Status: accepted (2026-12-02)
+Decision: l'app Tauri vit à côté d'Electron jusqu'à la parité ; l'utilisateur décide du switch. Electron reste dans le dépôt comme référence.
+
+## ADR-008: IPC générique par canal
+Status: accepted (2026-12-02)
+Context: 112 handlers `ipcMain` nommés par canal (`pty:spawn`…) ; 5 appels `sendSync`.
+Decision: une seule commande Tauri `ipc(channel, args)` qui dispatche par nom de canal, comme `ipcMain.handle`. Les événements main→renderer gardent leur nom de canal (`emit_to` vers la webview de l'étage). Les `sendSync` passent par un XHR synchrone sur le protocole custom `ereboard-sync://`. L'expéditeur (l'étage) est identifié par le label de la webview (`floor-<id>`).
+Consequences: le preload se traduit mécaniquement ; les noms et payloads IPC restent ceux d'Electron.
+
+## ADR-009: Onglets = multiwebview Tauri
+Status: accepted (2026-12-02)
+Decision: une fenêtre hôte = une `Window` Tauri avec une webview barre d'onglets + une webview par étage (`Window::add_child`, feature `unstable`), comme BaseWindow + WebContentsView.
+
+## ADR-010: Crates
+Status: accepted (2026-12-02)
+Decision: node-pty → `portable-pty` ; better-sqlite3 → `rusqlite` (bundled) ; serveur de hooks (`node:net`) → tokio ; `child_process` git → `std::process::Command` (CLI git, comme l'original) ; crypto → `sha2`/`rand`/`uuid` ; presse-papiers, dialogues, notifications, ouverture externe, login item → plugins Tauri officiels.
+
+## ADR-011: Logique partagée
+Status: accepted (2026-12-02)
+Decision: `src/shared` est porté via rust-anything (`rust/shared-rs`, napi, pour diff/gate). L'app consomme le même `port.rs` via `rust/shared-core` (crate lib pure qui inclut les sources de shared-rs par `#[path]`), pour ne pas lier napi dans le binaire. Le renderer garde ses propres modules TS `src/shared`.
