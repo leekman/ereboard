@@ -78,9 +78,14 @@ if (process.argv[2] === '--finish') {
     };
   };
 
-  const ts = require(require.resolve('typescript', { paths: [root] }));
+  // `typescript` n'expose que des getters : on remplace le module en cache par un
+  // objet qui en hérite et redéfinit `transpileModule`.
+  const tsPath = require.resolve('typescript', { paths: [root] });
+  const ts = require(tsPath);
   const transpile = ts.transpileModule;
-  ts.transpileModule = function (source, options) {
+  const patched = Object.create(ts);
+  require.cache[tsPath].exports = patched;
+  Object.defineProperty(patched, 'transpileModule', { value: function (source, options) {
     const result = transpile.call(this, source, options);
     const file = options && options.fileName ? path.resolve(options.fileName) : byText.get(source);
     const names = file && byFile.get(file);
@@ -91,5 +96,5 @@ if (process.argv[2] === '--finish') {
       result.outputText += `\n;if (global.__captureInputs) {\n${wrap}\n}\n`;
     }
     return result;
-  };
+  } });
 }
