@@ -1,9 +1,7 @@
-//! Port of `src/main/agentKeys.ts`: agent ids repeat across hives (every hive has a
-//! `god`), so app-global stores (config, SQLite, telemetry) key an agent by
-//! `<hiveKey>:<agentId>`.
+//! Port of `src/main/agentKeys.ts`.
 //!
-//! API publique : [`qualify`], [`migrate_paused_agents`], [`paused_agents_of_hive`],
-//! [`with_auto_delivery_paused`], [`rekey_paused_agents`], [`unqualify`], [`Unqualified`].
+//! Agent ids repeat across hives (every hive has a `god`), so app-global stores key an
+//! agent by `<hiveKey>:<agentId>`.
 
 use std::collections::BTreeSet;
 
@@ -12,8 +10,7 @@ pub fn qualify(key: &str, agent_id: &str) -> String {
     format!("{key}:{agent_id}")
 }
 
-/// Qualify every legacy (colon-less) entry with `legacy_key`; entries already qualified
-/// are kept. Sorted, de-duplicated, idempotent.
+/// Qualify every legacy (colon-less) entry with `legacy_key`. Sorted, de-duplicated, idempotent.
 pub fn migrate_paused_agents(list: &[String], legacy_key: &str) -> Vec<String> {
     let mut out = BTreeSet::new();
     for entry in list {
@@ -53,8 +50,7 @@ pub fn with_auto_delivery_paused(
     set.into_iter().collect()
 }
 
-/// The list after a hive changed key (its folder moved): every `old_key:` entry becomes
-/// `new_key:`, the other hives' entries are kept. Sorted, de-duplicated.
+/// The list after a hive changed key. Sorted, de-duplicated.
 pub fn rekey_paused_agents(list: &[String], old_key: &str, new_key: &str) -> Vec<String> {
     let prefix = format!("{old_key}:");
     let out: BTreeSet<String> = list
@@ -67,13 +63,15 @@ pub fn rekey_paused_agents(list: &[String], old_key: &str, new_key: &str) -> Vec
     out.into_iter().collect()
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Split an app-global agent key back into its parts.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Unqualified {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
     pub agent_id: String,
 }
 
-/// Split an app-global agent key back into its parts. A bare id has no `key`.
 pub fn unqualify(k: &str) -> Unqualified {
     match k.find(':') {
         None => Unqualified {
@@ -91,8 +89,8 @@ pub fn unqualify(k: &str) -> Unqualified {
 mod tests {
     use super::*;
 
-    fn v(xs: &[&str]) -> Vec<String> {
-        xs.iter().map(|s| s.to_string()).collect()
+    fn v(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
     }
 
     #[test]
@@ -112,7 +110,7 @@ mod tests {
     }
 
     #[test]
-    fn pause_is_per_hive() {
+    fn pause_of_god_in_a_does_not_touch_b() {
         let list = with_auto_delivery_paused("aaaaaaaa", "god", true, &[]);
         assert_eq!(paused_agents_of_hive("aaaaaaaa", &list), v(&["god"]));
         assert!(paused_agents_of_hive("bbbbbbbb", &list).is_empty());
@@ -120,10 +118,15 @@ mod tests {
     }
 
     #[test]
-    fn rekey_moves_one_hive() {
+    fn rekey() {
         let list = v(&["aaaaaaaa:god", "aaaaaaaa:alice", "bbbbbbbb:god"]);
         let out = rekey_paused_agents(&list, "aaaaaaaa", "cccccccc");
         assert_eq!(out, v(&["bbbbbbbb:god", "cccccccc:alice", "cccccccc:god"]));
+        assert_eq!(
+            paused_agents_of_hive("cccccccc", &out),
+            v(&["alice", "god"])
+        );
+        assert!(paused_agents_of_hive("aaaaaaaa", &out).is_empty());
         assert_eq!(
             rekey_paused_agents(&v(&["bbbbbbbb:x"]), "aaaaaaaa", "cccccccc"),
             v(&["bbbbbbbb:x"])
@@ -136,9 +139,19 @@ mod tests {
 
     #[test]
     fn unqualify_splits() {
-        assert_eq!(unqualify("god").key, None);
-        let u = unqualify("abc:god");
-        assert_eq!(u.key.as_deref(), Some("abc"));
-        assert_eq!(u.agent_id, "god");
+        assert_eq!(
+            unqualify("god"),
+            Unqualified {
+                key: None,
+                agent_id: "god".into()
+            }
+        );
+        assert_eq!(
+            unqualify("k:a:b"),
+            Unqualified {
+                key: Some("k".into()),
+                agent_id: "a:b".into()
+            }
+        );
     }
 }
