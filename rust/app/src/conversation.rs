@@ -80,7 +80,11 @@ pub fn read_conversation(file: &str, offset: i64) -> Option<ConversationChunk> {
     consumed -= tail;
     let body = String::from_utf8_lossy(&text[..last_nl]).into_owned();
     // A throw in the parser is caught by the original: `null`, offset untouched.
-    let items = shared_core::port::parse_transcript_chunk(body).ok()?;
+    let items: Vec<_> = shared_core::port::parse_transcript_chunk(body)
+        .ok()?
+        .into_iter()
+        .map(crate::js_value::strip_undefined)
+        .collect();
     Some(chunk(items, start + consumed, reset, truncated))
 }
 

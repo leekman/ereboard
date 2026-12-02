@@ -73,13 +73,7 @@ static UNSAFE_BIN: LazyLock<Regex> =
 fn install_info(provider: &str, platform: &str) -> ProviderInstallInfo {
     shared_core::port::install_info_for_provider(provider.to_string(), Some(platform.to_string()))
         .ok()
-        .map(|mut v| {
-            // shared-core encodes JS `undefined` fields as `{"$undefined":true}`: drop them.
-            if let Some(o) = v.as_object_mut() {
-                o.retain(|_, f| !shared_core::js::is_undefined(f));
-            }
-            v
-        })
+        .map(crate::js_value::strip_undefined)
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_default()
 }
