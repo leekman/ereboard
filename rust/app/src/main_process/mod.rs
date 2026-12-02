@@ -224,6 +224,7 @@ pub fn boot(app: &AppHandle) -> anyhow::Result<()> {
     if let Err(e) = state::PERSIST.lock().open() {
         log::error!("[db] open failed: {e}");
     }
+    ensure_default_setup();
     ipc_config::migrate_agent_keyed_stores();
     // PTY output routing (a hive's god goes to its own floors only) and the exit
     // lifecycle, before any PTY can start.
@@ -455,5 +456,47 @@ mod tests {
         assert_eq!(route("team:write"), Some(Section::Team));
         assert_eq!(route("git:checkout"), Some(Section::Fs));
         assert_eq!(route("floor:release"), Some(Section::Floors));
+    }
+}
+
+/// No onboarding wizard (Ereboard is for developers): the first launch writes the
+/// defaults the wizard used to ask for. The hive home is `~/ereboard-rs/hive`;
+/// the god's engine stays the config default (claude); repos are picked per floor.
+fn ensure_default_setup() {
+    let cfg = crate::config::read_config();
+    let mut patch = serde_json::Map::new();
+    if !cfg.onboarding_complete {
+        patch.insert("onboardingComplete".into(), Value::Bool(true));
+        patch.insert("audience".into(), Value::String("technical".into()));
+    }
+    if cfg
+        .harness_home
+        .as_deref()
+        .is_none_or(|h| h.trim().is_empty())
+    {
+        let home = default_harness_home();
+        let made = crate::config::ensure_harness_home(&home);
+        if made.ok {
+            patch.insert("harnessHome".into(), Value::String(home));
+        } else {
+            log::error!("[setup] cannot create {home}: {:?}", made.error);
+        }
+    }
+    if !patch.is_empty()
+        && let Err(e) = crate::config::write_config(&patch)
+    {
+        log::error!("[setup] cannot write the default config: {e}");
+    }
+}
+
+fn default_harness_home() -> String {
+    crate::path_util::join(&[state::harness_parent().as_str(), "hive"])
+}
+
+#[cfg(test)]
+mod setup_tests {
+    #[test]
+    fn default_home_sits_in_the_rust_parent() {
+        assert!(super::default_harness_home().ends_with("/ereboard-rs/hive"));
     }
 }

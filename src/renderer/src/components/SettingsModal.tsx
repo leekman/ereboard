@@ -127,12 +127,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     setKeepAwake(next);
     stage({ strongKeepalive: next } as Partial<HarnessConfig>);
   };
-  const [simpleMode, setSimpleMode] = useState<boolean>(cfgX.audience === 'non-technical');
-  const toggleSimpleMode = async () => {
-    const next = !simpleMode;
-    setSimpleMode(next);
-    stage({ audience: next ? 'non-technical' : 'technical' } as Partial<HarnessConfig>);
-  };
   const [autoModeOn, setAutoModeOn] = useState<boolean>(cfgX.autoMode !== false);
   const toggleAutoMode = async () => {
     const next = !autoModeOn;
@@ -431,17 +425,6 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                             </div>
                             <PixelButton variant={keepAwake ? 'primary' : 'secondary'} size="sm" onClick={toggleKeepAwake}>
                               {keepAwake ? t('common.on') : t('common.off')}
-                            </PixelButton>
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>{t('settings.general.simpleMode')}</span>
-                              <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                                {t('settings.general.simpleModeDesc')}
-                              </span>
-                            </div>
-                            <PixelButton variant={simpleMode ? 'primary' : 'secondary'} size="sm" onClick={toggleSimpleMode}>
-                              {simpleMode ? t('common.on') : t('common.off')}
                             </PixelButton>
                           </div>
                         </div>

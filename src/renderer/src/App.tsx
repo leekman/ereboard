@@ -14,7 +14,6 @@ import { KnownTeamCard } from '@/components/KnownTeamCard';
 import { scopeLabel, showsKnownTeams, type Subproject } from '@/components/scopeFlow';
 import { loadFloorScope } from '@/store/scopeActions';
 import { GodBooting } from '@/components/GodBooting';
-import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { HivePicker } from '@/components/HivePicker';
 import { useOpenQuestionCount } from '@/components/ConversationView';
 import { FloorRepoPicker } from '@/components/FloorRepoPicker';
@@ -261,10 +260,6 @@ export function App() {
 
   if (!config) {
     return <div style={{ width: '100vw', height: '100vh', background: 'var(--cth-cream-100)' }} />;
-  }
-
-  if (!config.onboardingComplete) {
-    return <OnboardingWizard onComplete={(next) => { setConfig(next); }} />;
   }
 
   // One window = one repo, and the repo picks its harness: a window not bound

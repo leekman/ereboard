@@ -213,25 +213,6 @@ export function modelProvidersForAgent(isGod = false) {
   );
 }
 
-/** The onboarding engine step's two groups (issue #355). Hiding inbox-less
- *  engines there read as "this engine isn't supported at all", when the truth is
- *  narrower: a print-mode / bridge-less CLI can be HIRED as a worker but cannot
- *  run the orchestrator, because the orchestrator must drain hive mail. So the step now
- *  shows those engines too, as disabled workers-only rows — same god-eligible
- *  set as `modelProvidersForAgent(true)` for the selectable group, and every
- *  other preset except `custom` (bring-your-own command, not an engine) in the
- *  disabled group. */
-export function onboardingEngineChoices(): {
-  eligible: AgentProviderPreset[];
-  workersOnly: AgentProviderPreset[];
-} {
-  const eligible = modelProvidersForAgent(true);
-  const workersOnly = AGENT_PROVIDER_PRESETS.filter(
-    (preset) => preset.id !== 'custom' && !eligible.includes(preset)
-  );
-  return { eligible, workersOnly };
-}
-
 /** Native <select> values must carry both provider and model because each
  *  provider has its own "default" option and model namespace. */
 export function encodeProviderModel(provider: AgentProvider, model?: string): string {
