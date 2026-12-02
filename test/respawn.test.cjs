@@ -119,10 +119,38 @@ test('respawnTarget: sous-dossier disparu du dépôt -> ré-isolé à la racine,
   assert.deepEqual(r, { cwd: '/code/app', isolate: true, workdir: undefined });
 });
 
-test('respawnTarget: branche absente du dépôt de l\'étage (agent d\'un autre dépôt) -> pas de ré-isolation', async () => {
+test('respawnTarget: branche absente, agent d\'un autre dépôt -> ré-isolé depuis son propre dossier', async () => {
   const a = { id: 'balin-1', cwd: '/code/other', worktreePath: '/h/worktrees/balin-1' };
   const r = await respawnTarget(a, { cwd: '/code/other', note: 'worktree-gone' }, '/code/app', respawnProbes([], []));
-  assert.deepEqual(r, { cwd: '/code/other', isolate: false, workdir: undefined });
+  assert.deepEqual(r, { cwd: '/code/other', isolate: true, workdir: undefined });
+});
+
+test('respawnTarget: branche purgée aussi, repli sur le dépôt de l\'étage -> worktree neuf au même sous-dossier', async () => {
+  const a = { id: 'balin-1', cwd: '/h/worktrees/balin-1/pkg', worktreePath: '/h/worktrees/balin-1', workdir: 'pkg' };
+  const r = await respawnTarget(a, { cwd: '/code/app', note: 'worktree-gone' }, '/code/app',
+    respawnProbes(['/code/app/pkg'], []));
+  assert.deepEqual(r, { cwd: '/code/app/pkg', isolate: true, workdir: 'pkg' });
+});
+
+const { recoverLostWorktree } = loadTs('src/renderer/src/store/respawn.ts');
+
+test('recoverLostWorktree: cwd dans worktrees/<id>/sous-dossier -> worktreePath + workdir reconstruits', () => {
+  const r = recoverLostWorktree({ id: 'gegen-x1', cwd: '/h/g/worktrees/gegen-x1/packages/services/gegen' });
+  assert.deepEqual([r.worktreePath, r.workdir], ['/h/g/worktrees/gegen-x1', 'packages/services/gegen']);
+});
+
+test('recoverLostWorktree: cwd = racine du worktree -> sans workdir', () => {
+  const r = recoverLostWorktree({ id: 'gegen-x1', cwd: '/h/g/worktrees/gegen-x1' });
+  assert.deepEqual([r.worktreePath, r.workdir], ['/h/g/worktrees/gegen-x1', undefined]);
+});
+
+test('recoverLostWorktree: worktreePath présent, cwd hors worktrees, ou autre id -> inchangé', () => {
+  const kept = { id: 'a', cwd: '/h/worktrees/a/p', worktreePath: '/h/worktrees/a' };
+  assert.equal(recoverLostWorktree(kept), kept);
+  const plain = { id: 'a', cwd: '/code/app' };
+  assert.equal(recoverLostWorktree(plain), plain);
+  const prefix = { id: 'a', cwd: '/h/worktrees/ab/p' };
+  assert.equal(recoverLostWorktree(prefix), prefix);
 });
 
 test('respawnTarget: agent jamais isolé -> inchangé', async () => {

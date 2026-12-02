@@ -61,12 +61,29 @@ const defaultRespawnProbes: RespawnProbes = {
   }
 };
 
+/** Un agent isolé dont le worktree a été perdu par une ancienne relance : son
+ *  `worktreePath` et son `workdir` ont disparu, mais son `cwd` pointe encore dans
+ *  `…/worktrees/<id>/…`. On les reconstruit depuis ce chemin pour qu'il soit
+ *  ré-isolé au lieu de tourner dans le dépôt de l'utilisateur. */
+export function recoverLostWorktree<T extends { id: string; cwd: string; worktreePath?: string; workdir?: string }>(a: T): T {
+  if (a.worktreePath || !a.cwd) return a;
+  const marker = `/worktrees/${a.id.replace(/[^A-Za-z0-9._-]/g, '-')}`;
+  const i = a.cwd.indexOf(marker);
+  if (i < 0) return a;
+  const end = i + marker.length;
+  if (end < a.cwd.length && a.cwd[end] !== '/') return a;
+  const rest = a.cwd.slice(end).replace(/^\/+|\/+$/g, '');
+  return { ...a, worktreePath: a.cwd.slice(0, end), workdir: a.workdir ?? (rest || undefined) };
+}
+
 /** Où et comment relancer, une fois le cwd résolu. Worktree vivant (ou agent
  *  jamais isolé) : on y rentre tel quel. Worktree supprimé (à la main ou depuis
- *  Réglages → Stockage) : on ré-isole depuis le dépôt de l'étage, au même
- *  sous-dossier s'il existe, mais seulement si la branche `agent/<id>` y est —
- *  c'est la preuve que l'agent venait de ce dépôt. Le main recrée alors le
- *  worktree au même chemin sur cette branche : commits et session conservés. */
+ *  Réglages → Stockage) : l'agent est TOUJOURS ré-isolé, jamais lâché dans le
+ *  dépôt de l'utilisateur. Si sa branche `agent/<id>` est dans le dépôt de l'étage
+ *  (ou s'il n'a plus d'autre dossier que celui-ci), on part de ce dépôt, au même
+ *  sous-dossier s'il existe ; le main reprend la branche (commits conservés) ou en
+ *  crée une neuve. Sinon (agent d'un autre dépôt), on isole depuis son propre
+ *  dossier. */
 export async function respawnTarget(
   a: { workdir?: string; worktreePath?: string },
   resolved: { cwd: string; note?: RestoreNote },
@@ -74,8 +91,11 @@ export async function respawnTarget(
   probes: RespawnProbes = defaultRespawnProbes
 ): Promise<{ cwd: string; isolate: boolean; workdir: string | undefined }> {
   const keep = { cwd: resolved.cwd, isolate: false, workdir: a.workdir };
-  if (resolved.note !== 'worktree-gone' || !floorRepo || !a.worktreePath) return keep;
-  if (!(await probes.hasBranch(floorRepo, agentBranchFor(a.worktreePath)))) return keep;
+  if (resolved.note !== 'worktree-gone' || !a.worktreePath) return keep;
+  const fromFloor = !!floorRepo && (
+    resolved.cwd === floorRepo || await probes.hasBranch(floorRepo, agentBranchFor(a.worktreePath))
+  );
+  if (!fromFloor || !floorRepo) return { cwd: resolved.cwd, isolate: true, workdir: undefined };
   if (a.workdir) {
     const sub = joinPath(floorRepo, a.workdir);
     if (await probes.isDir(sub)) return { cwd: sub, isolate: true, workdir: a.workdir };
@@ -125,9 +145,10 @@ export async function resolveRestoreCwd(
  *  l'agent retourné. `error` contient « already exists » quand un PTY du même id
  *  tourne déjà. */
 export async function respawnAgent(
-  a: PersistedAgent,
+  saved: PersistedAgent,
   config: HarnessConfig | null
 ): Promise<{ agent: Agent | null; error?: string; fresh?: boolean; note?: string }> {
+  const a = recoverLostWorktree(saved);
   try {
     const provider = inferAgentProvider(a.command, a.provider);
     const command = (a.command ?? '').trim() || (config ? buildSpawnCommand(config, a.model, provider) : '');
