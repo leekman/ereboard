@@ -1,0 +1,20 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from './electron';
+import type { TabBarState } from '@shared/tabs';
+
+const tabBar = {
+  onState(cb: (s: TabBarState) => void): () => void {
+    const handler = (_e: IpcRendererEvent, s: TabBarState): void => cb(s);
+    ipcRenderer.on('tabs:state', handler);
+    return () => { ipcRenderer.removeListener('tabs:state', handler); };
+  },
+  activate: (id: number): void => ipcRenderer.send('tabs:activate', id),
+  close: (id: number): void => ipcRenderer.send('tabs:close', id),
+  newTab: (): void => ipcRenderer.send('tabs:new'),
+  contextMenu: (id: number): void => ipcRenderer.send('tabs:contextMenu', id),
+  dragEnd: (id: number, screenX: number, screenY: number): void =>
+    ipcRenderer.send('tabs:dragEnd', id, screenX, screenY)
+};
+
+export type TabBarApi = typeof tabBar;
+
+contextBridge.exposeInMainWorld('tabBar', tabBar);

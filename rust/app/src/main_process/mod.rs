@@ -14,16 +14,12 @@ pub fn boot(app: &AppHandle) -> anyhow::Result<()> {
 
 /// `ipcMain.handle` / `ipcMain.on` channels. `None` = no such channel.
 pub async fn handle(ctx: &Ctx, channel: &str, args: Vec<Value>) -> Option<IpcResult> {
-    let _ = (ctx, args);
-    match channel {
-        _ => None,
-    }
+    let _ = (ctx, channel, args);
+    None
 }
 
 /// `ipcMain.on(channel, (e) => { e.returnValue = ... })` for `sendSync`.
 pub fn handle_sync<R: Runtime>(app: &AppHandle<R>, label: &str, channel: &str) -> Value {
-    let _ = (app, label);
-    match channel {
-        _ => Value::Null,
-    }
+    let _ = (app, label, channel);
+    Value::Null
 }

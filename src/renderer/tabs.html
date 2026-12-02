@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>Ereboard tabs</title>
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' blob:;" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost ereboard-sync: http://ereboard-sync.localhost ws://localhost:5173; media-src 'self' blob:;" />
   </head>
   <body>
     <div id="root"></div>

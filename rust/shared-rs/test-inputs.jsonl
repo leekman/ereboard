@@ -1,0 +1,845 @@
+{"fn":"isDurableRole","args":["on standby"]}
+{"fn":"isDurableRole","args":["standby"]}
+{"fn":"isDurableRole","args":["idle"]}
+{"fn":"isDurableRole","args":["awaiting"]}
+{"fn":"isDurableRole","args":["a fresh harness"]}
+{"fn":"isDurableRole","args":["reconnecting…"]}
+{"fn":"isDurableRole","args":[""]}
+{"fn":"isDurableRole","args":["Head of Marketing — owns marketing-control-room"]}
+{"fn":"preferredAgentRole","args":["on standby","Head of Marketing — owns marketing-control-room and coordinates structured marketing work across the portfolio."]}
+{"fn":"preferredAgentRole","args":["Head of Marketing — owns marketing-control-room and coordinates structured marketing work across the portfolio.","on standby"]}
+{"fn":"preferredAgentRole","args":["on standby","idle",true]}
+{"fn":"preferredAgentRole","args":[{"$undefined":true},{"$undefined":true},true]}
+{"fn":"roleForHiveSpawn","args":[{"description":"on standby"}]}
+{"fn":"roleForHiveSpawn","args":[{"description":"SRT product steward — owns marketing execution"}]}
+{"fn":"roleForHiveSpawn","args":[{"description":"on standby","isGod":true}]}
+{"fn":"isAgentProvider","args":["kimi"]}
+{"fn":"isAgentProvider","args":["qwen"]}
+{"fn":"isAgentProvider","args":["crush"]}
+{"fn":"isAgentProvider","args":["pi"]}
+{"fn":"isAgentProvider","args":["copilot"]}
+{"fn":"isAgentProvider","args":["cursor"]}
+{"fn":"isAgentProvider","args":["antigravity"]}
+{"fn":"isAgentProvider","args":["grok"]}
+{"fn":"inferAgentProvider","args":["agy"]}
+{"fn":"inferAgentProvider","args":["cursor-agent"]}
+{"fn":"inferAgentProvider","args":["agent"]}
+{"fn":"inferAgentProvider","args":["kimi"]}
+{"fn":"inferAgentProvider","args":["qwen"]}
+{"fn":"inferAgentProvider","args":["crush"]}
+{"fn":"inferAgentProvider","args":["pi"]}
+{"fn":"inferAgentProvider","args":["copilot"]}
+{"fn":"inferAgentProvider","args":["grok"]}
+{"fn":"inferAgentProvider","args":["codex"]}
+{"fn":"providerPreset","args":["codex"]}
+{"fn":"codexRemoteAliasPath","args":["/very/long/hive/agent/.codex","dev-1","/tmp"]}
+{"fn":"codexRemoteAliasPath","args":["/very/long/hive/agent/.codex","dev-2","/tmp"]}
+{"fn":"codexRemoteEndpoint","args":["/tmp/9ab0016d"]}
+{"fn":"codexRemoteAliasPath","args":["/Users/vyapakgoyal/Documents/HarnessAgents/hive/agents/dev2-mrxb3l43/.codex","dev2-mrxb3l43"]}
+{"fn":"codexRemoteAliasPath","args":["/h/.codex","a","/var/folders/v6/9f10q5d148z7bxdzhr22xl7r0000gn/T/ereboard-codex"]}
+{"fn":"codexRemoteSocketFits","args":["/var/folders/v6/9f10q5d148z7bxdzhr22xl7r0000gn/T/ereboard-codex/c9949f9f"]}
+{"fn":"codexRemoteAliasPath","args":["/h/.codex","a"]}
+{"fn":"codexRemoteSocketFits","args":["/tmp/mdc/c9949f9f"]}
+{"fn":"withCodexRemoteArgs","args":[["--model","gpt-5.6-sol","hello"],"unix:///tmp/ereboard-codex/a/app-server-control/app-server-control.sock"]}
+{"fn":"withCodexRemoteArgs","args":[["resume","session-id","--model","gpt-5.6-sol"],"unix:///tmp/ereboard-codex/a/app-server-control/app-server-control.sock"]}
+{"fn":"withCodexRemoteArgs","args":[["--remote","unix:///tmp/ereboard-codex/a/app-server-control/app-server-control.sock","resume"],"unix:///tmp/ereboard-codex/a/app-server-control/app-server-control.sock"]}
+{"fn":"selectBroadcastTargets","args":[{"durin":{},"dev1":{},"oin":{},"prep":{"isAssistant":true},"thrain":{"archived":true}},"durin"]}
+{"fn":"selectBroadcastTargets","args":[{"solo":{}},"solo"]}
+{"fn":"selectBroadcastTargets","args":[{"dev1":{},"ghost":{"$undefined":true}},"durin"]}
+{"fn":"preferredAgentRole","args":[{"$undefined":true},{"$undefined":true},false]}
+{"fn":"isClaudeProvider","args":["claude"]}
+{"fn":"isHiveAwareProvider","args":["claude"]}
+{"fn":"installInfoForProvider","args":["claude"]}
+{"fn":"installInfoForProvider","args":["codex"]}
+{"fn":"installInfoForProvider","args":["gemini"]}
+{"fn":"installInfoForProvider","args":["opencode"]}
+{"fn":"defaultMcpDefaults","args":[]}
+{"fn":"installInfoForProvider","args":["codex","linux"]}
+{"fn":"installInfoForProvider","args":["claude","linux"]}
+{"fn":"installInfoForProvider","args":["claude","win32"]}
+{"fn":"installInfoForProvider","args":["codex","win32"]}
+{"fn":"normalizeAgentProvider","args":[{"$undefined":true}]}
+{"fn":"inferAgentProvider","args":["claude;rest",{"$undefined":true}]}
+{"fn":"tokenizeCommand","args":["claude;rest"]}
+{"fn":"autoModeFlagForProvider","args":["codex"]}
+{"fn":"isAgentProvider","args":["claude"]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"packages/b"}]}
+{"fn":"isSafeRelPath","args":["packages/a"]}
+{"fn":"isSafeRelPath","args":["../other"]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"user\",\"uuid\":\"u1\",\"message\":{\"role\":\"user\",\"content\":\"Fix the tests\"}}\n{\"type\":\"assistant\",\"uuid\":\"a1\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Looking.\"},{\"type\":\"tool_use\",\"id\":\"tu1\",\"name\":\"Bash\",\"input\":{\"command\":\"npm test\"}}]}}\n{\"type\":\"user\",\"uuid\":\"u2\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"tu1\",\"content\":\"all good\"}]}}\n"]}
+{"fn":"foldConversation","args":[[],[{"kind":"user","id":"u1","ts":{"$undefined":true},"text":"Fix the tests"},{"kind":"assistant","id":"a1:0","ts":{"$undefined":true},"text":"Looking."},{"kind":"tool","id":"tu1","ts":{"$undefined":true},"name":"Bash","summary":"npm test","input":"$ npm test"},{"kind":"toolResult","toolUseId":"tu1","text":"all good","isError":false}]]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"assistant\",\"uuid\":\"a1\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"tu9\",\"name\":\"Read\",\"input\":{\"file_path\":\"/x/y.ts\"}}]}}\n"]}
+{"fn":"foldConversation","args":[[],[{"kind":"tool","id":"tu9","ts":{"$undefined":true},"name":"Read","summary":"/x/y.ts","input":"{\n  \"file_path\": \"/x/y.ts\"\n}"}]]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"user\",\"uuid\":\"u3\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"tu9\",\"content\":[{\"type\":\"text\",\"text\":\"boom\"}],\"is_error\":true}]}}\n"]}
+{"fn":"effortLevelsFor","args":["claude"]}
+{"fn":"foldConversation","args":[[{"kind":"tool","id":"tu9","ts":{"$undefined":true},"name":"Read","summary":"/x/y.ts","input":"{\n  \"file_path\": \"/x/y.ts\"\n}"}],[{"kind":"toolResult","toolUseId":"tu9","text":"boom","isError":true}]]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"user\",\"uuid\":\"m\",\"message\":{\"role\":\"user\",\"content\":\"caveat\"},\"isMeta\":true}\n{\"type\":\"user\",\"uuid\":\"s\",\"message\":{\"role\":\"user\",\"content\":\"subagent prompt\"},\"isSidechain\":true}\n{\"type\":\"user\",\"uuid\":\"r\",\"message\":{\"role\":\"user\",\"content\":\"<system-reminder>x</system-reminder>\"}}\n{\"type\":\"user\",\"uuid\":\"o\",\"message\":{\"role\":\"user\",\"content\":\"<local-command-stdout>done</local-command-stdout>\"}}\n{\"type\":\"user\",\"uuid\":\"c\",\"message\":{\"role\":\"user\",\"content\":\"<command-name>/clear</command-name>\\n<command-message>clear</command-message>\\n<command-args></command-args>\"}}\n{\"type\":\"summary\",\"summary\":\"x\"}\n\"not an object\"\n{torn"]}
+{"fn":"effortLevelsFor","args":["codex"]}
+{"fn":"effortLevelsFor","args":["opencode"]}
+{"fn":"effortLevelsFor","args":["gemini"]}
+{"fn":"effortLevelsFor","args":[{"$undefined":true}]}
+{"fn":"effortFor","args":["codex","max"]}
+{"fn":"effortFor","args":["codex","low"]}
+{"fn":"effortFor","args":["claude","max"]}
+{"fn":"effortFor","args":["opencode","high"]}
+{"fn":"effortFor","args":["claude",{"$undefined":true}]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"user\",\"uuid\":\"u\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"look\"},{\"type\":\"image\",\"source\":{}}]}}\n{\"type\":\"assistant\",\"uuid\":\"a\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"hmm\"}]}}\n"]}
+{"fn":"effortArg","args":["claude","high"]}
+{"fn":"effortArg","args":["codex","max"]}
+{"fn":"effortArg","args":["gemini","high"]}
+{"fn":"providerPreset","args":["claude"]}
+{"fn":"effortArg","args":["claude","xhigh"]}
+{"fn":"effortArg","args":["codex","high"]}
+{"fn":"effortArg","args":["claude","low"]}
+{"fn":"effortArg","args":["claude",{"$undefined":true}]}
+{"fn":"providerPreset","args":["opencode"]}
+{"fn":"effortArg","args":["opencode","high"]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"user\",\"uuid\":\"u1\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}"]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Fili","effort":"high"}]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"user\",\"uuid\":\"u2\",\"message\":{\"role\":\"user\",\"content\":\"world\"}}"]}
+{"fn":"isEffortLevel","args":["high"]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Fili"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Fili","effort":"turbo"}]}
+{"fn":"isEffortLevel","args":["turbo"]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"user\",\"uuid\":\"u3\",\"message\":{\"role\":\"user\",\"content\":\"new\"}}"]}
+{"fn":"foldConversation","args":[[],[{"kind":"user","id":"u0","text":"x"},{"kind":"user","id":"u1","text":"x"},{"kind":"user","id":"u2","text":"x"},{"kind":"user","id":"u3","text":"x"},{"kind":"user","id":"u4","text":"x"},{"kind":"user","id":"u5","text":"x"},{"kind":"user","id":"u6","text":"x"},{"kind":"user","id":"u7","text":"x"},{"kind":"user","id":"u8","text":"x"},{"kind":"user","id":"u9","text":"x"},{"kind":"user","id":"u10","text":"x"},{"kind":"user","id":"u11","text":"x"},{"kind":"user","id":"u12","text":"x"},{"kind":"user","id":"u13","text":"x"},{"kind":"user","id":"u14","text":"x"},{"kind":"user","id":"u15","text":"x"},{"kind":"user","id":"u16","text":"x"},{"kind":"user","id":"u17","text":"x"},{"kind":"user","id":"u18","text":"x"},{"kind":"user","id":"u19","text":"x"},{"kind":"user","id":"u20","text":"x"},{"kind":"user","id":"u21","text":"x"},{"kind":"user","id":"u22","text":"x"},{"kind":"user","id":"u23","text":"x"},{"kind":"user","id":"u24","text":"x"},{"kind":"user","id":"u25","text":"x"},{"kind":"user","id":"u26","text":"x"},{"kind":"user","id":"u27","text":"x"},{"kind":"user","id":"u28","text":"x"},{"kind":"user","id":"u29","text":"x"},{"kind":"user","id":"u30","text":"x"},{"kind":"user","id":"u31","text":"x"},{"kind":"user","id":"u32","text":"x"},{"kind":"user","id":"u33","text":"x"},{"kind":"user","id":"u34","text":"x"},{"kind":"user","id":"u35","text":"x"},{"kind":"user","id":"u36","text":"x"},{"kind":"user","id":"u37","text":"x"},{"kind":"user","id":"u38","text":"x"},{"kind":"user","id":"u39","text":"x"},{"kind":"user","id":"u40","text":"x"},{"kind":"user","id":"u41","text":"x"},{"kind":"user","id":"u42","text":"x"},{"kind":"user","id":"u43","text":"x"},{"kind":"user","id":"u44","text":"x"},{"kind":"user","id":"u45","text":"x"},{"kind":"user","id":"u46","text":"x"},{"kind":"user","id":"u47","text":"x"},{"kind":"user","id":"u48","text":"x"},{"kind":"user","id":"u49","text":"x"},{"kind":"user","id":"u50","text":"x"},{"kind":"user","id":"u51","text":"x"},{"kind":"user","id":"u52","text":"x"},{"kind":"user","id":"u53","text":"x"},{"kind":"user","id":"u54","text":"x"},{"kind":"user","id":"u55","text":"x"},{"kind":"user","id":"u56","text":"x"},{"kind":"user","id":"u57","text":"x"},{"kind":"user","id":"u58","text":"x"},{"kind":"user","id":"u59","text":"x"},{"kind":"user","id":"u60","text":"x"},{"kind":"user","id":"u61","text":"x"},{"kind":"user","id":"u62","text":"x"},{"kind":"user","id":"u63","text":"x"},{"kind":"user","id":"u64","text":"x"},{"kind":"user","id":"u65","text":"x"},{"kind":"user","id":"u66","text":"x"},{"kind":"user","id":"u67","text":"x"},{"kind":"user","id":"u68","text":"x"},{"kind":"user","id":"u69","text":"x"},{"kind":"user","id":"u70","text":"x"},{"kind":"user","id":"u71","text":"x"},{"kind":"user","id":"u72","text":"x"},{"kind":"user","id":"u73","text":"x"},{"kind":"user","id":"u74","text":"x"},{"kind":"user","id":"u75","text":"x"},{"kind":"user","id":"u76","text":"x"},{"kind":"user","id":"u77","text":"x"},{"kind":"user","id":"u78","text":"x"},{"kind":"user","id":"u79","text":"x"},{"kind":"user","id":"u80","text":"x"},{"kind":"user","id":"u81","text":"x"},{"kind":"user","id":"u82","text":"x"},{"kind":"user","id":"u83","text":"x"},{"kind":"user","id":"u84","text":"x"},{"kind":"user","id":"u85","text":"x"},{"kind":"user","id":"u86","text":"x"},{"kind":"user","id":"u87","text":"x"},{"kind":"user","id":"u88","text":"x"},{"kind":"user","id":"u89","text":"x"},{"kind":"user","id":"u90","text":"x"},{"kind":"user","id":"u91","text":"x"},{"kind":"user","id":"u92","text":"x"},{"kind":"user","id":"u93","text":"x"},{"kind":"user","id":"u94","text":"x"},{"kind":"user","id":"u95","text":"x"},{"kind":"user","id":"u96","text":"x"},{"kind":"user","id":"u97","text":"x"},{"kind":"user","id":"u98","text":"x"},{"kind":"user","id":"u99","text":"x"},{"kind":"user","id":"u100","text":"x"},{"kind":"user","id":"u101","text":"x"},{"kind":"user","id":"u102","text":"x"},{"kind":"user","id":"u103","text":"x"},{"kind":"user","id":"u104","text":"x"},{"kind":"user","id":"u105","text":"x"},{"kind":"user","id":"u106","text":"x"},{"kind":"user","id":"u107","text":"x"},{"kind":"user","id":"u108","text":"x"},{"kind":"user","id":"u109","text":"x"},{"kind":"user","id":"u110","text":"x"},{"kind":"user","id":"u111","text":"x"},{"kind":"user","id":"u112","text":"x"},{"kind":"user","id":"u113","text":"x"},{"kind":"user","id":"u114","text":"x"},{"kind":"user","id":"u115","text":"x"},{"kind":"user","id":"u116","text":"x"},{"kind":"user","id":"u117","text":"x"},{"kind":"user","id":"u118","text":"x"},{"kind":"user","id":"u119","text":"x"},{"kind":"user","id":"u120","text":"x"},{"kind":"user","id":"u121","text":"x"},{"kind":"user","id":"u122","text":"x"},{"kind":"user","id":"u123","text":"x"},{"kind":"user","id":"u124","text":"x"},{"kind":"user","id":"u125","text":"x"},{"kind":"user","id":"u126","text":"x"},{"kind":"user","id":"u127","text":"x"},{"kind":"user","id":"u128","text":"x"},{"kind":"user","id":"u129","text":"x"},{"kind":"user","id":"u130","text":"x"},{"kind":"user","id":"u131","text":"x"},{"kind":"user","id":"u132","text":"x"},{"kind":"user","id":"u133","text":"x"},{"kind":"user","id":"u134","text":"x"},{"kind":"user","id":"u135","text":"x"},{"kind":"user","id":"u136","text":"x"},{"kind":"user","id":"u137","text":"x"},{"kind":"user","id":"u138","text":"x"},{"kind":"user","id":"u139","text":"x"},{"kind":"user","id":"u140","text":"x"},{"kind":"user","id":"u141","text":"x"},{"kind":"user","id":"u142","text":"x"},{"kind":"user","id":"u143","text":"x"},{"kind":"user","id":"u144","text":"x"},{"kind":"user","id":"u145","text":"x"},{"kind":"user","id":"u146","text":"x"},{"kind":"user","id":"u147","text":"x"},{"kind":"user","id":"u148","text":"x"},{"kind":"user","id":"u149","text":"x"},{"kind":"user","id":"u150","text":"x"},{"kind":"user","id":"u151","text":"x"},{"kind":"user","id":"u152","text":"x"},{"kind":"user","id":"u153","text":"x"},{"kind":"user","id":"u154","text":"x"},{"kind":"user","id":"u155","text":"x"},{"kind":"user","id":"u156","text":"x"},{"kind":"user","id":"u157","text":"x"},{"kind":"user","id":"u158","text":"x"},{"kind":"user","id":"u159","text":"x"},{"kind":"user","id":"u160","text":"x"},{"kind":"user","id":"u161","text":"x"},{"kind":"user","id":"u162","text":"x"},{"kind":"user","id":"u163","text":"x"},{"kind":"user","id":"u164","text":"x"},{"kind":"user","id":"u165","text":"x"},{"kind":"user","id":"u166","text":"x"},{"kind":"user","id":"u167","text":"x"},{"kind":"user","id":"u168","text":"x"},{"kind":"user","id":"u169","text":"x"},{"kind":"user","id":"u170","text":"x"},{"kind":"user","id":"u171","text":"x"},{"kind":"user","id":"u172","text":"x"},{"kind":"user","id":"u173","text":"x"},{"kind":"user","id":"u174","text":"x"},{"kind":"user","id":"u175","text":"x"},{"kind":"user","id":"u176","text":"x"},{"kind":"user","id":"u177","text":"x"},{"kind":"user","id":"u178","text":"x"},{"kind":"user","id":"u179","text":"x"},{"kind":"user","id":"u180","text":"x"},{"kind":"user","id":"u181","text":"x"},{"kind":"user","id":"u182","text":"x"},{"kind":"user","id":"u183","text":"x"},{"kind":"user","id":"u184","text":"x"},{"kind":"user","id":"u185","text":"x"},{"kind":"user","id":"u186","text":"x"},{"kind":"user","id":"u187","text":"x"},{"kind":"user","id":"u188","text":"x"},{"kind":"user","id":"u189","text":"x"},{"kind":"user","id":"u190","text":"x"},{"kind":"user","id":"u191","text":"x"},{"kind":"user","id":"u192","text":"x"},{"kind":"user","id":"u193","text":"x"},{"kind":"user","id":"u194","text":"x"},{"kind":"user","id":"u195","text":"x"},{"kind":"user","id":"u196","text":"x"},{"kind":"user","id":"u197","text":"x"},{"kind":"user","id":"u198","text":"x"},{"kind":"user","id":"u199","text":"x"},{"kind":"user","id":"u200","text":"x"},{"kind":"user","id":"u201","text":"x"},{"kind":"user","id":"u202","text":"x"},{"kind":"user","id":"u203","text":"x"},{"kind":"user","id":"u204","text":"x"},{"kind":"user","id":"u205","text":"x"},{"kind":"user","id":"u206","text":"x"},{"kind":"user","id":"u207","text":"x"},{"kind":"user","id":"u208","text":"x"},{"kind":"user","id":"u209","text":"x"},{"kind":"user","id":"u210","text":"x"},{"kind":"user","id":"u211","text":"x"},{"kind":"user","id":"u212","text":"x"},{"kind":"user","id":"u213","text":"x"},{"kind":"user","id":"u214","text":"x"},{"kind":"user","id":"u215","text":"x"},{"kind":"user","id":"u216","text":"x"},{"kind":"user","id":"u217","text":"x"},{"kind":"user","id":"u218","text":"x"},{"kind":"user","id":"u219","text":"x"},{"kind":"user","id":"u220","text":"x"},{"kind":"user","id":"u221","text":"x"},{"kind":"user","id":"u222","text":"x"},{"kind":"user","id":"u223","text":"x"},{"kind":"user","id":"u224","text":"x"},{"kind":"user","id":"u225","text":"x"},{"kind":"user","id":"u226","text":"x"},{"kind":"user","id":"u227","text":"x"},{"kind":"user","id":"u228","text":"x"},{"kind":"user","id":"u229","text":"x"},{"kind":"user","id":"u230","text":"x"},{"kind":"user","id":"u231","text":"x"},{"kind":"user","id":"u232","text":"x"},{"kind":"user","id":"u233","text":"x"},{"kind":"user","id":"u234","text":"x"},{"kind":"user","id":"u235","text":"x"},{"kind":"user","id":"u236","text":"x"},{"kind":"user","id":"u237","text":"x"},{"kind":"user","id":"u238","text":"x"},{"kind":"user","id":"u239","text":"x"},{"kind":"user","id":"u240","text":"x"},{"kind":"user","id":"u241","text":"x"},{"kind":"user","id":"u242","text":"x"},{"kind":"user","id":"u243","text":"x"},{"kind":"user","id":"u244","text":"x"},{"kind":"user","id":"u245","text":"x"},{"kind":"user","id":"u246","text":"x"},{"kind":"user","id":"u247","text":"x"},{"kind":"user","id":"u248","text":"x"},{"kind":"user","id":"u249","text":"x"},{"kind":"user","id":"u250","text":"x"},{"kind":"user","id":"u251","text":"x"},{"kind":"user","id":"u252","text":"x"},{"kind":"user","id":"u253","text":"x"},{"kind":"user","id":"u254","text":"x"},{"kind":"user","id":"u255","text":"x"},{"kind":"user","id":"u256","text":"x"},{"kind":"user","id":"u257","text":"x"},{"kind":"user","id":"u258","text":"x"},{"kind":"user","id":"u259","text":"x"},{"kind":"user","id":"u260","text":"x"},{"kind":"user","id":"u261","text":"x"},{"kind":"user","id":"u262","text":"x"},{"kind":"user","id":"u263","text":"x"},{"kind":"user","id":"u264","text":"x"},{"kind":"user","id":"u265","text":"x"},{"kind":"user","id":"u266","text":"x"},{"kind":"user","id":"u267","text":"x"},{"kind":"user","id":"u268","text":"x"},{"kind":"user","id":"u269","text":"x"},{"kind":"user","id":"u270","text":"x"},{"kind":"user","id":"u271","text":"x"},{"kind":"user","id":"u272","text":"x"},{"kind":"user","id":"u273","text":"x"},{"kind":"user","id":"u274","text":"x"},{"kind":"user","id":"u275","text":"x"},{"kind":"user","id":"u276","text":"x"},{"kind":"user","id":"u277","text":"x"},{"kind":"user","id":"u278","text":"x"},{"kind":"user","id":"u279","text":"x"},{"kind":"user","id":"u280","text":"x"},{"kind":"user","id":"u281","text":"x"},{"kind":"user","id":"u282","text":"x"},{"kind":"user","id":"u283","text":"x"},{"kind":"user","id":"u284","text":"x"},{"kind":"user","id":"u285","text":"x"},{"kind":"user","id":"u286","text":"x"},{"kind":"user","id":"u287","text":"x"},{"kind":"user","id":"u288","text":"x"},{"kind":"user","id":"u289","text":"x"},{"kind":"user","id":"u290","text":"x"},{"kind":"user","id":"u291","text":"x"},{"kind":"user","id":"u292","text":"x"},{"kind":"user","id":"u293","text":"x"},{"kind":"user","id":"u294","text":"x"},{"kind":"user","id":"u295","text":"x"},{"kind":"user","id":"u296","text":"x"},{"kind":"user","id":"u297","text":"x"},{"kind":"user","id":"u298","text":"x"},{"kind":"user","id":"u299","text":"x"},{"kind":"user","id":"u300","text":"x"},{"kind":"user","id":"u301","text":"x"},{"kind":"user","id":"u302","text":"x"},{"kind":"user","id":"u303","text":"x"},{"kind":"user","id":"u304","text":"x"},{"kind":"user","id":"u305","text":"x"},{"kind":"user","id":"u306","text":"x"},{"kind":"user","id":"u307","text":"x"},{"kind":"user","id":"u308","text":"x"},{"kind":"user","id":"u309","text":"x"},{"kind":"user","id":"u310","text":"x"},{"kind":"user","id":"u311","text":"x"},{"kind":"user","id":"u312","text":"x"},{"kind":"user","id":"u313","text":"x"},{"kind":"user","id":"u314","text":"x"},{"kind":"user","id":"u315","text":"x"},{"kind":"user","id":"u316","text":"x"},{"kind":"user","id":"u317","text":"x"},{"kind":"user","id":"u318","text":"x"},{"kind":"user","id":"u319","text":"x"},{"kind":"user","id":"u320","text":"x"},{"kind":"user","id":"u321","text":"x"},{"kind":"user","id":"u322","text":"x"},{"kind":"user","id":"u323","text":"x"},{"kind":"user","id":"u324","text":"x"},{"kind":"user","id":"u325","text":"x"},{"kind":"user","id":"u326","text":"x"},{"kind":"user","id":"u327","text":"x"},{"kind":"user","id":"u328","text":"x"},{"kind":"user","id":"u329","text":"x"},{"kind":"user","id":"u330","text":"x"},{"kind":"user","id":"u331","text":"x"},{"kind":"user","id":"u332","text":"x"},{"kind":"user","id":"u333","text":"x"},{"kind":"user","id":"u334","text":"x"},{"kind":"user","id":"u335","text":"x"},{"kind":"user","id":"u336","text":"x"},{"kind":"user","id":"u337","text":"x"},{"kind":"user","id":"u338","text":"x"},{"kind":"user","id":"u339","text":"x"},{"kind":"user","id":"u340","text":"x"},{"kind":"user","id":"u341","text":"x"},{"kind":"user","id":"u342","text":"x"},{"kind":"user","id":"u343","text":"x"},{"kind":"user","id":"u344","text":"x"},{"kind":"user","id":"u345","text":"x"},{"kind":"user","id":"u346","text":"x"},{"kind":"user","id":"u347","text":"x"},{"kind":"user","id":"u348","text":"x"},{"kind":"user","id":"u349","text":"x"},{"kind":"user","id":"u350","text":"x"},{"kind":"user","id":"u351","text":"x"},{"kind":"user","id":"u352","text":"x"},{"kind":"user","id":"u353","text":"x"},{"kind":"user","id":"u354","text":"x"},{"kind":"user","id":"u355","text":"x"},{"kind":"user","id":"u356","text":"x"},{"kind":"user","id":"u357","text":"x"},{"kind":"user","id":"u358","text":"x"},{"kind":"user","id":"u359","text":"x"},{"kind":"user","id":"u360","text":"x"},{"kind":"user","id":"u361","text":"x"},{"kind":"user","id":"u362","text":"x"},{"kind":"user","id":"u363","text":"x"},{"kind":"user","id":"u364","text":"x"},{"kind":"user","id":"u365","text":"x"},{"kind":"user","id":"u366","text":"x"},{"kind":"user","id":"u367","text":"x"},{"kind":"user","id":"u368","text":"x"},{"kind":"user","id":"u369","text":"x"},{"kind":"user","id":"u370","text":"x"},{"kind":"user","id":"u371","text":"x"},{"kind":"user","id":"u372","text":"x"},{"kind":"user","id":"u373","text":"x"},{"kind":"user","id":"u374","text":"x"},{"kind":"user","id":"u375","text":"x"},{"kind":"user","id":"u376","text":"x"},{"kind":"user","id":"u377","text":"x"},{"kind":"user","id":"u378","text":"x"},{"kind":"user","id":"u379","text":"x"},{"kind":"user","id":"u380","text":"x"},{"kind":"user","id":"u381","text":"x"},{"kind":"user","id":"u382","text":"x"},{"kind":"user","id":"u383","text":"x"},{"kind":"user","id":"u384","text":"x"},{"kind":"user","id":"u385","text":"x"},{"kind":"user","id":"u386","text":"x"},{"kind":"user","id":"u387","text":"x"},{"kind":"user","id":"u388","text":"x"},{"kind":"user","id":"u389","text":"x"},{"kind":"user","id":"u390","text":"x"},{"kind":"user","id":"u391","text":"x"},{"kind":"user","id":"u392","text":"x"},{"kind":"user","id":"u393","text":"x"},{"kind":"user","id":"u394","text":"x"},{"kind":"user","id":"u395","text":"x"},{"kind":"user","id":"u396","text":"x"},{"kind":"user","id":"u397","text":"x"},{"kind":"user","id":"u398","text":"x"},{"kind":"user","id":"u399","text":"x"},{"kind":"user","id":"u400","text":"x"},{"kind":"user","id":"u401","text":"x"},{"kind":"user","id":"u402","text":"x"},{"kind":"user","id":"u403","text":"x"},{"kind":"user","id":"u404","text":"x"},{"kind":"user","id":"u405","text":"x"},{"kind":"user","id":"u406","text":"x"},{"kind":"user","id":"u407","text":"x"},{"kind":"user","id":"u408","text":"x"},{"kind":"user","id":"u409","text":"x"},{"kind":"user","id":"u410","text":"x"},{"kind":"user","id":"u411","text":"x"},{"kind":"user","id":"u412","text":"x"},{"kind":"user","id":"u413","text":"x"},{"kind":"user","id":"u414","text":"x"},{"kind":"user","id":"u415","text":"x"},{"kind":"user","id":"u416","text":"x"},{"kind":"user","id":"u417","text":"x"},{"kind":"user","id":"u418","text":"x"},{"kind":"user","id":"u419","text":"x"},{"kind":"user","id":"u420","text":"x"},{"kind":"user","id":"u421","text":"x"},{"kind":"user","id":"u422","text":"x"},{"kind":"user","id":"u423","text":"x"},{"kind":"user","id":"u424","text":"x"},{"kind":"user","id":"u425","text":"x"},{"kind":"user","id":"u426","text":"x"},{"kind":"user","id":"u427","text":"x"},{"kind":"user","id":"u428","text":"x"},{"kind":"user","id":"u429","text":"x"},{"kind":"user","id":"u430","text":"x"},{"kind":"user","id":"u431","text":"x"},{"kind":"user","id":"u432","text":"x"},{"kind":"user","id":"u433","text":"x"},{"kind":"user","id":"u434","text":"x"},{"kind":"user","id":"u435","text":"x"},{"kind":"user","id":"u436","text":"x"},{"kind":"user","id":"u437","text":"x"},{"kind":"user","id":"u438","text":"x"},{"kind":"user","id":"u439","text":"x"},{"kind":"user","id":"u440","text":"x"},{"kind":"user","id":"u441","text":"x"},{"kind":"user","id":"u442","text":"x"},{"kind":"user","id":"u443","text":"x"},{"kind":"user","id":"u444","text":"x"},{"kind":"user","id":"u445","text":"x"},{"kind":"user","id":"u446","text":"x"},{"kind":"user","id":"u447","text":"x"},{"kind":"user","id":"u448","text":"x"},{"kind":"user","id":"u449","text":"x"},{"kind":"user","id":"u450","text":"x"},{"kind":"user","id":"u451","text":"x"},{"kind":"user","id":"u452","text":"x"},{"kind":"user","id":"u453","text":"x"},{"kind":"user","id":"u454","text":"x"},{"kind":"user","id":"u455","text":"x"},{"kind":"user","id":"u456","text":"x"},{"kind":"user","id":"u457","text":"x"},{"kind":"user","id":"u458","text":"x"},{"kind":"user","id":"u459","text":"x"},{"kind":"user","id":"u460","text":"x"},{"kind":"user","id":"u461","text":"x"},{"kind":"user","id":"u462","text":"x"},{"kind":"user","id":"u463","text":"x"},{"kind":"user","id":"u464","text":"x"},{"kind":"user","id":"u465","text":"x"},{"kind":"user","id":"u466","text":"x"},{"kind":"user","id":"u467","text":"x"},{"kind":"user","id":"u468","text":"x"},{"kind":"user","id":"u469","text":"x"},{"kind":"user","id":"u470","text":"x"},{"kind":"user","id":"u471","text":"x"},{"kind":"user","id":"u472","text":"x"},{"kind":"user","id":"u473","text":"x"},{"kind":"user","id":"u474","text":"x"},{"kind":"user","id":"u475","text":"x"},{"kind":"user","id":"u476","text":"x"},{"kind":"user","id":"u477","text":"x"},{"kind":"user","id":"u478","text":"x"},{"kind":"user","id":"u479","text":"x"},{"kind":"user","id":"u480","text":"x"},{"kind":"user","id":"u481","text":"x"},{"kind":"user","id":"u482","text":"x"},{"kind":"user","id":"u483","text":"x"},{"kind":"user","id":"u484","text":"x"},{"kind":"user","id":"u485","text":"x"},{"kind":"user","id":"u486","text":"x"},{"kind":"user","id":"u487","text":"x"},{"kind":"user","id":"u488","text":"x"},{"kind":"user","id":"u489","text":"x"},{"kind":"user","id":"u490","text":"x"},{"kind":"user","id":"u491","text":"x"},{"kind":"user","id":"u492","text":"x"},{"kind":"user","id":"u493","text":"x"},{"kind":"user","id":"u494","text":"x"},{"kind":"user","id":"u495","text":"x"},{"kind":"user","id":"u496","text":"x"},{"kind":"user","id":"u497","text":"x"},{"kind":"user","id":"u498","text":"x"},{"kind":"user","id":"u499","text":"x"},{"kind":"user","id":"u500","text":"x"},{"kind":"user","id":"u501","text":"x"},{"kind":"user","id":"u502","text":"x"},{"kind":"user","id":"u503","text":"x"},{"kind":"user","id":"u504","text":"x"},{"kind":"user","id":"u505","text":"x"},{"kind":"user","id":"u506","text":"x"},{"kind":"user","id":"u507","text":"x"},{"kind":"user","id":"u508","text":"x"},{"kind":"user","id":"u509","text":"x"},{"kind":"user","id":"u510","text":"x"},{"kind":"user","id":"u511","text":"x"},{"kind":"user","id":"u512","text":"x"},{"kind":"user","id":"u513","text":"x"},{"kind":"user","id":"u514","text":"x"},{"kind":"user","id":"u515","text":"x"},{"kind":"user","id":"u516","text":"x"},{"kind":"user","id":"u517","text":"x"},{"kind":"user","id":"u518","text":"x"},{"kind":"user","id":"u519","text":"x"},{"kind":"user","id":"u520","text":"x"},{"kind":"user","id":"u521","text":"x"},{"kind":"user","id":"u522","text":"x"},{"kind":"user","id":"u523","text":"x"},{"kind":"user","id":"u524","text":"x"},{"kind":"user","id":"u525","text":"x"},{"kind":"user","id":"u526","text":"x"},{"kind":"user","id":"u527","text":"x"},{"kind":"user","id":"u528","text":"x"},{"kind":"user","id":"u529","text":"x"},{"kind":"user","id":"u530","text":"x"},{"kind":"user","id":"u531","text":"x"},{"kind":"user","id":"u532","text":"x"},{"kind":"user","id":"u533","text":"x"},{"kind":"user","id":"u534","text":"x"},{"kind":"user","id":"u535","text":"x"},{"kind":"user","id":"u536","text":"x"},{"kind":"user","id":"u537","text":"x"},{"kind":"user","id":"u538","text":"x"},{"kind":"user","id":"u539","text":"x"},{"kind":"user","id":"u540","text":"x"},{"kind":"user","id":"u541","text":"x"},{"kind":"user","id":"u542","text":"x"},{"kind":"user","id":"u543","text":"x"},{"kind":"user","id":"u544","text":"x"},{"kind":"user","id":"u545","text":"x"},{"kind":"user","id":"u546","text":"x"},{"kind":"user","id":"u547","text":"x"},{"kind":"user","id":"u548","text":"x"},{"kind":"user","id":"u549","text":"x"},{"kind":"user","id":"u550","text":"x"},{"kind":"user","id":"u551","text":"x"},{"kind":"user","id":"u552","text":"x"},{"kind":"user","id":"u553","text":"x"},{"kind":"user","id":"u554","text":"x"},{"kind":"user","id":"u555","text":"x"},{"kind":"user","id":"u556","text":"x"},{"kind":"user","id":"u557","text":"x"},{"kind":"user","id":"u558","text":"x"},{"kind":"user","id":"u559","text":"x"},{"kind":"user","id":"u560","text":"x"},{"kind":"user","id":"u561","text":"x"},{"kind":"user","id":"u562","text":"x"},{"kind":"user","id":"u563","text":"x"},{"kind":"user","id":"u564","text":"x"},{"kind":"user","id":"u565","text":"x"},{"kind":"user","id":"u566","text":"x"},{"kind":"user","id":"u567","text":"x"},{"kind":"user","id":"u568","text":"x"},{"kind":"user","id":"u569","text":"x"},{"kind":"user","id":"u570","text":"x"},{"kind":"user","id":"u571","text":"x"},{"kind":"user","id":"u572","text":"x"},{"kind":"user","id":"u573","text":"x"},{"kind":"user","id":"u574","text":"x"},{"kind":"user","id":"u575","text":"x"},{"kind":"user","id":"u576","text":"x"},{"kind":"user","id":"u577","text":"x"},{"kind":"user","id":"u578","text":"x"},{"kind":"user","id":"u579","text":"x"},{"kind":"user","id":"u580","text":"x"},{"kind":"user","id":"u581","text":"x"},{"kind":"user","id":"u582","text":"x"},{"kind":"user","id":"u583","text":"x"},{"kind":"user","id":"u584","text":"x"},{"kind":"user","id":"u585","text":"x"},{"kind":"user","id":"u586","text":"x"},{"kind":"user","id":"u587","text":"x"},{"kind":"user","id":"u588","text":"x"},{"kind":"user","id":"u589","text":"x"},{"kind":"user","id":"u590","text":"x"},{"kind":"user","id":"u591","text":"x"},{"kind":"user","id":"u592","text":"x"},{"kind":"user","id":"u593","text":"x"},{"kind":"user","id":"u594","text":"x"},{"kind":"user","id":"u595","text":"x"},{"kind":"user","id":"u596","text":"x"},{"kind":"user","id":"u597","text":"x"},{"kind":"user","id":"u598","text":"x"},{"kind":"user","id":"u599","text":"x"},{"kind":"user","id":"u600","text":"x"},{"kind":"user","id":"u601","text":"x"},{"kind":"user","id":"u602","text":"x"},{"kind":"user","id":"u603","text":"x"},{"kind":"user","id":"u604","text":"x"},{"kind":"user","id":"u605","text":"x"},{"kind":"user","id":"u606","text":"x"},{"kind":"user","id":"u607","text":"x"},{"kind":"user","id":"u608","text":"x"},{"kind":"user","id":"u609","text":"x"},{"kind":"user","id":"u610","text":"x"},{"kind":"user","id":"u611","text":"x"},{"kind":"user","id":"u612","text":"x"},{"kind":"user","id":"u613","text":"x"},{"kind":"user","id":"u614","text":"x"},{"kind":"user","id":"u615","text":"x"},{"kind":"user","id":"u616","text":"x"},{"kind":"user","id":"u617","text":"x"},{"kind":"user","id":"u618","text":"x"},{"kind":"user","id":"u619","text":"x"},{"kind":"user","id":"u620","text":"x"},{"kind":"user","id":"u621","text":"x"},{"kind":"user","id":"u622","text":"x"},{"kind":"user","id":"u623","text":"x"},{"kind":"user","id":"u624","text":"x"},{"kind":"user","id":"u625","text":"x"},{"kind":"user","id":"u626","text":"x"},{"kind":"user","id":"u627","text":"x"},{"kind":"user","id":"u628","text":"x"},{"kind":"user","id":"u629","text":"x"},{"kind":"user","id":"u630","text":"x"},{"kind":"user","id":"u631","text":"x"},{"kind":"user","id":"u632","text":"x"},{"kind":"user","id":"u633","text":"x"},{"kind":"user","id":"u634","text":"x"},{"kind":"user","id":"u635","text":"x"},{"kind":"user","id":"u636","text":"x"},{"kind":"user","id":"u637","text":"x"},{"kind":"user","id":"u638","text":"x"},{"kind":"user","id":"u639","text":"x"},{"kind":"user","id":"u640","text":"x"},{"kind":"user","id":"u641","text":"x"},{"kind":"user","id":"u642","text":"x"},{"kind":"user","id":"u643","text":"x"},{"kind":"user","id":"u644","text":"x"},{"kind":"user","id":"u645","text":"x"},{"kind":"user","id":"u646","text":"x"},{"kind":"user","id":"u647","text":"x"},{"kind":"user","id":"u648","text":"x"},{"kind":"user","id":"u649","text":"x"},{"kind":"user","id":"u650","text":"x"},{"kind":"user","id":"u651","text":"x"},{"kind":"user","id":"u652","text":"x"},{"kind":"user","id":"u653","text":"x"},{"kind":"user","id":"u654","text":"x"},{"kind":"user","id":"u655","text":"x"},{"kind":"user","id":"u656","text":"x"},{"kind":"user","id":"u657","text":"x"},{"kind":"user","id":"u658","text":"x"},{"kind":"user","id":"u659","text":"x"},{"kind":"user","id":"u660","text":"x"},{"kind":"user","id":"u661","text":"x"},{"kind":"user","id":"u662","text":"x"},{"kind":"user","id":"u663","text":"x"},{"kind":"user","id":"u664","text":"x"},{"kind":"user","id":"u665","text":"x"},{"kind":"user","id":"u666","text":"x"},{"kind":"user","id":"u667","text":"x"},{"kind":"user","id":"u668","text":"x"},{"kind":"user","id":"u669","text":"x"},{"kind":"user","id":"u670","text":"x"},{"kind":"user","id":"u671","text":"x"},{"kind":"user","id":"u672","text":"x"},{"kind":"user","id":"u673","text":"x"},{"kind":"user","id":"u674","text":"x"},{"kind":"user","id":"u675","text":"x"},{"kind":"user","id":"u676","text":"x"},{"kind":"user","id":"u677","text":"x"},{"kind":"user","id":"u678","text":"x"},{"kind":"user","id":"u679","text":"x"},{"kind":"user","id":"u680","text":"x"},{"kind":"user","id":"u681","text":"x"},{"kind":"user","id":"u682","text":"x"},{"kind":"user","id":"u683","text":"x"},{"kind":"user","id":"u684","text":"x"},{"kind":"user","id":"u685","text":"x"},{"kind":"user","id":"u686","text":"x"},{"kind":"user","id":"u687","text":"x"},{"kind":"user","id":"u688","text":"x"},{"kind":"user","id":"u689","text":"x"},{"kind":"user","id":"u690","text":"x"},{"kind":"user","id":"u691","text":"x"},{"kind":"user","id":"u692","text":"x"},{"kind":"user","id":"u693","text":"x"},{"kind":"user","id":"u694","text":"x"},{"kind":"user","id":"u695","text":"x"},{"kind":"user","id":"u696","text":"x"},{"kind":"user","id":"u697","text":"x"},{"kind":"user","id":"u698","text":"x"},{"kind":"user","id":"u699","text":"x"},{"kind":"user","id":"u700","text":"x"},{"kind":"user","id":"u701","text":"x"},{"kind":"user","id":"u702","text":"x"},{"kind":"user","id":"u703","text":"x"},{"kind":"user","id":"u704","text":"x"},{"kind":"user","id":"u705","text":"x"},{"kind":"user","id":"u706","text":"x"},{"kind":"user","id":"u707","text":"x"},{"kind":"user","id":"u708","text":"x"},{"kind":"user","id":"u709","text":"x"},{"kind":"user","id":"u710","text":"x"},{"kind":"user","id":"u711","text":"x"},{"kind":"user","id":"u712","text":"x"},{"kind":"user","id":"u713","text":"x"},{"kind":"user","id":"u714","text":"x"},{"kind":"user","id":"u715","text":"x"},{"kind":"user","id":"u716","text":"x"},{"kind":"user","id":"u717","text":"x"},{"kind":"user","id":"u718","text":"x"},{"kind":"user","id":"u719","text":"x"},{"kind":"user","id":"u720","text":"x"},{"kind":"user","id":"u721","text":"x"},{"kind":"user","id":"u722","text":"x"},{"kind":"user","id":"u723","text":"x"},{"kind":"user","id":"u724","text":"x"},{"kind":"user","id":"u725","text":"x"},{"kind":"user","id":"u726","text":"x"},{"kind":"user","id":"u727","text":"x"},{"kind":"user","id":"u728","text":"x"},{"kind":"user","id":"u729","text":"x"},{"kind":"user","id":"u730","text":"x"},{"kind":"user","id":"u731","text":"x"},{"kind":"user","id":"u732","text":"x"},{"kind":"user","id":"u733","text":"x"},{"kind":"user","id":"u734","text":"x"},{"kind":"user","id":"u735","text":"x"},{"kind":"user","id":"u736","text":"x"},{"kind":"user","id":"u737","text":"x"},{"kind":"user","id":"u738","text":"x"},{"kind":"user","id":"u739","text":"x"},{"kind":"user","id":"u740","text":"x"},{"kind":"user","id":"u741","text":"x"},{"kind":"user","id":"u742","text":"x"},{"kind":"user","id":"u743","text":"x"},{"kind":"user","id":"u744","text":"x"},{"kind":"user","id":"u745","text":"x"},{"kind":"user","id":"u746","text":"x"},{"kind":"user","id":"u747","text":"x"},{"kind":"user","id":"u748","text":"x"},{"kind":"user","id":"u749","text":"x"},{"kind":"user","id":"u750","text":"x"},{"kind":"user","id":"u751","text":"x"},{"kind":"user","id":"u752","text":"x"},{"kind":"user","id":"u753","text":"x"},{"kind":"user","id":"u754","text":"x"},{"kind":"user","id":"u755","text":"x"},{"kind":"user","id":"u756","text":"x"},{"kind":"user","id":"u757","text":"x"},{"kind":"user","id":"u758","text":"x"},{"kind":"user","id":"u759","text":"x"},{"kind":"user","id":"u760","text":"x"},{"kind":"user","id":"u761","text":"x"},{"kind":"user","id":"u762","text":"x"},{"kind":"user","id":"u763","text":"x"},{"kind":"user","id":"u764","text":"x"},{"kind":"user","id":"u765","text":"x"},{"kind":"user","id":"u766","text":"x"},{"kind":"user","id":"u767","text":"x"},{"kind":"user","id":"u768","text":"x"},{"kind":"user","id":"u769","text":"x"},{"kind":"user","id":"u770","text":"x"},{"kind":"user","id":"u771","text":"x"},{"kind":"user","id":"u772","text":"x"},{"kind":"user","id":"u773","text":"x"},{"kind":"user","id":"u774","text":"x"},{"kind":"user","id":"u775","text":"x"},{"kind":"user","id":"u776","text":"x"},{"kind":"user","id":"u777","text":"x"},{"kind":"user","id":"u778","text":"x"},{"kind":"user","id":"u779","text":"x"},{"kind":"user","id":"u780","text":"x"},{"kind":"user","id":"u781","text":"x"},{"kind":"user","id":"u782","text":"x"},{"kind":"user","id":"u783","text":"x"},{"kind":"user","id":"u784","text":"x"},{"kind":"user","id":"u785","text":"x"},{"kind":"user","id":"u786","text":"x"},{"kind":"user","id":"u787","text":"x"},{"kind":"user","id":"u788","text":"x"},{"kind":"user","id":"u789","text":"x"},{"kind":"user","id":"u790","text":"x"},{"kind":"user","id":"u791","text":"x"},{"kind":"user","id":"u792","text":"x"},{"kind":"user","id":"u793","text":"x"},{"kind":"user","id":"u794","text":"x"},{"kind":"user","id":"u795","text":"x"},{"kind":"user","id":"u796","text":"x"},{"kind":"user","id":"u797","text":"x"},{"kind":"user","id":"u798","text":"x"},{"kind":"user","id":"u799","text":"x"},{"kind":"user","id":"u800","text":"x"},{"kind":"user","id":"u801","text":"x"},{"kind":"user","id":"u802","text":"x"},{"kind":"user","id":"u803","text":"x"},{"kind":"user","id":"u804","text":"x"},{"kind":"user","id":"u805","text":"x"},{"kind":"user","id":"u806","text":"x"},{"kind":"user","id":"u807","text":"x"},{"kind":"user","id":"u808","text":"x"},{"kind":"user","id":"u809","text":"x"},{"kind":"user","id":"u810","text":"x"},{"kind":"user","id":"u811","text":"x"},{"kind":"user","id":"u812","text":"x"},{"kind":"user","id":"u813","text":"x"},{"kind":"user","id":"u814","text":"x"},{"kind":"user","id":"u815","text":"x"},{"kind":"user","id":"u816","text":"x"},{"kind":"user","id":"u817","text":"x"},{"kind":"user","id":"u818","text":"x"},{"kind":"user","id":"u819","text":"x"},{"kind":"user","id":"u820","text":"x"},{"kind":"user","id":"u821","text":"x"},{"kind":"user","id":"u822","text":"x"},{"kind":"user","id":"u823","text":"x"},{"kind":"user","id":"u824","text":"x"},{"kind":"user","id":"u825","text":"x"},{"kind":"user","id":"u826","text":"x"},{"kind":"user","id":"u827","text":"x"},{"kind":"user","id":"u828","text":"x"},{"kind":"user","id":"u829","text":"x"},{"kind":"user","id":"u830","text":"x"},{"kind":"user","id":"u831","text":"x"},{"kind":"user","id":"u832","text":"x"},{"kind":"user","id":"u833","text":"x"},{"kind":"user","id":"u834","text":"x"},{"kind":"user","id":"u835","text":"x"},{"kind":"user","id":"u836","text":"x"},{"kind":"user","id":"u837","text":"x"},{"kind":"user","id":"u838","text":"x"},{"kind":"user","id":"u839","text":"x"},{"kind":"user","id":"u840","text":"x"},{"kind":"user","id":"u841","text":"x"},{"kind":"user","id":"u842","text":"x"},{"kind":"user","id":"u843","text":"x"},{"kind":"user","id":"u844","text":"x"},{"kind":"user","id":"u845","text":"x"},{"kind":"user","id":"u846","text":"x"},{"kind":"user","id":"u847","text":"x"},{"kind":"user","id":"u848","text":"x"},{"kind":"user","id":"u849","text":"x"},{"kind":"user","id":"u850","text":"x"},{"kind":"user","id":"u851","text":"x"},{"kind":"user","id":"u852","text":"x"},{"kind":"user","id":"u853","text":"x"},{"kind":"user","id":"u854","text":"x"},{"kind":"user","id":"u855","text":"x"},{"kind":"user","id":"u856","text":"x"},{"kind":"user","id":"u857","text":"x"},{"kind":"user","id":"u858","text":"x"},{"kind":"user","id":"u859","text":"x"},{"kind":"user","id":"u860","text":"x"},{"kind":"user","id":"u861","text":"x"},{"kind":"user","id":"u862","text":"x"},{"kind":"user","id":"u863","text":"x"},{"kind":"user","id":"u864","text":"x"},{"kind":"user","id":"u865","text":"x"},{"kind":"user","id":"u866","text":"x"},{"kind":"user","id":"u867","text":"x"},{"kind":"user","id":"u868","text":"x"},{"kind":"user","id":"u869","text":"x"},{"kind":"user","id":"u870","text":"x"},{"kind":"user","id":"u871","text":"x"},{"kind":"user","id":"u872","text":"x"},{"kind":"user","id":"u873","text":"x"},{"kind":"user","id":"u874","text":"x"},{"kind":"user","id":"u875","text":"x"},{"kind":"user","id":"u876","text":"x"},{"kind":"user","id":"u877","text":"x"},{"kind":"user","id":"u878","text":"x"},{"kind":"user","id":"u879","text":"x"},{"kind":"user","id":"u880","text":"x"},{"kind":"user","id":"u881","text":"x"},{"kind":"user","id":"u882","text":"x"},{"kind":"user","id":"u883","text":"x"},{"kind":"user","id":"u884","text":"x"},{"kind":"user","id":"u885","text":"x"},{"kind":"user","id":"u886","text":"x"},{"kind":"user","id":"u887","text":"x"},{"kind":"user","id":"u888","text":"x"},{"kind":"user","id":"u889","text":"x"},{"kind":"user","id":"u890","text":"x"},{"kind":"user","id":"u891","text":"x"},{"kind":"user","id":"u892","text":"x"},{"kind":"user","id":"u893","text":"x"},{"kind":"user","id":"u894","text":"x"},{"kind":"user","id":"u895","text":"x"},{"kind":"user","id":"u896","text":"x"},{"kind":"user","id":"u897","text":"x"},{"kind":"user","id":"u898","text":"x"},{"kind":"user","id":"u899","text":"x"},{"kind":"user","id":"u900","text":"x"},{"kind":"user","id":"u901","text":"x"},{"kind":"user","id":"u902","text":"x"},{"kind":"user","id":"u903","text":"x"},{"kind":"user","id":"u904","text":"x"},{"kind":"user","id":"u905","text":"x"},{"kind":"user","id":"u906","text":"x"},{"kind":"user","id":"u907","text":"x"},{"kind":"user","id":"u908","text":"x"},{"kind":"user","id":"u909","text":"x"},{"kind":"user","id":"u910","text":"x"},{"kind":"user","id":"u911","text":"x"},{"kind":"user","id":"u912","text":"x"},{"kind":"user","id":"u913","text":"x"},{"kind":"user","id":"u914","text":"x"},{"kind":"user","id":"u915","text":"x"},{"kind":"user","id":"u916","text":"x"},{"kind":"user","id":"u917","text":"x"},{"kind":"user","id":"u918","text":"x"},{"kind":"user","id":"u919","text":"x"},{"kind":"user","id":"u920","text":"x"},{"kind":"user","id":"u921","text":"x"},{"kind":"user","id":"u922","text":"x"},{"kind":"user","id":"u923","text":"x"},{"kind":"user","id":"u924","text":"x"},{"kind":"user","id":"u925","text":"x"},{"kind":"user","id":"u926","text":"x"},{"kind":"user","id":"u927","text":"x"},{"kind":"user","id":"u928","text":"x"},{"kind":"user","id":"u929","text":"x"},{"kind":"user","id":"u930","text":"x"},{"kind":"user","id":"u931","text":"x"},{"kind":"user","id":"u932","text":"x"},{"kind":"user","id":"u933","text":"x"},{"kind":"user","id":"u934","text":"x"},{"kind":"user","id":"u935","text":"x"},{"kind":"user","id":"u936","text":"x"},{"kind":"user","id":"u937","text":"x"},{"kind":"user","id":"u938","text":"x"},{"kind":"user","id":"u939","text":"x"},{"kind":"user","id":"u940","text":"x"},{"kind":"user","id":"u941","text":"x"},{"kind":"user","id":"u942","text":"x"},{"kind":"user","id":"u943","text":"x"},{"kind":"user","id":"u944","text":"x"},{"kind":"user","id":"u945","text":"x"},{"kind":"user","id":"u946","text":"x"},{"kind":"user","id":"u947","text":"x"},{"kind":"user","id":"u948","text":"x"},{"kind":"user","id":"u949","text":"x"},{"kind":"user","id":"u950","text":"x"},{"kind":"user","id":"u951","text":"x"},{"kind":"user","id":"u952","text":"x"},{"kind":"user","id":"u953","text":"x"},{"kind":"user","id":"u954","text":"x"},{"kind":"user","id":"u955","text":"x"},{"kind":"user","id":"u956","text":"x"},{"kind":"user","id":"u957","text":"x"},{"kind":"user","id":"u958","text":"x"},{"kind":"user","id":"u959","text":"x"},{"kind":"user","id":"u960","text":"x"},{"kind":"user","id":"u961","text":"x"},{"kind":"user","id":"u962","text":"x"},{"kind":"user","id":"u963","text":"x"},{"kind":"user","id":"u964","text":"x"},{"kind":"user","id":"u965","text":"x"},{"kind":"user","id":"u966","text":"x"},{"kind":"user","id":"u967","text":"x"},{"kind":"user","id":"u968","text":"x"},{"kind":"user","id":"u969","text":"x"},{"kind":"user","id":"u970","text":"x"},{"kind":"user","id":"u971","text":"x"},{"kind":"user","id":"u972","text":"x"},{"kind":"user","id":"u973","text":"x"},{"kind":"user","id":"u974","text":"x"},{"kind":"user","id":"u975","text":"x"},{"kind":"user","id":"u976","text":"x"},{"kind":"user","id":"u977","text":"x"},{"kind":"user","id":"u978","text":"x"},{"kind":"user","id":"u979","text":"x"},{"kind":"user","id":"u980","text":"x"},{"kind":"user","id":"u981","text":"x"},{"kind":"user","id":"u982","text":"x"},{"kind":"user","id":"u983","text":"x"},{"kind":"user","id":"u984","text":"x"},{"kind":"user","id":"u985","text":"x"},{"kind":"user","id":"u986","text":"x"},{"kind":"user","id":"u987","text":"x"},{"kind":"user","id":"u988","text":"x"},{"kind":"user","id":"u989","text":"x"},{"kind":"user","id":"u990","text":"x"},{"kind":"user","id":"u991","text":"x"},{"kind":"user","id":"u992","text":"x"},{"kind":"user","id":"u993","text":"x"},{"kind":"user","id":"u994","text":"x"},{"kind":"user","id":"u995","text":"x"},{"kind":"user","id":"u996","text":"x"},{"kind":"user","id":"u997","text":"x"},{"kind":"user","id":"u998","text":"x"},{"kind":"user","id":"u999","text":"x"},{"kind":"user","id":"u1000","text":"x"},{"kind":"user","id":"u1001","text":"x"},{"kind":"user","id":"u1002","text":"x"},{"kind":"user","id":"u1003","text":"x"},{"kind":"user","id":"u1004","text":"x"},{"kind":"user","id":"u1005","text":"x"},{"kind":"user","id":"u1006","text":"x"},{"kind":"user","id":"u1007","text":"x"},{"kind":"user","id":"u1008","text":"x"},{"kind":"user","id":"u1009","text":"x"},{"kind":"user","id":"u1010","text":"x"},{"kind":"user","id":"u1011","text":"x"},{"kind":"user","id":"u1012","text":"x"},{"kind":"user","id":"u1013","text":"x"},{"kind":"user","id":"u1014","text":"x"},{"kind":"user","id":"u1015","text":"x"},{"kind":"user","id":"u1016","text":"x"},{"kind":"user","id":"u1017","text":"x"},{"kind":"user","id":"u1018","text":"x"},{"kind":"user","id":"u1019","text":"x"},{"kind":"user","id":"u1020","text":"x"},{"kind":"user","id":"u1021","text":"x"},{"kind":"user","id":"u1022","text":"x"},{"kind":"user","id":"u1023","text":"x"},{"kind":"user","id":"u1024","text":"x"},{"kind":"user","id":"u1025","text":"x"},{"kind":"user","id":"u1026","text":"x"},{"kind":"user","id":"u1027","text":"x"},{"kind":"user","id":"u1028","text":"x"},{"kind":"user","id":"u1029","text":"x"},{"kind":"user","id":"u1030","text":"x"},{"kind":"user","id":"u1031","text":"x"},{"kind":"user","id":"u1032","text":"x"},{"kind":"user","id":"u1033","text":"x"},{"kind":"user","id":"u1034","text":"x"},{"kind":"user","id":"u1035","text":"x"},{"kind":"user","id":"u1036","text":"x"},{"kind":"user","id":"u1037","text":"x"},{"kind":"user","id":"u1038","text":"x"},{"kind":"user","id":"u1039","text":"x"},{"kind":"user","id":"u1040","text":"x"},{"kind":"user","id":"u1041","text":"x"},{"kind":"user","id":"u1042","text":"x"},{"kind":"user","id":"u1043","text":"x"},{"kind":"user","id":"u1044","text":"x"},{"kind":"user","id":"u1045","text":"x"},{"kind":"user","id":"u1046","text":"x"},{"kind":"user","id":"u1047","text":"x"},{"kind":"user","id":"u1048","text":"x"},{"kind":"user","id":"u1049","text":"x"},{"kind":"user","id":"u1050","text":"x"},{"kind":"user","id":"u1051","text":"x"},{"kind":"user","id":"u1052","text":"x"},{"kind":"user","id":"u1053","text":"x"},{"kind":"user","id":"u1054","text":"x"},{"kind":"user","id":"u1055","text":"x"},{"kind":"user","id":"u1056","text":"x"},{"kind":"user","id":"u1057","text":"x"},{"kind":"user","id":"u1058","text":"x"},{"kind":"user","id":"u1059","text":"x"},{"kind":"user","id":"u1060","text":"x"},{"kind":"user","id":"u1061","text":"x"},{"kind":"user","id":"u1062","text":"x"},{"kind":"user","id":"u1063","text":"x"},{"kind":"user","id":"u1064","text":"x"},{"kind":"user","id":"u1065","text":"x"},{"kind":"user","id":"u1066","text":"x"},{"kind":"user","id":"u1067","text":"x"},{"kind":"user","id":"u1068","text":"x"},{"kind":"user","id":"u1069","text":"x"},{"kind":"user","id":"u1070","text":"x"},{"kind":"user","id":"u1071","text":"x"},{"kind":"user","id":"u1072","text":"x"},{"kind":"user","id":"u1073","text":"x"},{"kind":"user","id":"u1074","text":"x"},{"kind":"user","id":"u1075","text":"x"},{"kind":"user","id":"u1076","text":"x"},{"kind":"user","id":"u1077","text":"x"},{"kind":"user","id":"u1078","text":"x"},{"kind":"user","id":"u1079","text":"x"},{"kind":"user","id":"u1080","text":"x"},{"kind":"user","id":"u1081","text":"x"},{"kind":"user","id":"u1082","text":"x"},{"kind":"user","id":"u1083","text":"x"},{"kind":"user","id":"u1084","text":"x"},{"kind":"user","id":"u1085","text":"x"},{"kind":"user","id":"u1086","text":"x"},{"kind":"user","id":"u1087","text":"x"},{"kind":"user","id":"u1088","text":"x"},{"kind":"user","id":"u1089","text":"x"},{"kind":"user","id":"u1090","text":"x"},{"kind":"user","id":"u1091","text":"x"},{"kind":"user","id":"u1092","text":"x"},{"kind":"user","id":"u1093","text":"x"},{"kind":"user","id":"u1094","text":"x"},{"kind":"user","id":"u1095","text":"x"},{"kind":"user","id":"u1096","text":"x"},{"kind":"user","id":"u1097","text":"x"},{"kind":"user","id":"u1098","text":"x"},{"kind":"user","id":"u1099","text":"x"},{"kind":"user","id":"u1100","text":"x"},{"kind":"user","id":"u1101","text":"x"},{"kind":"user","id":"u1102","text":"x"},{"kind":"user","id":"u1103","text":"x"},{"kind":"user","id":"u1104","text":"x"},{"kind":"user","id":"u1105","text":"x"},{"kind":"user","id":"u1106","text":"x"},{"kind":"user","id":"u1107","text":"x"},{"kind":"user","id":"u1108","text":"x"},{"kind":"user","id":"u1109","text":"x"},{"kind":"user","id":"u1110","text":"x"},{"kind":"user","id":"u1111","text":"x"},{"kind":"user","id":"u1112","text":"x"},{"kind":"user","id":"u1113","text":"x"},{"kind":"user","id":"u1114","text":"x"},{"kind":"user","id":"u1115","text":"x"},{"kind":"user","id":"u1116","text":"x"},{"kind":"user","id":"u1117","text":"x"},{"kind":"user","id":"u1118","text":"x"},{"kind":"user","id":"u1119","text":"x"},{"kind":"user","id":"u1120","text":"x"},{"kind":"user","id":"u1121","text":"x"},{"kind":"user","id":"u1122","text":"x"},{"kind":"user","id":"u1123","text":"x"},{"kind":"user","id":"u1124","text":"x"},{"kind":"user","id":"u1125","text":"x"},{"kind":"user","id":"u1126","text":"x"},{"kind":"user","id":"u1127","text":"x"},{"kind":"user","id":"u1128","text":"x"},{"kind":"user","id":"u1129","text":"x"},{"kind":"user","id":"u1130","text":"x"},{"kind":"user","id":"u1131","text":"x"},{"kind":"user","id":"u1132","text":"x"},{"kind":"user","id":"u1133","text":"x"},{"kind":"user","id":"u1134","text":"x"},{"kind":"user","id":"u1135","text":"x"},{"kind":"user","id":"u1136","text":"x"},{"kind":"user","id":"u1137","text":"x"},{"kind":"user","id":"u1138","text":"x"},{"kind":"user","id":"u1139","text":"x"},{"kind":"user","id":"u1140","text":"x"},{"kind":"user","id":"u1141","text":"x"},{"kind":"user","id":"u1142","text":"x"},{"kind":"user","id":"u1143","text":"x"},{"kind":"user","id":"u1144","text":"x"},{"kind":"user","id":"u1145","text":"x"},{"kind":"user","id":"u1146","text":"x"},{"kind":"user","id":"u1147","text":"x"},{"kind":"user","id":"u1148","text":"x"},{"kind":"user","id":"u1149","text":"x"},{"kind":"user","id":"u1150","text":"x"},{"kind":"user","id":"u1151","text":"x"},{"kind":"user","id":"u1152","text":"x"},{"kind":"user","id":"u1153","text":"x"},{"kind":"user","id":"u1154","text":"x"},{"kind":"user","id":"u1155","text":"x"},{"kind":"user","id":"u1156","text":"x"},{"kind":"user","id":"u1157","text":"x"},{"kind":"user","id":"u1158","text":"x"},{"kind":"user","id":"u1159","text":"x"},{"kind":"user","id":"u1160","text":"x"},{"kind":"user","id":"u1161","text":"x"},{"kind":"user","id":"u1162","text":"x"},{"kind":"user","id":"u1163","text":"x"},{"kind":"user","id":"u1164","text":"x"},{"kind":"user","id":"u1165","text":"x"},{"kind":"user","id":"u1166","text":"x"},{"kind":"user","id":"u1167","text":"x"},{"kind":"user","id":"u1168","text":"x"},{"kind":"user","id":"u1169","text":"x"},{"kind":"user","id":"u1170","text":"x"},{"kind":"user","id":"u1171","text":"x"},{"kind":"user","id":"u1172","text":"x"},{"kind":"user","id":"u1173","text":"x"},{"kind":"user","id":"u1174","text":"x"},{"kind":"user","id":"u1175","text":"x"},{"kind":"user","id":"u1176","text":"x"},{"kind":"user","id":"u1177","text":"x"},{"kind":"user","id":"u1178","text":"x"},{"kind":"user","id":"u1179","text":"x"},{"kind":"user","id":"u1180","text":"x"},{"kind":"user","id":"u1181","text":"x"},{"kind":"user","id":"u1182","text":"x"},{"kind":"user","id":"u1183","text":"x"},{"kind":"user","id":"u1184","text":"x"},{"kind":"user","id":"u1185","text":"x"},{"kind":"user","id":"u1186","text":"x"},{"kind":"user","id":"u1187","text":"x"},{"kind":"user","id":"u1188","text":"x"},{"kind":"user","id":"u1189","text":"x"},{"kind":"user","id":"u1190","text":"x"},{"kind":"user","id":"u1191","text":"x"},{"kind":"user","id":"u1192","text":"x"},{"kind":"user","id":"u1193","text":"x"},{"kind":"user","id":"u1194","text":"x"},{"kind":"user","id":"u1195","text":"x"},{"kind":"user","id":"u1196","text":"x"},{"kind":"user","id":"u1197","text":"x"},{"kind":"user","id":"u1198","text":"x"},{"kind":"user","id":"u1199","text":"x"},{"kind":"user","id":"u1200","text":"x"},{"kind":"user","id":"u1201","text":"x"},{"kind":"user","id":"u1202","text":"x"},{"kind":"user","id":"u1203","text":"x"},{"kind":"user","id":"u1204","text":"x"},{"kind":"user","id":"u1205","text":"x"},{"kind":"user","id":"u1206","text":"x"},{"kind":"user","id":"u1207","text":"x"},{"kind":"user","id":"u1208","text":"x"},{"kind":"user","id":"u1209","text":"x"},{"kind":"user","id":"u1210","text":"x"},{"kind":"user","id":"u1211","text":"x"},{"kind":"user","id":"u1212","text":"x"},{"kind":"user","id":"u1213","text":"x"},{"kind":"user","id":"u1214","text":"x"},{"kind":"user","id":"u1215","text":"x"},{"kind":"user","id":"u1216","text":"x"},{"kind":"user","id":"u1217","text":"x"},{"kind":"user","id":"u1218","text":"x"},{"kind":"user","id":"u1219","text":"x"},{"kind":"user","id":"u1220","text":"x"},{"kind":"user","id":"u1221","text":"x"},{"kind":"user","id":"u1222","text":"x"},{"kind":"user","id":"u1223","text":"x"},{"kind":"user","id":"u1224","text":"x"},{"kind":"user","id":"u1225","text":"x"},{"kind":"user","id":"u1226","text":"x"},{"kind":"user","id":"u1227","text":"x"},{"kind":"user","id":"u1228","text":"x"},{"kind":"user","id":"u1229","text":"x"},{"kind":"user","id":"u1230","text":"x"},{"kind":"user","id":"u1231","text":"x"},{"kind":"user","id":"u1232","text":"x"},{"kind":"user","id":"u1233","text":"x"},{"kind":"user","id":"u1234","text":"x"},{"kind":"user","id":"u1235","text":"x"},{"kind":"user","id":"u1236","text":"x"},{"kind":"user","id":"u1237","text":"x"},{"kind":"user","id":"u1238","text":"x"},{"kind":"user","id":"u1239","text":"x"},{"kind":"user","id":"u1240","text":"x"},{"kind":"user","id":"u1241","text":"x"},{"kind":"user","id":"u1242","text":"x"},{"kind":"user","id":"u1243","text":"x"},{"kind":"user","id":"u1244","text":"x"},{"kind":"user","id":"u1245","text":"x"},{"kind":"user","id":"u1246","text":"x"},{"kind":"user","id":"u1247","text":"x"},{"kind":"user","id":"u1248","text":"x"},{"kind":"user","id":"u1249","text":"x"},{"kind":"user","id":"u1250","text":"x"},{"kind":"user","id":"u1251","text":"x"},{"kind":"user","id":"u1252","text":"x"},{"kind":"user","id":"u1253","text":"x"},{"kind":"user","id":"u1254","text":"x"},{"kind":"user","id":"u1255","text":"x"},{"kind":"user","id":"u1256","text":"x"},{"kind":"user","id":"u1257","text":"x"},{"kind":"user","id":"u1258","text":"x"},{"kind":"user","id":"u1259","text":"x"},{"kind":"user","id":"u1260","text":"x"},{"kind":"user","id":"u1261","text":"x"},{"kind":"user","id":"u1262","text":"x"},{"kind":"user","id":"u1263","text":"x"},{"kind":"user","id":"u1264","text":"x"},{"kind":"user","id":"u1265","text":"x"},{"kind":"user","id":"u1266","text":"x"},{"kind":"user","id":"u1267","text":"x"},{"kind":"user","id":"u1268","text":"x"},{"kind":"user","id":"u1269","text":"x"},{"kind":"user","id":"u1270","text":"x"},{"kind":"user","id":"u1271","text":"x"},{"kind":"user","id":"u1272","text":"x"},{"kind":"user","id":"u1273","text":"x"},{"kind":"user","id":"u1274","text":"x"},{"kind":"user","id":"u1275","text":"x"},{"kind":"user","id":"u1276","text":"x"},{"kind":"user","id":"u1277","text":"x"},{"kind":"user","id":"u1278","text":"x"},{"kind":"user","id":"u1279","text":"x"},{"kind":"user","id":"u1280","text":"x"},{"kind":"user","id":"u1281","text":"x"},{"kind":"user","id":"u1282","text":"x"},{"kind":"user","id":"u1283","text":"x"},{"kind":"user","id":"u1284","text":"x"},{"kind":"user","id":"u1285","text":"x"},{"kind":"user","id":"u1286","text":"x"},{"kind":"user","id":"u1287","text":"x"},{"kind":"user","id":"u1288","text":"x"},{"kind":"user","id":"u1289","text":"x"},{"kind":"user","id":"u1290","text":"x"},{"kind":"user","id":"u1291","text":"x"},{"kind":"user","id":"u1292","text":"x"},{"kind":"user","id":"u1293","text":"x"},{"kind":"user","id":"u1294","text":"x"},{"kind":"user","id":"u1295","text":"x"},{"kind":"user","id":"u1296","text":"x"},{"kind":"user","id":"u1297","text":"x"},{"kind":"user","id":"u1298","text":"x"},{"kind":"user","id":"u1299","text":"x"},{"kind":"user","id":"u1300","text":"x"},{"kind":"user","id":"u1301","text":"x"},{"kind":"user","id":"u1302","text":"x"},{"kind":"user","id":"u1303","text":"x"},{"kind":"user","id":"u1304","text":"x"},{"kind":"user","id":"u1305","text":"x"},{"kind":"user","id":"u1306","text":"x"},{"kind":"user","id":"u1307","text":"x"},{"kind":"user","id":"u1308","text":"x"},{"kind":"user","id":"u1309","text":"x"},{"kind":"user","id":"u1310","text":"x"},{"kind":"user","id":"u1311","text":"x"},{"kind":"user","id":"u1312","text":"x"},{"kind":"user","id":"u1313","text":"x"},{"kind":"user","id":"u1314","text":"x"},{"kind":"user","id":"u1315","text":"x"},{"kind":"user","id":"u1316","text":"x"},{"kind":"user","id":"u1317","text":"x"},{"kind":"user","id":"u1318","text":"x"},{"kind":"user","id":"u1319","text":"x"},{"kind":"user","id":"u1320","text":"x"},{"kind":"user","id":"u1321","text":"x"},{"kind":"user","id":"u1322","text":"x"},{"kind":"user","id":"u1323","text":"x"},{"kind":"user","id":"u1324","text":"x"},{"kind":"user","id":"u1325","text":"x"},{"kind":"user","id":"u1326","text":"x"},{"kind":"user","id":"u1327","text":"x"},{"kind":"user","id":"u1328","text":"x"},{"kind":"user","id":"u1329","text":"x"},{"kind":"user","id":"u1330","text":"x"},{"kind":"user","id":"u1331","text":"x"},{"kind":"user","id":"u1332","text":"x"},{"kind":"user","id":"u1333","text":"x"},{"kind":"user","id":"u1334","text":"x"},{"kind":"user","id":"u1335","text":"x"},{"kind":"user","id":"u1336","text":"x"},{"kind":"user","id":"u1337","text":"x"},{"kind":"user","id":"u1338","text":"x"},{"kind":"user","id":"u1339","text":"x"},{"kind":"user","id":"u1340","text":"x"},{"kind":"user","id":"u1341","text":"x"},{"kind":"user","id":"u1342","text":"x"},{"kind":"user","id":"u1343","text":"x"},{"kind":"user","id":"u1344","text":"x"},{"kind":"user","id":"u1345","text":"x"},{"kind":"user","id":"u1346","text":"x"},{"kind":"user","id":"u1347","text":"x"},{"kind":"user","id":"u1348","text":"x"},{"kind":"user","id":"u1349","text":"x"},{"kind":"user","id":"u1350","text":"x"},{"kind":"user","id":"u1351","text":"x"},{"kind":"user","id":"u1352","text":"x"},{"kind":"user","id":"u1353","text":"x"},{"kind":"user","id":"u1354","text":"x"},{"kind":"user","id":"u1355","text":"x"},{"kind":"user","id":"u1356","text":"x"},{"kind":"user","id":"u1357","text":"x"},{"kind":"user","id":"u1358","text":"x"},{"kind":"user","id":"u1359","text":"x"},{"kind":"user","id":"u1360","text":"x"},{"kind":"user","id":"u1361","text":"x"},{"kind":"user","id":"u1362","text":"x"},{"kind":"user","id":"u1363","text":"x"},{"kind":"user","id":"u1364","text":"x"},{"kind":"user","id":"u1365","text":"x"},{"kind":"user","id":"u1366","text":"x"},{"kind":"user","id":"u1367","text":"x"},{"kind":"user","id":"u1368","text":"x"},{"kind":"user","id":"u1369","text":"x"},{"kind":"user","id":"u1370","text":"x"},{"kind":"user","id":"u1371","text":"x"},{"kind":"user","id":"u1372","text":"x"},{"kind":"user","id":"u1373","text":"x"},{"kind":"user","id":"u1374","text":"x"},{"kind":"user","id":"u1375","text":"x"},{"kind":"user","id":"u1376","text":"x"},{"kind":"user","id":"u1377","text":"x"},{"kind":"user","id":"u1378","text":"x"},{"kind":"user","id":"u1379","text":"x"},{"kind":"user","id":"u1380","text":"x"},{"kind":"user","id":"u1381","text":"x"},{"kind":"user","id":"u1382","text":"x"},{"kind":"user","id":"u1383","text":"x"},{"kind":"user","id":"u1384","text":"x"},{"kind":"user","id":"u1385","text":"x"},{"kind":"user","id":"u1386","text":"x"},{"kind":"user","id":"u1387","text":"x"},{"kind":"user","id":"u1388","text":"x"},{"kind":"user","id":"u1389","text":"x"},{"kind":"user","id":"u1390","text":"x"},{"kind":"user","id":"u1391","text":"x"},{"kind":"user","id":"u1392","text":"x"},{"kind":"user","id":"u1393","text":"x"},{"kind":"user","id":"u1394","text":"x"},{"kind":"user","id":"u1395","text":"x"},{"kind":"user","id":"u1396","text":"x"},{"kind":"user","id":"u1397","text":"x"},{"kind":"user","id":"u1398","text":"x"},{"kind":"user","id":"u1399","text":"x"},{"kind":"user","id":"u1400","text":"x"},{"kind":"user","id":"u1401","text":"x"},{"kind":"user","id":"u1402","text":"x"},{"kind":"user","id":"u1403","text":"x"},{"kind":"user","id":"u1404","text":"x"},{"kind":"user","id":"u1405","text":"x"},{"kind":"user","id":"u1406","text":"x"},{"kind":"user","id":"u1407","text":"x"},{"kind":"user","id":"u1408","text":"x"},{"kind":"user","id":"u1409","text":"x"},{"kind":"user","id":"u1410","text":"x"},{"kind":"user","id":"u1411","text":"x"},{"kind":"user","id":"u1412","text":"x"},{"kind":"user","id":"u1413","text":"x"},{"kind":"user","id":"u1414","text":"x"},{"kind":"user","id":"u1415","text":"x"},{"kind":"user","id":"u1416","text":"x"},{"kind":"user","id":"u1417","text":"x"},{"kind":"user","id":"u1418","text":"x"},{"kind":"user","id":"u1419","text":"x"},{"kind":"user","id":"u1420","text":"x"},{"kind":"user","id":"u1421","text":"x"},{"kind":"user","id":"u1422","text":"x"},{"kind":"user","id":"u1423","text":"x"},{"kind":"user","id":"u1424","text":"x"},{"kind":"user","id":"u1425","text":"x"},{"kind":"user","id":"u1426","text":"x"},{"kind":"user","id":"u1427","text":"x"},{"kind":"user","id":"u1428","text":"x"},{"kind":"user","id":"u1429","text":"x"},{"kind":"user","id":"u1430","text":"x"},{"kind":"user","id":"u1431","text":"x"},{"kind":"user","id":"u1432","text":"x"},{"kind":"user","id":"u1433","text":"x"},{"kind":"user","id":"u1434","text":"x"},{"kind":"user","id":"u1435","text":"x"},{"kind":"user","id":"u1436","text":"x"},{"kind":"user","id":"u1437","text":"x"},{"kind":"user","id":"u1438","text":"x"},{"kind":"user","id":"u1439","text":"x"},{"kind":"user","id":"u1440","text":"x"},{"kind":"user","id":"u1441","text":"x"},{"kind":"user","id":"u1442","text":"x"},{"kind":"user","id":"u1443","text":"x"},{"kind":"user","id":"u1444","text":"x"},{"kind":"user","id":"u1445","text":"x"},{"kind":"user","id":"u1446","text":"x"},{"kind":"user","id":"u1447","text":"x"},{"kind":"user","id":"u1448","text":"x"},{"kind":"user","id":"u1449","text":"x"},{"kind":"user","id":"u1450","text":"x"},{"kind":"user","id":"u1451","text":"x"},{"kind":"user","id":"u1452","text":"x"},{"kind":"user","id":"u1453","text":"x"},{"kind":"user","id":"u1454","text":"x"},{"kind":"user","id":"u1455","text":"x"},{"kind":"user","id":"u1456","text":"x"},{"kind":"user","id":"u1457","text":"x"},{"kind":"user","id":"u1458","text":"x"},{"kind":"user","id":"u1459","text":"x"},{"kind":"user","id":"u1460","text":"x"},{"kind":"user","id":"u1461","text":"x"},{"kind":"user","id":"u1462","text":"x"},{"kind":"user","id":"u1463","text":"x"},{"kind":"user","id":"u1464","text":"x"},{"kind":"user","id":"u1465","text":"x"},{"kind":"user","id":"u1466","text":"x"},{"kind":"user","id":"u1467","text":"x"},{"kind":"user","id":"u1468","text":"x"},{"kind":"user","id":"u1469","text":"x"},{"kind":"user","id":"u1470","text":"x"},{"kind":"user","id":"u1471","text":"x"},{"kind":"user","id":"u1472","text":"x"},{"kind":"user","id":"u1473","text":"x"},{"kind":"user","id":"u1474","text":"x"},{"kind":"user","id":"u1475","text":"x"},{"kind":"user","id":"u1476","text":"x"},{"kind":"user","id":"u1477","text":"x"},{"kind":"user","id":"u1478","text":"x"},{"kind":"user","id":"u1479","text":"x"},{"kind":"user","id":"u1480","text":"x"},{"kind":"user","id":"u1481","text":"x"},{"kind":"user","id":"u1482","text":"x"},{"kind":"user","id":"u1483","text":"x"},{"kind":"user","id":"u1484","text":"x"},{"kind":"user","id":"u1485","text":"x"},{"kind":"user","id":"u1486","text":"x"},{"kind":"user","id":"u1487","text":"x"},{"kind":"user","id":"u1488","text":"x"},{"kind":"user","id":"u1489","text":"x"},{"kind":"user","id":"u1490","text":"x"},{"kind":"user","id":"u1491","text":"x"},{"kind":"user","id":"u1492","text":"x"},{"kind":"user","id":"u1493","text":"x"},{"kind":"user","id":"u1494","text":"x"},{"kind":"user","id":"u1495","text":"x"},{"kind":"user","id":"u1496","text":"x"},{"kind":"user","id":"u1497","text":"x"},{"kind":"user","id":"u1498","text":"x"},{"kind":"user","id":"u1499","text":"x"},{"kind":"user","id":"u1500","text":"x"},{"kind":"user","id":"u1501","text":"x"},{"kind":"user","id":"u1502","text":"x"},{"kind":"user","id":"u1503","text":"x"},{"kind":"user","id":"u1504","text":"x"}]]}
+{"fn":"findAgentMentions","args":["J'ai confié la popup à addon UI developer, puis qa-code-reviewer-mw9 relira. Durin suit.",[{"id":"qa-code-reviewer-mw9","name":"QA & Code Reviewer"},{"id":"god","name":"Durin"},{"id":"addon-ui-dev","name":"Addon UI Developer"},{"id":"x1","name":"QA"}],"god"]}
+{"fn":"findAgentMentions","args":["Developers rock",[{"id":"qa-code-reviewer-mw9","name":"QA & Code Reviewer"},{"id":"god","name":"Durin"},{"id":"addon-ui-dev","name":"Addon UI Developer"},{"id":"x1","name":"QA"}]]}
+{"fn":"toolTargets","args":["Write",{"file_path":"C:\\hive\\agents\\god\\outbox\\m1.json","content":"{\"to\":\"addon-ui-dev\",\"act\":\"request\",\"subject\":\"Popup\"}"}]}
+{"fn":"toolTargets","args":["Write",{"file_path":"/tmp/x.json","content":"{\"to\":\"a\"}"}]}
+{"fn":"toolTargets","args":["mcp__hive__send",{"to":["a","b"]}]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"assistant\",\"uuid\":\"a\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Write\",\"input\":{\"file_path\":\"/h/outbox/m.json\",\"content\":\"{\\\"to\\\":\\\"qa\\\"}\"}}]}}\n"]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"user\",\"uuid\":\"p\",\"message\":{\"content\":\"Réponse :\\n<pasted_content id=\\\"e338\\\">\\nRecommandé partout.\\nAttention aux objets stackables\\n</pasted_content id=\\\"e338\\\">\"}}\n{\"type\":\"user\",\"uuid\":\"r\",\"message\":{\"content\":\"<system-reminder>ctx</system-reminder>\\nVraie question ?\"}}\n{\"type\":\"user\",\"uuid\":\"i\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"<ide_selection>x</ide_selection>\"},{\"type\":\"text\",\"text\":\"Explique ça\"}]}}\n{\"type\":\"user\",\"uuid\":\"o\",\"message\":{\"content\":\"<local-command-stdout>ok</local-command-stdout>\"}}\n"]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"assistant\",\"uuid\":\"t1\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"TodoWrite\",\"input\":{\"todos\":[{\"content\":\"Lire le code\",\"status\":\"completed\",\"activeForm\":\"Lecture du code\"},{\"content\":\"Corriger\",\"status\":\"in_progress\",\"activeForm\":\"Correction\"},{\"content\":\"Tester\",\"status\":\"pending\"}]}}]}}\n"]}
+{"fn":"foldConversation","args":[[],[{"kind":"tool","id":"t1","ts":{"$undefined":true},"name":"TodoWrite","summary":"3 todos","input":"[x] Lire le code\n[~] Corriger\n[ ] Tester","plan":{"op":"replace","steps":[{"id":"1","title":"Lire le code","activeForm":"Lecture du code","status":"completed"},{"id":"2","title":"Corriger","activeForm":"Correction","status":"in_progress"},{"id":"3","title":"Tester","status":"pending"}]}}]]}
+{"fn":"derivePlan","args":[[{"kind":"tool","id":"t1","ts":{"$undefined":true},"name":"TodoWrite","summary":"3 todos","input":"[x] Lire le code\n[~] Corriger\n[ ] Tester","plan":{"op":"replace","steps":[{"id":"1","title":"Lire le code","activeForm":"Lecture du code","status":"completed"},{"id":"2","title":"Corriger","activeForm":"Correction","status":"in_progress"},{"id":"3","title":"Tester","status":"pending"}]}}]]}
+{"fn":"parseTranscriptChunk","args":["{\"type\":\"assistant\",\"uuid\":\"c1\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"c1\",\"name\":\"TaskCreate\",\"input\":{\"subject\":\"Étape A\",\"activeForm\":\"Faisant A\"}}]}}\n{\"type\":\"user\",\"uuid\":\"rc1\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"c1\",\"content\":\"Task #7 created successfully\"}]}}\n{\"type\":\"assistant\",\"uuid\":\"c2\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"c2\",\"name\":\"TaskCreate\",\"input\":{\"subject\":\"Étape B\"}}]}}\n{\"type\":\"user\",\"uuid\":\"rc2\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"c2\",\"content\":\"Task #8 created successfully\"}]}}\n{\"type\":\"assistant\",\"uuid\":\"u1\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"u1\",\"name\":\"TaskUpdate\",\"input\":{\"taskId\":\"7\",\"status\":\"completed\"}}]}}\n{\"type\":\"user\",\"uuid\":\"ru1\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"u1\",\"content\":\"ok\"}]}}\n{\"type\":\"assistant\",\"uuid\":\"u2\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"u2\",\"name\":\"TaskUpdate\",\"input\":{\"taskId\":\"8\",\"status\":\"in_progress\"}}]}}\n{\"type\":\"user\",\"uuid\":\"ru2\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"u2\",\"content\":\"ok\"}]}}\n"]}
+{"fn":"foldConversation","args":[[],[{"kind":"tool","id":"c1","ts":{"$undefined":true},"name":"TaskCreate","summary":"Étape A","input":"{\n  \"subject\": \"Étape A\",\n  \"activeForm\": \"Faisant A\"\n}","plan":{"op":"create","title":"Étape A","activeForm":"Faisant A"}},{"kind":"toolResult","toolUseId":"c1","text":"Task #7 created successfully","isError":false},{"kind":"tool","id":"c2","ts":{"$undefined":true},"name":"TaskCreate","summary":"Étape B","input":"{\n  \"subject\": \"Étape B\"\n}","plan":{"op":"create","title":"Étape B"}},{"kind":"toolResult","toolUseId":"c2","text":"Task #8 created successfully","isError":false},{"kind":"tool","id":"u1","ts":{"$undefined":true},"name":"TaskUpdate","summary":"7","input":"{\n  \"taskId\": \"7\",\n  \"status\": \"completed\"\n}","plan":{"op":"update","taskId":"7","status":"completed"}},{"kind":"toolResult","toolUseId":"u1","text":"ok","isError":false},{"kind":"tool","id":"u2","ts":{"$undefined":true},"name":"TaskUpdate","summary":"8","input":"{\n  \"taskId\": \"8\",\n  \"status\": \"in_progress\"\n}","plan":{"op":"update","taskId":"8","status":"in_progress"}},{"kind":"toolResult","toolUseId":"u2","text":"ok","isError":false}]]}
+{"fn":"derivePlan","args":[[{"kind":"tool","id":"c1","ts":{"$undefined":true},"name":"TaskCreate","summary":"Étape A","input":"{\n  \"subject\": \"Étape A\",\n  \"activeForm\": \"Faisant A\"\n}","plan":{"op":"create","title":"Étape A","activeForm":"Faisant A"},"result":"Task #7 created successfully","isError":false},{"kind":"tool","id":"c2","ts":{"$undefined":true},"name":"TaskCreate","summary":"Étape B","input":"{\n  \"subject\": \"Étape B\"\n}","plan":{"op":"create","title":"Étape B"},"result":"Task #8 created successfully","isError":false},{"kind":"tool","id":"u1","ts":{"$undefined":true},"name":"TaskUpdate","summary":"7","input":"{\n  \"taskId\": \"7\",\n  \"status\": \"completed\"\n}","plan":{"op":"update","taskId":"7","status":"completed"},"result":"ok","isError":false},{"kind":"tool","id":"u2","ts":{"$undefined":true},"name":"TaskUpdate","summary":"8","input":"{\n  \"taskId\": \"8\",\n  \"status\": \"in_progress\"\n}","plan":{"op":"update","taskId":"8","status":"in_progress"},"result":"ok","isError":false}]]}
+{"fn":"toolCatalog","args":[]}
+{"fn":"canReceiveInbox","args":["claude"]}
+{"fn":"canReceiveInbox","args":["codex"]}
+{"fn":"canReceiveInbox","args":["gemini"]}
+{"fn":"canReceiveInbox","args":["opencode"]}
+{"fn":"canReceiveInbox","args":["custom"]}
+{"fn":"resolveGodName","args":["Savvas"]}
+{"fn":"resolveGodName","args":["  Savvas  "]}
+{"fn":"resolveGodName","args":[{"$undefined":true}]}
+{"fn":"resolveGodName","args":[null]}
+{"fn":"resolveGodName","args":[""]}
+{"fn":"resolveGodName","args":["   "]}
+{"fn":"imageMimeForPath","args":["/private/var/folders/q1/7r9_d2g56wndl6qb46xx3p_40000gq/T/path-containment-XJjsyG/workspace/docs/shot.bin"]}
+{"fn":"ptyIdFor","args":["abcd1234","alice"]}
+{"fn":"godPtyIdFor","args":["abcd1234"]}
+{"fn":"isGodPtyId","args":["pty-god"]}
+{"fn":"isGodPtyId","args":["pty-abcd1234-god"]}
+{"fn":"isGodPtyId","args":["pty-abcd1234-alice"]}
+{"fn":"isGodPtyId","args":["pty-abcd1234-xgod"]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"packages/services/live.global-exam.com"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"./a"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"a/b/"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"../x"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"a/../../b"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"/abs"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"C:\\x"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"a\\b"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":""}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"."}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"./"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":42}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":["a"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":"a\u0000b"}]}
+{"fn":"isSafeRelPath","args":["a"]}
+{"fn":"isSafeRelPath","args":["a/b"]}
+{"fn":"isSafeRelPath","args":["./a"]}
+{"fn":"isSafeRelPath","args":["a/b/"]}
+{"fn":"isSafeRelPath","args":["a.b/c-d"]}
+{"fn":"isSafeRelPath","args":[""]}
+{"fn":"isSafeRelPath","args":["."]}
+{"fn":"isSafeRelPath","args":[".."]}
+{"fn":"isSafeRelPath","args":["../x"]}
+{"fn":"isSafeRelPath","args":["a/../b"]}
+{"fn":"isSafeRelPath","args":["/abs"]}
+{"fn":"isSafeRelPath","args":["C:\\x"]}
+{"fn":"isSafeRelPath","args":["a\\b"]}
+{"fn":"isSafeRelPath","args":["a:b"]}
+{"fn":"isSafeRelPath","args":["a\u0000b"]}
+{"fn":"isSafeRelPath","args":["a\nb"]}
+{"fn":"isSafeRelPath","args":["ab"]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Balin","workdir":null}]}
+{"fn":"inboxNudgeText","args":[[]]}
+{"fn":"mergeTaskLedger","args":[[],[]]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"Notification","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":"hi","blocked":false}]}
+{"fn":"isClaudeProvider","args":["custom"]}
+{"fn":"isHiveAwareProvider","args":["custom"]}
+{"fn":"providerPreset","args":["custom"]}
+{"fn":"bridgeOf","args":["custom"]}
+{"fn":"isInboxNudge","args":["📬 inbox"]}
+{"fn":"inboxNudgeText","args":[["a"]]}
+{"fn":"isInboxNudge","args":["📬 inbox: a"]}
+{"fn":"inboxNudgeText","args":[["2026-08-19T18-01-00-000Z-bombur-notify-race","b-2"]]}
+{"fn":"isInboxNudge","args":["📬 inbox: 2026-08-19T18-01-00-000Z-bombur-notify-race, b-2"]}
+{"fn":"inboxNudgeText","args":[["msg-1"]]}
+{"fn":"inboxNudgeText","args":[["msg-2","msg-3"]]}
+{"fn":"isInboxNudge","args":["📬 inbox: msg-1"]}
+{"fn":"isInboxNudge","args":["📬 inbox: msg-2, msg-3"]}
+{"fn":"isInboxNudge","args":["Please check whether you have new hive inbox message(s)"]}
+{"fn":"isInboxNudge","args":["summarise your inbox"]}
+{"fn":"isInboxNudge","args":[""]}
+{"fn":"inboxNudgeText","args":[["2026-08-19T17-10-00-000Z-broadcast-retro-rule"]]}
+{"fn":"inboxNudgeText","args":[["a","b-2"]]}
+{"fn":"isInboxNudge","args":["You have new hive inbox message(s) — at least: x. Read your inbox…"]}
+{"fn":"isInboxNudge","args":["check my inbox please"]}
+{"fn":"inboxNudgeText","args":[["2026-11-10T15-00-00-000Z-a1b2c3","x"]]}
+{"fn":"parseInboxNudge","args":["📬 inbox: 2026-11-10T15-00-00-000Z-a1b2c3, x"]}
+{"fn":"parseInboxNudge","args":["📬 inbox"]}
+{"fn":"parseInboxNudge","args":["  📬 inbox  "]}
+{"fn":"parseInboxNudge","args":["You have new hive inbox message(s) — at least: x."]}
+{"fn":"parseInboxNudge","args":["check my inbox please"]}
+{"fn":"parseInboxNudge","args":["📬 inboxes are great"]}
+{"fn":"validateHookEvent","args":[{"agentId":"god-1","event":"UserPromptSubmit","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":{"$undefined":true},"blocked":false}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"PreToolUse","tool":"Bash","notificationType":"permission","source":"claude","message":"Running a command","blocked":false}]}
+{"fn":"validateHookEvent","args":[{"event":"Stop"}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"Unknown"}]}
+{"fn":"mergeTaskLedger","args":[[],[{"id":"needs-human","title":"needs-human","status":"blocked","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z","humanQA":[{"q":"Which option?","askedAt":"2026-08-15T08:00:00.000Z"}]}]]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"FutureProviderEvent"}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1"}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":""}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":42}]}
+{"fn":"validateHookEvent","args":[{"agentId":"","event":"Stop"}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"PreToolUse","tool":42}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"Stop","blocked":"false"}]}
+{"fn":"validateHookEvent","args":[null]}
+{"fn":"mergeTaskLedger","args":[[{"id":"needs-human","title":"needs-human","status":"blocked","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z","humanQA":[{"q":"Which option?","askedAt":"2026-08-15T08:00:00.000Z"}]}],[{"id":"needs-human","title":"needs-human","status":"blocked","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z","humanQA":[{"q":"Which option?","askedAt":"2026-08-15T08:00:00.000Z"}]},{"id":"webhook-1","title":"webhook-1","status":"todo","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z","webhook":{"tokenHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]]}
+{"fn":"mergeTaskLedger","args":[[{"id":"needs-human","title":"needs-human","status":"blocked","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z","humanQA":[{"q":"Which option?","askedAt":"2026-08-15T08:00:00.000Z"}]},{"id":"webhook-1","title":"webhook-1","status":"todo","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z","webhook":{"tokenHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}],[{"id":"needs-human","title":"needs-human","status":"blocked","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z","humanQA":[{"q":"Which option?","askedAt":"2026-08-15T08:00:00.000Z","a":"Option B","answeredAt":"2026-08-15T08:00:01.000Z"}]},{"id":"webhook-1","title":"webhook-1","status":"todo","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z","webhook":{"tokenHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}]]}
+{"fn":"isClaudeProvider","args":["gemini"]}
+{"fn":"isHiveAwareProvider","args":["gemini"]}
+{"fn":"providerPreset","args":["gemini"]}
+{"fn":"bridgeOf","args":["gemini"]}
+{"fn":"canReceiveInbox","args":[{"$undefined":true}]}
+{"fn":"validateHookEvent","args":[{"agentId":"god-1","event":"SessionStart","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":{"$undefined":true},"blocked":false}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"SessionStart","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":{"$undefined":true},"blocked":false}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"UserPromptSubmit","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":{"$undefined":true},"blocked":false}]}
+{"fn":"validateHookEvent","args":[{"agentId":"god-1","event":"PostToolUse","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":{"$undefined":true},"blocked":false}]}
+{"fn":"mergeTaskLedger","args":[[],[{"id":"existing","title":"existing","status":"todo","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z"},{"id":"new","title":"new","status":"todo","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z"}]]}
+{"fn":"mergeTaskLedger","args":[[{"id":"existing","title":"existing","status":"todo","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z"},{"id":"new","title":"new","status":"todo","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z"}],[{"id":"new","title":"new","status":"todo","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z"}]]}
+{"fn":"mergeTaskLedger","args":[[],[{"id":"existing","title":"existing","status":"todo","dependsOn":[],"priority":3,"createdAt":"2026-08-15T08:00:00.000Z"}]]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"Notification","tool":{"$undefined":true},"notificationType":"idle","source":{"$undefined":true},"message":"anything","blocked":false}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"Unknown","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":{"$undefined":true},"blocked":false}]}
+{"fn":"selectBroadcastTargets","args":[{"god-1":{"id":"god-1","name":"Durin","provider":"claude","cwd":"/var/folders/q1/7r9_d2g56wndl6qb46xx3p_40000gq/T/md-unknown-to-DAXEFr","isGod":true,"role":"orchestrator (god)","capabilities":[],"status":"idle","cwdValid":true,"archived":false,"lastSeen":1796202649413},"balin-1":{"id":"balin-1","name":"Balin","provider":"claude","cwd":"/var/folders/q1/7r9_d2g56wndl6qb46xx3p_40000gq/T/md-unknown-to-DAXEFr","role":"agent","capabilities":[],"status":"idle","cwdValid":true,"archived":false,"lastSeen":1796202649464},"ghost-1":{"id":"ghost-1","name":"Ghost","provider":"claude","cwd":"."}},"god-1"]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"Notification","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":"Claude is Waiting For Your Input","blocked":false}]}
+{"fn":"imageMimeForPath","args":["shot.png"]}
+{"fn":"imageMimeForPath","args":["photo.jpg"]}
+{"fn":"imageMimeForPath","args":["photo.jpeg"]}
+{"fn":"imageMimeForPath","args":["anim.gif"]}
+{"fn":"imageMimeForPath","args":["modern.webp"]}
+{"fn":"imageMimeForPath","args":["icon.svg"]}
+{"fn":"imageMimeForPath","args":["old.bmp"]}
+{"fn":"imageMimeForPath","args":["fav.ico"]}
+{"fn":"imageMimeForPath","args":["new.avif"]}
+{"fn":"imageMimeForPath","args":["Screenshot.PNG"]}
+{"fn":"imageMimeForPath","args":["IMG_0001.JPG"]}
+{"fn":"isImagePath","args":["/abs/path/A.WebP"]}
+{"fn":"imageMimeForPath","args":["notes.md"]}
+{"fn":"isImagePath","args":["notes.md"]}
+{"fn":"imageMimeForPath","args":["index.ts"]}
+{"fn":"isImagePath","args":["index.ts"]}
+{"fn":"imageMimeForPath","args":["Makefile"]}
+{"fn":"isImagePath","args":["Makefile"]}
+{"fn":"imageMimeForPath","args":["archive.tar.gz"]}
+{"fn":"isImagePath","args":["archive.tar.gz"]}
+{"fn":"imageMimeForPath","args":["a.png.bak"]}
+{"fn":"isImagePath","args":["a.png.bak"]}
+{"fn":"imageMimeForPath","args":[""]}
+{"fn":"isImagePath","args":[""]}
+{"fn":"extensionOf","args":["shot.png?v=2"]}
+{"fn":"extensionOf","args":["shot.png#fig1"]}
+{"fn":"isImagePath","args":["./out/shot.png?v=2"]}
+{"fn":"extensionOf","args":["v1.2/report"]}
+{"fn":"isImagePath","args":["release-1.png/report"]}
+{"fn":"isSvgPath","args":["logo.svg"]}
+{"fn":"isSvgPath","args":["a/b/LOGO.SVG"]}
+{"fn":"isSvgPath","args":["logo.png"]}
+{"fn":"formatImageBytes","args":[0]}
+{"fn":"formatImageBytes","args":[864]}
+{"fn":"formatImageBytes","args":[1536]}
+{"fn":"formatImageBytes","args":[3145728]}
+{"fn":"formatImageBytes","args":[-1]}
+{"fn":"isImagePath","args":["./img/shot.png"]}
+{"fn":"isImagePath","args":["shot.png"]}
+{"fn":"isImagePath","args":["../shot.png"]}
+{"fn":"isImagePath","args":["out/shot.png?v=3"]}
+{"fn":"isImagePath","args":["/assets/shot.png"]}
+{"fn":"isImagePath","args":["/etc/secret.png"]}
+{"fn":"isImagePath","args":["./secrets.env"]}
+{"fn":"isImagePath","args":["../../.ssh/id_rsa"]}
+{"fn":"isImagePath","args":["../../../../x.png"]}
+{"fn":"imageMimeForPath","args":["/private/var/folders/q1/7r9_d2g56wndl6qb46xx3p_40000gq/T/cth-img-6QBUcI/workspace/docs/shot.png"]}
+{"fn":"imageMimeForPath","args":["/private/var/folders/q1/7r9_d2g56wndl6qb46xx3p_40000gq/T/cth-img-kThDjW/workspace/docs/shot.png"]}
+{"fn":"imageMimeForPath","args":["/private/var/folders/q1/7r9_d2g56wndl6qb46xx3p_40000gq/T/cth-img-pzMBf0/workspace/docs/big.png"]}
+{"fn":"imageMimeForPath","args":["/private/var/folders/q1/7r9_d2g56wndl6qb46xx3p_40000gq/T/cth-img-Yj5jey/workspace/blob.bin"]}
+{"fn":"isClaudeProvider","args":["opencode"]}
+{"fn":"isHiveAwareProvider","args":["opencode"]}
+{"fn":"bridgeOf","args":["opencode"]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"Notification","tool":{"$undefined":true},"notificationType":"permission","source":{"$undefined":true},"message":"Claude wants to run a command","blocked":false}]}
+{"fn":"normalizeAgentProvider","args":["kimi"]}
+{"fn":"normalizeAgentProvider","args":["qwen"]}
+{"fn":"normalizeAgentProvider","args":["crush"]}
+{"fn":"normalizeAgentProvider","args":["pi"]}
+{"fn":"normalizeAgentProvider","args":["copilot"]}
+{"fn":"normalizeAgentProvider","args":["cursor"]}
+{"fn":"normalizeAgentProvider","args":["antigravity"]}
+{"fn":"normalizeAgentProvider","args":["grok"]}
+{"fn":"normalizeAgentProvider","args":["claude"]}
+{"fn":"normalizeAgentProvider","args":["nope"]}
+{"fn":"inferAgentProvider","args":["qwen --model qwen3-coder-plus --yolo","qwen"]}
+{"fn":"providerPreset","args":["kimi"]}
+{"fn":"isHiveAwareProvider","args":["kimi"]}
+{"fn":"canReceiveInbox","args":["kimi"]}
+{"fn":"providerPreset","args":["qwen"]}
+{"fn":"isHiveAwareProvider","args":["qwen"]}
+{"fn":"canReceiveInbox","args":["qwen"]}
+{"fn":"providerPreset","args":["crush"]}
+{"fn":"isHiveAwareProvider","args":["crush"]}
+{"fn":"canReceiveInbox","args":["crush"]}
+{"fn":"providerPreset","args":["pi"]}
+{"fn":"isHiveAwareProvider","args":["pi"]}
+{"fn":"canReceiveInbox","args":["pi"]}
+{"fn":"providerPreset","args":["copilot"]}
+{"fn":"isHiveAwareProvider","args":["copilot"]}
+{"fn":"canReceiveInbox","args":["copilot"]}
+{"fn":"providerPreset","args":["cursor"]}
+{"fn":"isHiveAwareProvider","args":["cursor"]}
+{"fn":"canReceiveInbox","args":["cursor"]}
+{"fn":"providerPreset","args":["antigravity"]}
+{"fn":"isHiveAwareProvider","args":["antigravity"]}
+{"fn":"canReceiveInbox","args":["antigravity"]}
+{"fn":"providerPreset","args":["grok"]}
+{"fn":"isHiveAwareProvider","args":["grok"]}
+{"fn":"canReceiveInbox","args":["grok"]}
+{"fn":"isAgentProvider","args":["gemini"]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"Notification","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":{"$undefined":true},"blocked":false}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"Stop","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":{"$undefined":true},"blocked":false}]}
+{"fn":"installInfoForProvider","args":["claude","darwin"]}
+{"fn":"installInfoForProvider","args":["codex","darwin"]}
+{"fn":"installInfoForProvider","args":["opencode","darwin"]}
+{"fn":"installInfoForProvider","args":["gemini","darwin"]}
+{"fn":"inferAgentProvider","args":["/usr/local/bin/gemini --model pro"]}
+{"fn":"effortArg","args":["codex",{"$undefined":true}]}
+{"fn":"effortArg","args":["gemini",{"$undefined":true}]}
+{"fn":"validateHookEvent","args":[{"agentId":"balin-1","event":"SubagentStop","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":{"$undefined":true},"blocked":false}]}
+{"fn":"isGodPtyId","args":["pty-x"]}
+{"fn":"ptyIdFor","args":["abcd1234","god"]}
+{"fn":"ptyIdFor","args":["abcd1234","bob"]}
+{"fn":"isPtyIdOfHive","args":["pty-abcd1234-alice","abcd1234"]}
+{"fn":"isPtyIdOfHive","args":["pty-abcd1234-god","abcd1234"]}
+{"fn":"isPtyIdOfHive","args":["pty-abcd1234-alice","ffff0000"]}
+{"fn":"isPtyIdOfHive","args":["pty-alice","abcd1234"]}
+{"fn":"isPtyIdOfHive","args":["pty-god","abcd1234"]}
+{"fn":"isPtyIdOfHive","args":["pty-abcd1234-","abcd1234"]}
+{"fn":"agentBranchFor","args":["/h/worktrees/balin-1"]}
+{"fn":"validateHookEvent","args":[{"agentId":"dwalin-1","event":"UserPromptSubmit","tool":{"$undefined":true},"notificationType":{"$undefined":true},"source":{"$undefined":true},"message":{"$undefined":true},"blocked":false}]}
+{"fn":"tabLabel","args":["/a/b/ereboard"]}
+{"fn":"tabLabel","args":[null]}
+{"fn":"isOutside","args":[{"x":50,"y":30},{"x":10,"y":10,"width":100,"height":50}]}
+{"fn":"isOutside","args":[{"x":110,"y":30},{"x":10,"y":10,"width":100,"height":50}]}
+{"fn":"isOutside","args":[{"x":50,"y":9},{"x":10,"y":10,"width":100,"height":50}]}
+{"fn":"isSafeRelPath","args":["apps/web"]}
+{"fn":"isSafeRelPath","args":["apps/../.."]}
+{"fn":"isSafeRelPath","args":["/etc"]}
+{"fn":"isSafeRelPath","args":["apps\\web"]}
+{"fn":"isSafeRelPath","args":["nope"]}
+{"fn":"isSafeRelPath","args":["notes.txt"]}
+{"fn":"isSafeRelPath","args":["apps/escape"]}
+{"fn":"isSafeRelPath","args":["apps/alias"]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/work/my-repo","existingAgents":[{"name":"Fili","description":"Reviewer"}],"round":1}]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/work/my-repo","existingAgents":[{"name":"Fili","description":"Reviewer"}],"round":2,"analysis":"ANALYSE-XYZ","answers":[{"question":"Q-ONE?","answer":"A-ONE"}]}]}
+{"fn":"parseTeamResponse","args":["Voici:\n```json\n{\"agents\":[{\"spec\":\"ereboard/hire@1\",\"name\":\"Ann\",\"why\":\"because {x}\"}]}\n```\nVoilà."]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ann"}]}
+{"fn":"parseTeamResponse","args":["{\"analysis\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"questions\":[\"1\",\"2\",\"3\",\"4\",\"5\"]}"]}
+{"fn":"parseTeamResponse","args":["{\"agents\":[{\"spec\":\"ereboard/hire@1\",\"name\":\"Good\"},{\"spec\":\"ereboard/hire@1\",\"name\":\"Bad\",\"commandFlags\":[\"--dangerously-skip-permissions\"]}]}"]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Good"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Bad","commandFlags":["--dangerously-skip-permissions"]}]}
+{"fn":"parseTeamResponse","args":["no json here"]}
+{"fn":"parseTeamResponse","args":["{\"foo\": 1}"]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/work/my-repo","existingAgents":[{"name":"Fili","description":"Reviewer"}],"round":1,"defaultModel":"claude-opus-5-5","models":{"claude":["claude-opus-5-5","claude-haiku-5-5"],"codex":["gpt-5.6-sol"]}}]}
+{"fn":"parseTeamResponse","args":["{\"agents\":[{\"spec\":\"ereboard/hire@1\",\"name\":\"Arch\",\"provider\":\"claude\",\"model\":\"claude-opus-5-5\",\"effort\":\"max\",\"why\":\"revue\"},{\"spec\":\"ereboard/hire@1\",\"name\":\"Bad\",\"effort\":\"turbo\"}]}"]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Arch","provider":"claude","model":"claude-opus-5-5","effort":"max"}]}
+{"fn":"isEffortLevel","args":["max"]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Bad","effort":"turbo"}]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/work/my-repo","existingAgents":[{"name":"Fili","description":"Reviewer"}],"round":2}]}
+{"fn":"buildAgentDraftPrompt","args":[{"repoRoot":"/work/my-repo","request":"relit mes migrations SQL","existingAgents":[{"name":"Fili"}],"models":{"claude":["claude-opus-5-5"]}}]}
+{"fn":"buildAgentDraftPrompt","args":[{"repoRoot":null,"request":"x","existingAgents":[]}]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/work/my-repo","existingAgents":[{"name":"Fili","description":"Reviewer"}],"round":1,"scope":["packages/a","apps/web"]}]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/work/repo","existingAgents":[{"name":"Balin","description":"QA"}],"defaultModel":"m1","models":{"claude":["a","b"]},"analysis":"AN","answers":[{"question":"Q","answer":"R"}],"round":1,"scope":{"$undefined":true}}]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/work/repo","existingAgents":[{"name":"Balin","description":"QA"}],"defaultModel":"m1","models":{"claude":["a","b"]},"analysis":"AN","answers":[{"question":"Q","answer":"R"}],"round":1,"scope":[]}]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/work/repo","existingAgents":[{"name":"Balin","description":"QA"}],"defaultModel":"m1","models":{"claude":["a","b"]},"analysis":"AN","answers":[{"question":"Q","answer":"R"}],"round":2,"scope":{"$undefined":true}}]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/work/repo","existingAgents":[{"name":"Balin","description":"QA"}],"defaultModel":"m1","models":{"claude":["a","b"]},"analysis":"AN","answers":[{"question":"Q","answer":"R"}],"round":2,"scope":[]}]}
+{"fn":"parseTeamResponse","args":["{\"teamSummary\":\"  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx  \",\"agents\":[{\"spec\":\"ereboard/hire@1\",\"name\":\"Balin\",\"why\":\"x\"}]}"]}
+{"fn":"parseTeamResponse","args":["{\"agents\":[{\"spec\":\"ereboard/hire@1\",\"name\":\"Balin\",\"why\":\"x\"}]}"]}
+{"fn":"parseTeamResponse","args":["{\"teamSummary\":42,\"agents\":[{\"spec\":\"ereboard/hire@1\",\"name\":\"Balin\",\"why\":\"x\"}]}"]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/work/my-repo","existingAgents":[],"round":1}]}
+{"fn":"parseTeamResponse","args":["{\"kind\":\"agents\",\"agents\":[{\"manifest\":{\"spec\":\"ereboard/hire@1\",\"name\":\"Balin\"},\"why\":\"x\"}]}"]}
+{"fn":"validateHireManifest","args":[{"manifest":{"spec":"ereboard/hire@1","name":"Balin"}}]}
+{"fn":"parseTeamResponse","args":["not json at all"]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Dwalin"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"../../evil/.."}]}
+{"fn":"buildAgentDraftPrompt","args":[{"repoRoot":"/r","request":"qa","existingAgents":[]}]}
+{"fn":"parseTeamResponse","args":["{\"agents\":[{\"spec\":\"ereboard/hire@1\",\"name\":\"A\",\"why\":\"w\"},{\"spec\":\"ereboard/hire@1\",\"name\":\"B\"}]}"]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"A"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"B"}]}
+{"fn":"parseTeamResponse","args":["{\"agents\": []}"]}
+{"fn":"parseTeamResponse","args":["{\"analysis\": \"a\", \"questions\": [\"?\"]}"]}
+{"fn":"isSafeRelPath","args":["packages/b"]}
+{"fn":"isSafeRelPath","args":["zzz"]}
+{"fn":"isSafeRelPath","args":["p/00"]}
+{"fn":"isSafeRelPath","args":["p/01"]}
+{"fn":"isSafeRelPath","args":["p/02"]}
+{"fn":"isSafeRelPath","args":["core"]}
+{"fn":"isSafeRelPath","args":["p/03"]}
+{"fn":"isSafeRelPath","args":["live"]}
+{"fn":"isSafeRelPath","args":["p/04"]}
+{"fn":"isSafeRelPath","args":["p/05"]}
+{"fn":"isSafeRelPath","args":["p/06"]}
+{"fn":"isSafeRelPath","args":["p/07"]}
+{"fn":"isSafeRelPath","args":["p/08"]}
+{"fn":"isSafeRelPath","args":["p/09"]}
+{"fn":"isSafeRelPath","args":["p/10"]}
+{"fn":"isSafeRelPath","args":["p/11"]}
+{"fn":"isSafeRelPath","args":["p/12"]}
+{"fn":"isSafeRelPath","args":["p/13"]}
+{"fn":"isSafeRelPath","args":["p/14"]}
+{"fn":"isSafeRelPath","args":["p/15"]}
+{"fn":"isSafeRelPath","args":["p/16"]}
+{"fn":"isSafeRelPath","args":["p/17"]}
+{"fn":"isSafeRelPath","args":["p/18"]}
+{"fn":"isSafeRelPath","args":["p/19"]}
+{"fn":"isSafeRelPath","args":["p/20"]}
+{"fn":"isSafeRelPath","args":["p/21"]}
+{"fn":"isSafeRelPath","args":["p/22"]}
+{"fn":"isSafeRelPath","args":["p/23"]}
+{"fn":"isSafeRelPath","args":["p/24"]}
+{"fn":"isSafeRelPath","args":["p/25"]}
+{"fn":"isSafeRelPath","args":["p/26"]}
+{"fn":"isSafeRelPath","args":["p/27"]}
+{"fn":"isSafeRelPath","args":["p/28"]}
+{"fn":"isSafeRelPath","args":["p/29"]}
+{"fn":"isSafeRelPath","args":["p/30"]}
+{"fn":"isSafeRelPath","args":["p/31"]}
+{"fn":"isSafeRelPath","args":["p/32"]}
+{"fn":"isSafeRelPath","args":["p/33"]}
+{"fn":"isSafeRelPath","args":["p/34"]}
+{"fn":"isSafeRelPath","args":["p/35"]}
+{"fn":"isSafeRelPath","args":["p/36"]}
+{"fn":"isSafeRelPath","args":["p/37"]}
+{"fn":"isSafeRelPath","args":["p/38"]}
+{"fn":"isSafeRelPath","args":["p/39"]}
+{"fn":"isSafeRelPath","args":["p/40"]}
+{"fn":"isSafeRelPath","args":["p/41"]}
+{"fn":"isSafeRelPath","args":["p/42"]}
+{"fn":"isSafeRelPath","args":["p/43"]}
+{"fn":"isSafeRelPath","args":["p/44"]}
+{"fn":"isSafeRelPath","args":["p/45"]}
+{"fn":"isSafeRelPath","args":["p/46"]}
+{"fn":"isSafeRelPath","args":["p/47"]}
+{"fn":"isSafeRelPath","args":["p/48"]}
+{"fn":"isSafeRelPath","args":["p/49"]}
+{"fn":"isSafeRelPath","args":["p/50"]}
+{"fn":"isSafeRelPath","args":["p/51"]}
+{"fn":"isSafeRelPath","args":["p/52"]}
+{"fn":"isSafeRelPath","args":["p/53"]}
+{"fn":"isSafeRelPath","args":["p/54"]}
+{"fn":"isSafeRelPath","args":["p/55"]}
+{"fn":"isSafeRelPath","args":["p/56"]}
+{"fn":"isSafeRelPath","args":["p/57"]}
+{"fn":"isSafeRelPath","args":["p/58"]}
+{"fn":"isSafeRelPath","args":["p/59"]}
+{"fn":"isSafeRelPath","args":["gone/dir"]}
+{"fn":"mergeTaskLedger","args":[[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Reviewed. Three gaps found — posted verbatim to the Slack thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]}],[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","humanQA":[{"q":"Which branch should I read?","a":"main","answeredAt":"2026-08-16T10:00:00.000Z"}]}]]}
+{"fn":"mergeTaskLedger","args":[[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Reviewed. Three gaps found — posted verbatim to the Slack thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]},{"id":"other","title":"Other","status":"todo"}],[{"id":"other","title":"Other","status":"todo"}]]}
+{"fn":"mergeTaskLedger","args":[[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Reviewed. Three gaps found — posted verbatim to the Slack thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]},{"id":"other","title":"Other","status":"todo"}],[]]}
+{"fn":"mergeTaskLedger","args":[[{"id":"a","title":"A","status":"blocked","blockedOn":"the human"}],[{"id":"a","blockedOn":null}]]}
+{"fn":"mergeTaskLedger","args":[[{"id":"a","title":"A","status":"blocked","blockedOn":"the human"}],[{"id":"a","status":"doing"}]]}
+{"fn":"mergeTaskLedger","args":[[],[{"title":"no id here","status":"todo"}]]}
+{"fn":"mergeTaskLedger","args":[[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Reviewed. Three gaps found — posted verbatim to the Slack thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]}],[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Reviewed. Three gaps found — posted verbatim to the Slack thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]},{"id":"new","title":"New","status":"todo","slack":{"channel":"C1","thread_ts":"1.2"}}]]}
+{"fn":"patchTaskInLedger","args":[[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Reviewed. Three gaps found — posted verbatim to the Slack thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]}],"vxr-onboarding-review",{"status":"done"}]}
+{"fn":"patchTaskInLedger","args":[[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Reviewed. Three gaps found — posted verbatim to the Slack thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]},{"id":"neighbour","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Reviewed. Three gaps found — posted verbatim to the Slack thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]}],"vxr-onboarding-review",{"status":"done"}]}
+{"fn":"isImagePath","args":["src/main/updater.ts"]}
+{"fn":"isImagePath","args":["tools/copy-main-assets.cjs"]}
+{"fn":"isImagePath","args":["electron-builder.yml"]}
+{"fn":"isImagePath","args":[".github/workflows/release.yml"]}
+{"fn":"isImagePath","args":["build/icon.png"]}
+{"fn":"isImagePath","args":["shot.JPEG"]}
+{"fn":"isImagePath","args":["a/b/logo.svg"]}
+{"fn":"isImagePath","args":["anim.webp"]}
+{"fn":"isImagePath","args":["report.pdf"]}
+{"fn":"isImagePath","args":["dump.bin"]}
+{"fn":"isImagePath","args":["archive.zip"]}
+{"fn":"isImagePath","args":["db.sqlite"]}
+{"fn":"isImagePath","args":["font.woff2"]}
+{"fn":"isImagePath","args":["installer.dmg"]}
+{"fn":"isImagePath","args":["Payload.app"]}
+{"fn":"isImagePath","args":["setup.exe"]}
+{"fn":"isImagePath","args":["run.desktop"]}
+{"fn":"isImagePath","args":["spring.thaw"]}
+{"fn":"isImagePath","args":["out/spring.thaw"]}
+{"fn":"isImagePath","args":["src/App.TSX"]}
+{"fn":"mergeTaskLedger","args":[[],[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Reviewed. Three gaps found — posted verbatim to the Slack thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]},{"id":"hive-delivery-pump-down","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Root-caused and fixed; replied in thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]}]]}
+{"fn":"resolveTerminalTheme","args":[{"$undefined":true}]}
+{"fn":"resolveTerminalTheme","args":[null]}
+{"fn":"resolveTerminalTheme","args":["light"]}
+{"fn":"resolveTerminalTheme","args":["dark"]}
+{"fn":"resolveTerminalTheme","args":["sepia"]}
+{"fn":"mergeTaskLedger","args":[[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Reviewed. Three gaps found — posted verbatim to the Slack thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]},{"id":"hive-delivery-pump-down","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Root-caused and fixed; replied in thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]}],[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","humanQA":[{"q":"Which branch should I read?","a":"main","answeredAt":"2026-08-16T10:00:00.000Z"}]},{"id":"hive-delivery-pump-down","title":"Review the onboarding doc","status":"blocked"}]]}
+{"fn":"normalizeWeekly","args":[{"days":[4,1,1],"minute":540}]}
+{"fn":"normalizeWeekly","args":[{"days":[],"minute":540}]}
+{"fn":"normalizeWeekly","args":[{"days":[7],"minute":540}]}
+{"fn":"normalizeWeekly","args":[{"days":[1],"minute":1440}]}
+{"fn":"normalizeWeekly","args":[{"days":[1],"minute":-1}]}
+{"fn":"normalizeWeekly","args":[{"days":[1],"minute":9.5}]}
+{"fn":"normalizeWeekly","args":[{"$undefined":true}]}
+{"fn":"normalizeWeekly","args":[{"days":[1]}]}
+{"fn":"formatWeekly","args":[{"days":[0,1,2,3,4,5,6],"minute":540}]}
+{"fn":"formatWeekly","args":[{"days":[1,2,3,4,5],"minute":540}]}
+{"fn":"formatWeekly","args":[{"days":[0,6],"minute":630}]}
+{"fn":"formatWeekly","args":[{"days":[1,4],"minute":870}]}
+{"fn":"formatWeekly","args":[{"days":[],"minute":0}]}
+{"fn":"formatMinute","args":[0]}
+{"fn":"formatMinute","args":[1439]}
+{"fn":"nextWeeklyFireMs","args":[{"days":[1],"minute":540},1787551200000]}
+{"fn":"nextWeeklyFireMs","args":[{"days":[1],"minute":540},1787554800000]}
+{"fn":"nextWeeklyFireMs","args":[{"days":[1],"minute":540},1787558400000]}
+{"fn":"nextWeeklyFireMs","args":[{"days":[],"minute":540},1796202652936]}
+{"fn":"nextWeeklyFireMs","args":[{"days":[1,3,5],"minute":540},1787558400000]}
+{"fn":"nextWeeklyFireMs","args":[{"days":[1,3,5],"minute":540},1787731200000]}
+{"fn":"nextWeeklyFireMs","args":[{"days":[1,3,5],"minute":540},1787904000000]}
+{"fn":"previousWeeklyFireMs","args":[{"days":[1],"minute":540},1787558400000]}
+{"fn":"previousWeeklyFireMs","args":[{"days":[1],"minute":540},1787551200000]}
+{"fn":"weeklyDelayMs","args":[{"days":[1],"minute":540},1787558400000,0]}
+{"fn":"weeklyDelayMs","args":[{"days":[1],"minute":540},1787558400000,1787554800000]}
+{"fn":"weeklyDelayMs","args":[{"days":[1],"minute":540},1787576460000,0]}
+{"fn":"weeklyDelayMs","args":[{"days":[1],"minute":540},1787551200000,0]}
+{"fn":"weeklyDelayMs","args":[{"days":[],"minute":540},1787551200000,0]}
+{"fn":"weeklyDelayMs","args":[{"days":[0],"minute":0},1787522460000,1796202652938]}
+{"fn":"nextWeeklyFireMs","args":[{"days":[1],"minute":540},1793019601000]}
+{"fn":"mergeTaskLedger","args":[[],[{"id":"vxr-onboarding-review","title":"Review the onboarding doc","status":"blocked","deps":["vxr-intake"],"priority":"high","createdAt":"2026-08-14T09:00:00.000Z","repo":"vxretail-migration","origin":"slack","scope":"docs/onboarding/**","deliverable":"a reviewed doc + summary","commit":"a1b2c3d","result":"Reviewed. Three gaps found — posted verbatim to the Slack thread.","humanQA":[{"q":"Which branch should I read?","askedAt":"2026-08-14T09:05:00.000Z"}]},{"id":"other","title":"Other","status":"todo"}]]}
+{"fn":"inferAgentProvider","args":["claude",{"$undefined":true}]}
+{"fn":"tokenizeCommand","args":["claude"]}
+{"fn":"inferAgentProvider","args":["claude --permission-mode plan --verbose",{"$undefined":true}]}
+{"fn":"tokenizeCommand","args":["claude --permission-mode plan --verbose"]}
+{"fn":"inferAgentProvider","args":["gemini --model \"Gemini 3.1 Pro (High)\"",{"$undefined":true}]}
+{"fn":"tokenizeCommand","args":["gemini --model \"Gemini 3.1 Pro (High)\""]}
+{"fn":"inferAgentProvider","args":["claude --model sonnet",{"$undefined":true}]}
+{"fn":"tokenizeCommand","args":["claude --model sonnet"]}
+{"fn":"autoModeFlagForProvider","args":["claude"]}
+{"fn":"hasAutoModeStance","args":[["claude"],"claude"]}
+{"fn":"tokenizeCommand","args":["claude --permission-mode bypassPermissions"]}
+{"fn":"inferAgentProvider","args":["claude --permission-mode plan",{"$undefined":true}]}
+{"fn":"tokenizeCommand","args":["claude --permission-mode plan"]}
+{"fn":"hasAutoModeStance","args":[["claude","--permission-mode","plan"],"claude"]}
+{"fn":"inferAgentProvider","args":["codex",{"$undefined":true}]}
+{"fn":"tokenizeCommand","args":["codex"]}
+{"fn":"hasAutoModeStance","args":[["codex"],"codex"]}
+{"fn":"tokenizeCommand","args":["codex -a never -s workspace-write"]}
+{"fn":"inferAgentProvider","args":["gemini",{"$undefined":true}]}
+{"fn":"autoModeFlagForProvider","args":["gemini"]}
+{"fn":"tokenizeCommand","args":["gemini"]}
+{"fn":"hasAutoModeStance","args":[["gemini"],"gemini"]}
+{"fn":"tokenizeCommand","args":["gemini --approval-mode=yolo"]}
+{"fn":"inferAgentProvider","args":["codex --dangerously-bypass-approvals-and-sandbox",{"$undefined":true}]}
+{"fn":"tokenizeCommand","args":["codex --dangerously-bypass-approvals-and-sandbox"]}
+{"fn":"hasAutoModeStance","args":[["codex","--dangerously-bypass-approvals-and-sandbox"],"codex"]}
+{"fn":"inferAgentProvider","args":["opencode",{"$undefined":true}]}
+{"fn":"autoModeFlagForProvider","args":["opencode"]}
+{"fn":"tokenizeCommand","args":["opencode"]}
+{"fn":"inferAgentProvider","args":["my-own-tool",{"$undefined":true}]}
+{"fn":"autoModeFlagForProvider","args":["custom"]}
+{"fn":"tokenizeCommand","args":["my-own-tool"]}
+{"fn":"inferAgentProvider","args":["codex --summarize",{"$undefined":true}]}
+{"fn":"tokenizeCommand","args":["codex --summarize"]}
+{"fn":"hasAutoModeStance","args":[["codex","--summarize"],"codex"]}
+{"fn":"tokenizeCommand","args":["codex --summarize -a never -s workspace-write"]}
+{"fn":"normalizeAgentProvider","args":["codex"]}
+{"fn":"inferAgentProvider","args":["my-codex-wrapper","codex"]}
+{"fn":"tokenizeCommand","args":["my-codex-wrapper"]}
+{"fn":"hasAutoModeStance","args":[["my-codex-wrapper"],"codex"]}
+{"fn":"tokenizeCommand","args":["my-codex-wrapper -a never -s workspace-write"]}
+{"fn":"defaultCommandForProvider","args":["codex","claude"]}
+{"fn":"inferAgentProvider","args":["codex","codex"]}
+{"fn":"normalizeAgentProvider","args":["opencode"]}
+{"fn":"defaultCommandForProvider","args":["opencode","claude"]}
+{"fn":"inferAgentProvider","args":["opencode","opencode"]}
+{"fn":"normalizeAgentProvider","args":["custom"]}
+{"fn":"defaultCommandForProvider","args":["custom","company-agent"]}
+{"fn":"inferAgentProvider","args":["company-agent","custom"]}
+{"fn":"tokenizeCommand","args":["company-agent"]}
+{"fn":"normalizeAgentProvider","args":[null]}
+{"fn":"inferAgentProvider","args":["codex --full-auto",{"$undefined":true}]}
+{"fn":"tokenizeCommand","args":["codex --full-auto"]}
+{"fn":"tokenizeCommand","args":["a \"b c\" 'd e' f"]}
+{"fn":"mergeTaskLedger","args":[[{"id":"other","title":"Other","status":"todo"}],[]]}
+{"fn":"argsWithAutoModeFlag","args":[[],true,"claude"]}
+{"fn":"argsWithAutoModeFlag","args":[[],false,"claude"]}
+{"fn":"argsWithAutoModeFlag","args":[["--model","claude-sonnet-5","--permission-mode","bypassPermissions"],true,"claude"]}
+{"fn":"argsWithAutoModeFlag","args":[["--model","claude-sonnet-5"],true,"claude"]}
+{"fn":"argsWithAutoModeFlag","args":[["--foo"],true,"custom"]}
+{"fn":"argsWithAutoModeFlag","args":[["--model","gpt-5.6-sol"],true,"codex"]}
+{"fn":"agentBranchFor","args":["/private/var/folders/q1/7r9_d2g56wndl6qb46xx3p_40000gq/T/md-wt-out-9KBRPp/a1"]}
+{"fn":"agentBranchFor","args":["/private/var/folders/q1/7r9_d2g56wndl6qb46xx3p_40000gq/T/eb-wt-home-QNLmKA/balin-1"]}
+{"fn":"agentBranchFor","args":["/private/var/folders/q1/7r9_d2g56wndl6qb46xx3p_40000gq/T/eb-wt-home-YTE4z0/worker-7"]}
+{"fn":"agentBranchFor","args":["/private/var/folders/q1/7r9_d2g56wndl6qb46xx3p_40000gq/T/eb-wt-home-ixa91c/balin-2"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"u1","message":{"role":"user","content":"Fix the tests"}}]}
+{"fn":"cleanUserText","args":["Fix the tests"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"a1","message":{"role":"assistant","content":[{"type":"text","text":"Looking."},{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"npm test"}}]}}]}
+{"fn":"cleanUserText","args":["Looking."]}
+{"fn":"planOpFor","args":["Bash",{"command":"npm test"}]}
+{"fn":"summarizeToolInput","args":["Bash",{"command":"npm test"}]}
+{"fn":"toolTargets","args":["Bash",{"command":"npm test"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"u2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu1","content":"all good"}]}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"a1","message":{"role":"assistant","content":[{"type":"tool_use","id":"tu9","name":"Read","input":{"file_path":"/x/y.ts"}}]}}]}
+{"fn":"planOpFor","args":["Read",{"file_path":"/x/y.ts"}]}
+{"fn":"summarizeToolInput","args":["Read",{"file_path":"/x/y.ts"}]}
+{"fn":"toolTargets","args":["Read",{"file_path":"/x/y.ts"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"u3","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu9","content":[{"type":"text","text":"boom"}],"is_error":true}]}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"m","message":{"role":"user","content":"caveat"},"isMeta":true}]}
+{"fn":"cleanUserText","args":["caveat"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"s","message":{"role":"user","content":"subagent prompt"},"isSidechain":true}]}
+{"fn":"cleanUserText","args":["subagent prompt"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"r","message":{"role":"user","content":"<system-reminder>x</system-reminder>"}}]}
+{"fn":"cleanUserText","args":["<system-reminder>x</system-reminder>"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"o","message":{"role":"user","content":"<local-command-stdout>done</local-command-stdout>"}}]}
+{"fn":"cleanUserText","args":["<local-command-stdout>done</local-command-stdout>"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"c","message":{"role":"user","content":"<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"}}]}
+{"fn":"cleanUserText","args":["<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"summary","summary":"x"}]}
+{"fn":"parseTranscriptRecord","args":["not an object"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"u","message":{"role":"user","content":[{"type":"text","text":"look"},{"type":"image","source":{}}]}}]}
+{"fn":"cleanUserText","args":["look"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"a","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hmm"}]}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"u1","message":{"role":"user","content":"hello"}}]}
+{"fn":"cleanUserText","args":["hello"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"u2","message":{"role":"user","content":"world"}}]}
+{"fn":"cleanUserText","args":["world"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"u3","message":{"role":"user","content":"new"}}]}
+{"fn":"cleanUserText","args":["new"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"a","message":{"content":[{"type":"tool_use","id":"t","name":"Write","input":{"file_path":"/h/outbox/m.json","content":"{\"to\":\"qa\"}"}}]}}]}
+{"fn":"planOpFor","args":["Write",{"file_path":"/h/outbox/m.json","content":"{\"to\":\"qa\"}"}]}
+{"fn":"summarizeToolInput","args":["Write",{"file_path":"/h/outbox/m.json","content":"{\"to\":\"qa\"}"}]}
+{"fn":"toolTargets","args":["Write",{"file_path":"/h/outbox/m.json","content":"{\"to\":\"qa\"}"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"p","message":{"content":"Réponse :\n<pasted_content id=\"e338\">\nRecommandé partout.\nAttention aux objets stackables\n</pasted_content id=\"e338\">"}}]}
+{"fn":"cleanUserText","args":["Réponse :\n<pasted_content id=\"e338\">\nRecommandé partout.\nAttention aux objets stackables\n</pasted_content id=\"e338\">"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"r","message":{"content":"<system-reminder>ctx</system-reminder>\nVraie question ?"}}]}
+{"fn":"cleanUserText","args":["<system-reminder>ctx</system-reminder>\nVraie question ?"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"i","message":{"content":[{"type":"text","text":"<ide_selection>x</ide_selection>"},{"type":"text","text":"Explique ça"}]}}]}
+{"fn":"cleanUserText","args":["<ide_selection>x</ide_selection>"]}
+{"fn":"cleanUserText","args":["Explique ça"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"o","message":{"content":"<local-command-stdout>ok</local-command-stdout>"}}]}
+{"fn":"cleanUserText","args":["<local-command-stdout>ok</local-command-stdout>"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"t1","message":{"content":[{"type":"tool_use","id":"t1","name":"TodoWrite","input":{"todos":[{"content":"Lire le code","status":"completed","activeForm":"Lecture du code"},{"content":"Corriger","status":"in_progress","activeForm":"Correction"},{"content":"Tester","status":"pending"}]}}]}}]}
+{"fn":"planOpFor","args":["TodoWrite",{"todos":[{"content":"Lire le code","status":"completed","activeForm":"Lecture du code"},{"content":"Corriger","status":"in_progress","activeForm":"Correction"},{"content":"Tester","status":"pending"}]}]}
+{"fn":"summarizeToolInput","args":["TodoWrite",{"todos":[{"content":"Lire le code","status":"completed","activeForm":"Lecture du code"},{"content":"Corriger","status":"in_progress","activeForm":"Correction"},{"content":"Tester","status":"pending"}]}]}
+{"fn":"toolTargets","args":["TodoWrite",{"todos":[{"content":"Lire le code","status":"completed","activeForm":"Lecture du code"},{"content":"Corriger","status":"in_progress","activeForm":"Correction"},{"content":"Tester","status":"pending"}]}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"c1","message":{"content":[{"type":"tool_use","id":"c1","name":"TaskCreate","input":{"subject":"Étape A","activeForm":"Faisant A"}}]}}]}
+{"fn":"planOpFor","args":["TaskCreate",{"subject":"Étape A","activeForm":"Faisant A"}]}
+{"fn":"summarizeToolInput","args":["TaskCreate",{"subject":"Étape A","activeForm":"Faisant A"}]}
+{"fn":"toolTargets","args":["TaskCreate",{"subject":"Étape A","activeForm":"Faisant A"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"rc1","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"Task #7 created successfully"}]}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"c2","message":{"content":[{"type":"tool_use","id":"c2","name":"TaskCreate","input":{"subject":"Étape B"}}]}}]}
+{"fn":"planOpFor","args":["TaskCreate",{"subject":"Étape B"}]}
+{"fn":"summarizeToolInput","args":["TaskCreate",{"subject":"Étape B"}]}
+{"fn":"toolTargets","args":["TaskCreate",{"subject":"Étape B"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"rc2","message":{"content":[{"type":"tool_result","tool_use_id":"c2","content":"Task #8 created successfully"}]}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","message":{"content":[{"type":"tool_use","id":"u1","name":"TaskUpdate","input":{"taskId":"7","status":"completed"}}]}}]}
+{"fn":"planOpFor","args":["TaskUpdate",{"taskId":"7","status":"completed"}]}
+{"fn":"summarizeToolInput","args":["TaskUpdate",{"taskId":"7","status":"completed"}]}
+{"fn":"toolTargets","args":["TaskUpdate",{"taskId":"7","status":"completed"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"ru1","message":{"content":[{"type":"tool_result","tool_use_id":"u1","content":"ok"}]}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u2","message":{"content":[{"type":"tool_use","id":"u2","name":"TaskUpdate","input":{"taskId":"8","status":"in_progress"}}]}}]}
+{"fn":"planOpFor","args":["TaskUpdate",{"taskId":"8","status":"in_progress"}]}
+{"fn":"summarizeToolInput","args":["TaskUpdate",{"taskId":"8","status":"in_progress"}]}
+{"fn":"toolTargets","args":["TaskUpdate",{"taskId":"8","status":"in_progress"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"ru2","message":{"content":[{"type":"tool_result","tool_use_id":"u2","content":"ok"}]}}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","model":"bad;model"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","model":"claude-sonnet-4-6[1m]"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","provider":"custom"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","provider":"codex","effort":"max"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","effort":"turbo"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","effort":""}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","effort":null}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","commandFlags":"--model"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","commandFlags":["--verbose","--verbose","--verbose","--verbose","--verbose","--verbose","--verbose","--verbose","--verbose","--verbose","--verbose","--verbose","--verbose","--verbose","--verbose","--verbose","--verbose"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","commandFlags":["--model","opus"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","commandFlags":["--model=opus","x"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","commandFlags":["opus"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","commandFlags":["--yolo"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","commandFlags":["--MODEL","a","b"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","commandFlags":["--verbose",5,"--max-turns","3"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","commandFlags":["--output-format=json","--model","a b"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","commandFlags":[]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","commandFlags":["--model","x;rm"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","capabilities":"x"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","capabilities":["a","a","a","a","a","a","a","a","a","a","a","a","a"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","capabilities":[" a ",5,"","bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","capabilities":[" "]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","isolate":true}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","isolate":"yes"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","skills":"eb-audit"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","skills":["eb-audit","eb-audit","eb-audit","eb-audit","eb-audit","eb-audit","eb-audit","eb-audit","eb-audit"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","skills":[" eb-audit ","nope",""," ",3]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","skills":["nope"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","mcpServers":{}}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","mcpServers":["git","git","git","git","git","git","git","git","git"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","mcpServers":["git","db"," fetch ","nope","",7]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","mcpServers":["nope"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","mcpServers":["github-token","search-with-key"]}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","workdir":"./apps/web/"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","workdir":"../x"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","workdir":5}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","workdir":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","workdir":null}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","workdir":" packages/core "}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","workdir":"C:/x"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","homepage":"http://x"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","homepage":"https://x.dev"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","accent":"MINT"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"   "}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":5}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","description":"ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","goal":"go"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Ada","author":"me"}]}
+{"fn":"validateHireManifest","args":[{"spec":"ereboard/hire@1","name":"Bob","description":"QA","goal":"Review","accent":"Teal","provider":"claude","model":"opus","effort":"high","commandFlags":["--model","opus","--verbose"],"capabilities":["review"],"isolate":false,"author":"x","homepage":"https://e.x","skills":["eb-hive-sync"],"mcpServers":["git","db"],"workdir":"src"}]}
+{"fn":"planOpFor","args":["Edit",{"file_path":"/a/b.ts","old_string":"x\ny","new_string":"z"}]}
+{"fn":"summarizeToolInput","args":["Edit",{"file_path":"/a/b.ts","old_string":"x\ny","new_string":"z"}]}
+{"fn":"toolTargets","args":["Edit",{"file_path":"/a/b.ts","old_string":"x\ny","new_string":"z"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Edit","input":{"file_path":"/a/b.ts","old_string":"x\ny","new_string":"z"}}]}}]}
+{"fn":"planOpFor","args":["MultiEdit",{"file_path":"/a/b.ts","edits":[{"old_string":"a","new_string":"b"},null,{"new_string":"c\nd"}]}]}
+{"fn":"summarizeToolInput","args":["MultiEdit",{"file_path":"/a/b.ts","edits":[{"old_string":"a","new_string":"b"},null,{"new_string":"c\nd"}]}]}
+{"fn":"toolTargets","args":["MultiEdit",{"file_path":"/a/b.ts","edits":[{"old_string":"a","new_string":"b"},null,{"new_string":"c\nd"}]}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"MultiEdit","input":{"file_path":"/a/b.ts","edits":[{"old_string":"a","new_string":"b"},null,{"new_string":"c\nd"}]}}]}}]}
+{"fn":"planOpFor","args":["Edit",{"file_path":5}]}
+{"fn":"summarizeToolInput","args":["Edit",{"file_path":5}]}
+{"fn":"toolTargets","args":["Edit",{"file_path":5}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Edit","input":{"file_path":5}}]}}]}
+{"fn":"planOpFor","args":["Write",{"file_path":"/a/b.md","content":"hello"}]}
+{"fn":"summarizeToolInput","args":["Write",{"file_path":"/a/b.md","content":"hello"}]}
+{"fn":"toolTargets","args":["Write",{"file_path":"/a/b.md","content":"hello"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Write","input":{"file_path":"/a/b.md","content":"hello"}}]}}]}
+{"fn":"planOpFor","args":["Write",{"file_path":"/h/outbox/m.json","content":"{\"to\":[\"bob\",\"\",3,\"amy\"]}"}]}
+{"fn":"summarizeToolInput","args":["Write",{"file_path":"/h/outbox/m.json","content":"{\"to\":[\"bob\",\"\",3,\"amy\"]}"}]}
+{"fn":"toolTargets","args":["Write",{"file_path":"/h/outbox/m.json","content":"{\"to\":[\"bob\",\"\",3,\"amy\"]}"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Write","input":{"file_path":"/h/outbox/m.json","content":"{\"to\":[\"bob\",\"\",3,\"amy\"]}"}}]}}]}
+{"fn":"planOpFor","args":["Write",{"file_path":"/h/outbox/m.json","content":"{bad"}]}
+{"fn":"summarizeToolInput","args":["Write",{"file_path":"/h/outbox/m.json","content":"{bad"}]}
+{"fn":"toolTargets","args":["Write",{"file_path":"/h/outbox/m.json","content":"{bad"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Write","input":{"file_path":"/h/outbox/m.json","content":"{bad"}}]}}]}
+{"fn":"planOpFor","args":["Write",{"file_path":"/h/outbox/m.json","content":"null"}]}
+{"fn":"summarizeToolInput","args":["Write",{"file_path":"/h/outbox/m.json","content":"null"}]}
+{"fn":"toolTargets","args":["Write",{"file_path":"/h/outbox/m.json","content":"null"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Write","input":{"file_path":"/h/outbox/m.json","content":"null"}}]}}]}
+{"fn":"planOpFor","args":["Bash",{"command":"ls -la","description":"List"}]}
+{"fn":"summarizeToolInput","args":["Bash",{"command":"ls -la","description":"List"}]}
+{"fn":"toolTargets","args":["Bash",{"command":"ls -la","description":"List"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Bash","input":{"command":"ls -la","description":"List"}}]}}]}
+{"fn":"planOpFor","args":["Bash",{"command":"ls"}]}
+{"fn":"summarizeToolInput","args":["Bash",{"command":"ls"}]}
+{"fn":"toolTargets","args":["Bash",{"command":"ls"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Bash","input":{"command":"ls"}}]}}]}
+{"fn":"planOpFor","args":["TodoWrite",{"todos":[{"content":"a","status":"completed","activeForm":"A"},{"subject":"b","status":"in_progress","id":"7"},null,"s",{"content":{"x":1},"status":"pending"}]}]}
+{"fn":"summarizeToolInput","args":["TodoWrite",{"todos":[{"content":"a","status":"completed","activeForm":"A"},{"subject":"b","status":"in_progress","id":"7"},null,"s",{"content":{"x":1},"status":"pending"}]}]}
+{"fn":"toolTargets","args":["TodoWrite",{"todos":[{"content":"a","status":"completed","activeForm":"A"},{"subject":"b","status":"in_progress","id":"7"},null,"s",{"content":{"x":1},"status":"pending"}]}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"TodoWrite","input":{"todos":[{"content":"a","status":"completed","activeForm":"A"},{"subject":"b","status":"in_progress","id":"7"},null,"s",{"content":{"x":1},"status":"pending"}]}}]}}]}
+{"fn":"planOpFor","args":["TaskCreate",{"subject":"Do it","activeForm":"Doing"}]}
+{"fn":"summarizeToolInput","args":["TaskCreate",{"subject":"Do it","activeForm":"Doing"}]}
+{"fn":"toolTargets","args":["TaskCreate",{"subject":"Do it","activeForm":"Doing"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"TaskCreate","input":{"subject":"Do it","activeForm":"Doing"}}]}}]}
+{"fn":"planOpFor","args":["TaskCreate",{"title":"T"}]}
+{"fn":"summarizeToolInput","args":["TaskCreate",{"title":"T"}]}
+{"fn":"toolTargets","args":["TaskCreate",{"title":"T"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"TaskCreate","input":{"title":"T"}}]}}]}
+{"fn":"planOpFor","args":["TaskCreate",{}]}
+{"fn":"summarizeToolInput","args":["TaskCreate",{}]}
+{"fn":"toolTargets","args":["TaskCreate",{}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"TaskCreate","input":{}}]}}]}
+{"fn":"planOpFor","args":["TaskUpdate",{"taskId":3,"status":"deleted"}]}
+{"fn":"summarizeToolInput","args":["TaskUpdate",{"taskId":3,"status":"deleted"}]}
+{"fn":"toolTargets","args":["TaskUpdate",{"taskId":3,"status":"deleted"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"TaskUpdate","input":{"taskId":3,"status":"deleted"}}]}}]}
+{"fn":"planOpFor","args":["TaskUpdate",{"taskId":"#4","status":"completed","subject":"New","activeForm":"Af"}]}
+{"fn":"summarizeToolInput","args":["TaskUpdate",{"taskId":"#4","status":"completed","subject":"New","activeForm":"Af"}]}
+{"fn":"toolTargets","args":["TaskUpdate",{"taskId":"#4","status":"completed","subject":"New","activeForm":"Af"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"TaskUpdate","input":{"taskId":"#4","status":"completed","subject":"New","activeForm":"Af"}}]}}]}
+{"fn":"planOpFor","args":["TaskUpdate",{"taskId":"5","status":"weird"}]}
+{"fn":"summarizeToolInput","args":["TaskUpdate",{"taskId":"5","status":"weird"}]}
+{"fn":"toolTargets","args":["TaskUpdate",{"taskId":"5","status":"weird"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"TaskUpdate","input":{"taskId":"5","status":"weird"}}]}}]}
+{"fn":"planOpFor","args":["TaskUpdate",{"taskId":"","status":"x"}]}
+{"fn":"summarizeToolInput","args":["TaskUpdate",{"taskId":"","status":"x"}]}
+{"fn":"toolTargets","args":["TaskUpdate",{"taskId":"","status":"x"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"TaskUpdate","input":{"taskId":"","status":"x"}}]}}]}
+{"fn":"planOpFor","args":["TaskUpdate",{"taskId":6,"status":null}]}
+{"fn":"summarizeToolInput","args":["TaskUpdate",{"taskId":6,"status":null}]}
+{"fn":"toolTargets","args":["TaskUpdate",{"taskId":6,"status":null}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"TaskUpdate","input":{"taskId":6,"status":null}}]}}]}
+{"fn":"planOpFor","args":["mcp__hive__send",{"to":"bob","agent_id":["a","",1],"recipient":"c"}]}
+{"fn":"summarizeToolInput","args":["mcp__hive__send",{"to":"bob","agent_id":["a","",1],"recipient":"c"}]}
+{"fn":"toolTargets","args":["mcp__hive__send",{"to":"bob","agent_id":["a","",1],"recipient":"c"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"mcp__hive__send","input":{"to":"bob","agent_id":["a","",1],"recipient":"c"}}]}}]}
+{"fn":"planOpFor","args":["Grep",{"pattern":"foo\n  bar","path":"src"}]}
+{"fn":"summarizeToolInput","args":["Grep",{"pattern":"foo\n  bar","path":"src"}]}
+{"fn":"toolTargets","args":["Grep",{"pattern":"foo\n  bar","path":"src"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Grep","input":{"pattern":"foo\n  bar","path":"src"}}]}}]}
+{"fn":"planOpFor","args":["Other",{"n":1,"s":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]}
+{"fn":"summarizeToolInput","args":["Other",{"n":1,"s":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]}
+{"fn":"toolTargets","args":["Other",{"n":1,"s":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Other","input":{"n":1,"s":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]}}]}
+{"fn":"planOpFor","args":["Other",[1,"arr"]]}
+{"fn":"summarizeToolInput","args":["Other",[1,"arr"]]}
+{"fn":"toolTargets","args":["Other",[1,"arr"]]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Other","input":[1,"arr"]}]}}]}
+{"fn":"planOpFor","args":["Other",{"nested":{"1":"one","2":"two","a":[1,2,{"b":null}]},"f":1.5,"e":1e+21,"u":" "}]}
+{"fn":"summarizeToolInput","args":["Other",{"nested":{"1":"one","2":"two","a":[1,2,{"b":null}]},"f":1.5,"e":1e+21,"u":" "}]}
+{"fn":"toolTargets","args":["Other",{"nested":{"1":"one","2":"two","a":[1,2,{"b":null}]},"f":1.5,"e":1e+21,"u":" "}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Other","input":{"nested":{"1":"one","2":"two","a":[1,2,{"b":null}]},"f":1.5,"e":1e+21,"u":" "}}]}}]}
+{"fn":"planOpFor","args":["Other",null]}
+{"fn":"summarizeToolInput","args":["Other",null]}
+{"fn":"toolTargets","args":["Other",null]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Other","input":null}]}}]}
+{"fn":"planOpFor","args":["Other","str"]}
+{"fn":"summarizeToolInput","args":["Other","str"]}
+{"fn":"toolTargets","args":["Other","str"]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","uuid":"u1","timestamp":"t","message":{"content":[{"type":"tool_use","id":"tu","name":"Other","input":"str"}]}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","uuid":"u","message":{"content":[{"type":"tool_result","tool_use_id":"tu","content":[{"type":"text","text":"out"},{"type":"image"},{"type":"other"},null],"is_error":true},{"type":"tool_result","tool_use_id":"t2","content":5},{"type":"text","text":"<command-name>/model</command-name><command-args>opus</command-args>"},{"type":"text","text":"hi"},{"type":"image"},{"type":"text","text":"<bash-input>ls</bash-input>"}]}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"system","subtype":"compact_boundary","uuid":"s"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"system","subtype":"other"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","isCompactSummary":true,"id":"c"}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","isMeta":true}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","message":{"content":"<local-command-stdout>x</local-command-stdout>"}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","message":{"content":"[Request interrupted by user]"}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"user","message":{"content":"<command-name>/clear</command-name>"}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","message":{"content":"  "}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","message":{"content":"txt"}}]}
+{"fn":"parseTranscriptRecord","args":[{"type":"assistant","message":{"content":[{"type":"text","text":"No response requested."},{"type":"thinking","thinking":"hmm"},{"type":"text","text":" "},{"type":"tool_use","name":5}]}}]}
+{"fn":"parseTranscriptRecord","args":[{"isSidechain":true,"type":"user"}]}
+{"fn":"cleanUserText","args":["a<system-reminder x=1>secret</system-reminder>b<pasted_content id=2>\nPASTE\n</pasted_content>\n\n\n\nc"]}
+{"fn":"findAgentMentions","args":["Hey @Bob Smith and bobsmith-id, ping alice",[{"id":"bobsmith-id","name":"Bob   Smith"},{"id":"al","name":"Alice"},{"id":"x1","name":"Bo"}],"none"]}
+{"fn":"weeklyDelayMs","args":[{"days":[1,3],"minute":540},1774747800000,0]}
+{"fn":"nextWeeklyFireMs","args":[{"days":[0],"minute":150},1774699200000]}
+{"fn":"nextWeeklyFireMs","args":[{"days":[0],"minute":150},1792843200000]}
+{"fn":"previousWeeklyFireMs","args":[{"days":[0],"minute":150},1793016000000]}
+{"fn":"previousWeeklyFireMs","args":[{"days":[0,6],"minute":150},1774872000000]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/r","existingAgents":[{"name":"A","description":"d"},{"name":"B"}],"defaultModel":"m","models":{"claude":["opus","sonnet"],"codex":[],"gemini":["pro"]},"round":2,"analysis":"An","answers":[{"question":"Q1","answer":"A1"}],"scope":["apps/a","libs/b"]}]}
+{"fn":"buildTeamPrompt","args":[{"repoRoot":"/r","existingAgents":[],"round":2}]}
+{"fn":"buildAgentDraftPrompt","args":[{"repoRoot":null,"request":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","existingAgents":[{"name":"A"}],"models":{"codex":["gpt"]}}]}
+{"fn":"parseTeamResponse","args":["blah {\"analysis\":\"x\",\"questions\":[\"a\",\" \",3,\"b\",\"c\",\"d\"]} tail"]}
+{"fn":"parseTeamResponse","args":["{\"teamSummary\":\"  S  \",\"agents\":[{\"spec\":\"ereboard/hire@1\",\"name\":\"A\",\"why\":\" because \"},{\"name\":\"B\"},\"str\",null,[1]]}"]}
+{"fn":"parseTeamResponse","args":["{\"other\":1}"]}
+{"fn":"parseTeamResponse","args":["{ \"a\": \"}\\\"\" , \"agents\": [] } {\"x\":1}"]}
+{"fn":"parseTeamResponse","args":["{bad} {\"questions\":[]}"]}
+{"fn":"isOutside","args":[{"x":"5","y":1},{"x":1,"y":"1","width":"3","height":2}]}
+{"fn":"mergeTaskLedger","args":[[{"2":"b","id":"a","x":1},{"id":"a","y":2},{"noid":1}],[{"1":"c","id":"a","z":3},{"id":"b"},5,null]]}
+{"fn":"patchTaskInLedger","args":[[{"id":"a","x":1},{"id":"b"}],"a","zz"]}
+{"fn":"patchTaskInLedger","args":[[{"id":"a","x":1}],"a",[7,8]]}
+{"fn":"patchTaskInLedger","args":[[{"id":"a","x":1}],"a",{"3":1,"y":2}]}

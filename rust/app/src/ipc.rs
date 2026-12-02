@@ -37,7 +37,10 @@ pub fn arg_as<T: serde::de::DeserializeOwned>(args: &[Value], i: usize) -> Resul
 
 #[tauri::command]
 pub async fn ipc(webview: Webview, channel: String, args: Vec<Value>) -> IpcResult {
-    let ctx = Ctx { app: webview.app_handle().clone(), label: webview.label().to_string() };
+    let ctx = Ctx {
+        app: webview.app_handle().clone(),
+        label: webview.label().to_string(),
+    };
     dispatch(&ctx, &channel, args).await
 }
 
@@ -53,7 +56,10 @@ pub async fn dispatch(ctx: &Ctx, channel: &str, args: Vec<Value>) -> IpcResult {
 /// `ipcRenderer.send(channel, ...args)`: fire and forget.
 #[tauri::command]
 pub async fn ipc_send(webview: Webview, channel: String, args: Vec<Value>) {
-    let ctx = Ctx { app: webview.app_handle().clone(), label: webview.label().to_string() };
+    let ctx = Ctx {
+        app: webview.app_handle().clone(),
+        label: webview.label().to_string(),
+    };
     if let Some(Err(e)) = crate::main_process::handle(&ctx, &channel, args).await {
         log::warn!("ipc send {channel}: {e}");
     }

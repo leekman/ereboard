@@ -30,7 +30,13 @@ pub fn normalize(p: &str) -> String {
     }
     let body = parts.join("/");
     let trailing = p.ends_with('/') && !body.is_empty();
-    let mut out = if abs { format!("/{body}") } else if body.is_empty() { ".".into() } else { body };
+    let mut out = if abs {
+        format!("/{body}")
+    } else if body.is_empty() {
+        ".".into()
+    } else {
+        body
+    };
     if trailing {
         out.push('/');
     }
@@ -52,16 +58,28 @@ pub fn resolve<S: AsRef<str>>(segments: &[S]) -> String {
         if s.is_empty() {
             continue;
         }
-        acc = if acc.is_empty() { s.to_string() } else { format!("{s}/{acc}") };
+        acc = if acc.is_empty() {
+            s.to_string()
+        } else {
+            format!("{s}/{acc}")
+        };
         if s.starts_with('/') {
             break;
         }
     }
     if !acc.starts_with('/') {
-        acc = if acc.is_empty() { cwd() } else { format!("{}/{acc}", cwd()) };
+        acc = if acc.is_empty() {
+            cwd()
+        } else {
+            format!("{}/{acc}", cwd())
+        };
     }
     let n = normalize(&acc);
-    if n.len() > 1 { n.trim_end_matches('/').to_string() } else { n }
+    if n.len() > 1 {
+        n.trim_end_matches('/').to_string()
+    } else {
+        n
+    }
 }
 
 pub fn resolve1(p: &str) -> String {
@@ -70,7 +88,11 @@ pub fn resolve1(p: &str) -> String {
 
 /// `path.join(...segments)`: concatenation then normalize ('' segments skipped).
 pub fn join<S: AsRef<str>>(segments: &[S]) -> String {
-    let parts: Vec<&str> = segments.iter().map(|s| s.as_ref()).filter(|s| !s.is_empty()).collect();
+    let parts: Vec<&str> = segments
+        .iter()
+        .map(|s| s.as_ref())
+        .filter(|s| !s.is_empty())
+        .collect();
     if parts.is_empty() {
         return ".".into();
     }
@@ -100,7 +122,11 @@ pub fn basename(p: &str) -> String {
 
 /// `path.dirname(p)`.
 pub fn dirname(p: &str) -> String {
-    let t = if p.len() > 1 { p.trim_end_matches('/') } else { p };
+    let t = if p.len() > 1 {
+        p.trim_end_matches('/')
+    } else {
+        p
+    };
     match t.rfind('/') {
         None => ".".into(),
         Some(0) => "/".into(),
