@@ -48,3 +48,9 @@ Decision: node-pty → `portable-pty` ; better-sqlite3 → `rusqlite` (bundled) 
 ## ADR-011: Logique partagée
 Status: accepted (2026-12-02)
 Decision: `src/shared` est porté via rust-anything (`rust/shared-rs`, napi, pour diff/gate). L'app consomme le même `port.rs` via `rust/shared-core` (crate lib pure qui inclut les sources de shared-rs par `#[path]`), pour ne pas lier napi dans le binaire. Le renderer garde ses propres modules TS `src/shared`.
+
+## ADR-012: Entrées hors type TS = écarts connus
+Status: accepted (2026-12-02)
+Context: `record` génère des entrées qui violent le type TS (ex. `derivePlan("x")`, `foldConversation([...], {})` alors qu'un tableau est attendu). JS les tolère ; le port Rust typé (`Vec<Value>`) les refuse avant d'entrer dans la fonction. 21 cas (`foldConversation`, `derivePlan`, `findAgentMentions`).
+Decision: ces cas vont dans `known-diffs.jsonl` avec cette raison, au lieu d'affaiblir les signatures en `Value`. Décision prise par délégation (ADR-006).
+Consequences: un appelant Rust ne peut pas produire ces entrées ; le renderer garde son TS.
