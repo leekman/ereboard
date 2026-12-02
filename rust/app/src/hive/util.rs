@@ -105,7 +105,11 @@ pub(super) fn js_number(f: f64) -> String {
         return "NaN".into();
     }
     if f.is_infinite() {
-        return if f > 0.0 { "Infinity".into() } else { "-Infinity".into() };
+        return if f > 0.0 {
+            "Infinity".into()
+        } else {
+            "-Infinity".into()
+        };
     }
     if f.fract() == 0.0 && f.abs() < 1e21 {
         return format!("{f:.0}");
@@ -127,7 +131,13 @@ pub(super) fn js_string(v: Option<&Value>) -> String {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Array(a)) => a
             .iter()
-            .map(|x| if x.is_null() { String::new() } else { js_string(Some(x)) })
+            .map(|x| {
+                if x.is_null() {
+                    String::new()
+                } else {
+                    js_string(Some(x))
+                }
+            })
             .collect::<Vec<_>>()
             .join(","),
         Some(Value::Object(_)) => "[object Object]".into(),
@@ -165,7 +175,11 @@ pub(super) fn git(args: &[&str], cwd: &str) -> GitOut {
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
-    let fail = |err: String| GitOut { ok: false, out: String::new(), err };
+    let fail = |err: String| GitOut {
+        ok: false,
+        out: String::new(),
+        err,
+    };
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => return fail(e.to_string()),
@@ -201,7 +215,11 @@ pub(super) fn git(args: &[&str], cwd: &str) -> GitOut {
     };
     let out = t_out.join().unwrap_or_default();
     let err = t_err.join().unwrap_or_default();
-    GitOut { ok: status.is_some_and(|s| s.success()), out, err }
+    GitOut {
+        ok: status.is_some_and(|s| s.success()),
+        out,
+        err,
+    }
 }
 
 /// Recursive copy (`cpSync(from, to, { recursive, errorOnExist })`): fails on an existing file.
@@ -218,7 +236,10 @@ pub(super) fn copy_tree_no_clobber(from: &Path, to: &Path) -> std::io::Result<()
             symlink_dir_or_file(&target, &dest, false)?;
         } else {
             if dest.exists() {
-                return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("{} exists", dest.display())));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::AlreadyExists,
+                    format!("{} exists", dest.display()),
+                ));
             }
             std::fs::copy(entry.path(), &dest)?;
         }
@@ -290,7 +311,9 @@ pub(super) fn read_dir_names(dir: &str) -> std::io::Result<Vec<String>> {
 
 /// Sub-directories of `dir` (`withFileTypes` + `isDirectory()`: symlinks are not followed).
 pub(super) fn subdirs(dir: &str) -> Vec<String> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
     let mut out: Vec<String> = rd
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))

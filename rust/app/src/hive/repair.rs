@@ -38,7 +38,8 @@ pub fn repair_json_strings(raw: &str) -> RepairResult {
                 i += 2;
                 continue;
             }
-            let hex4 = chars.len() >= i + 6 && chars[i + 2..i + 6].iter().all(|c| c.is_ascii_hexdigit());
+            let hex4 =
+                chars.len() >= i + 6 && chars[i + 2..i + 6].iter().all(|c| c.is_ascii_hexdigit());
             if next == Some('u') && hex4 {
                 text.push(ch);
                 text.push('u');
@@ -68,5 +69,9 @@ pub fn repair_json_strings(raw: &str) -> RepairResult {
         }
         i += 1;
     }
-    RepairResult { text, changed: !repairs.is_empty(), repairs }
+    RepairResult {
+        text,
+        changed: !repairs.is_empty(),
+        repairs,
+    }
 }

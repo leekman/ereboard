@@ -38,7 +38,10 @@ pub fn merge_last_run(
     let mut out = existing.cloned().unwrap_or_default();
     for (rule, at) in moved.into_iter().flatten() {
         let Some(at_n) = at.as_f64() else { continue };
-        let keep = out.get(rule).and_then(Value::as_f64).is_some_and(|o| o >= at_n);
+        let keep = out
+            .get(rule)
+            .and_then(Value::as_f64)
+            .is_some_and(|o| o >= at_n);
         if !keep {
             out.insert(rule.clone(), at.clone());
         }
@@ -69,8 +72,19 @@ mod tests {
         v.as_object().cloned().unwrap_or_default()
     }
 
-    fn opts<'a>(links: &'a Map<String, Value>, moving: &'a [String], hold: bool, norm: &'a dyn Fn(&str) -> String) -> MoveTargetOpts<'a> {
-        MoveTargetOpts { old_home: "/h/old", moving_repos: moving, links, normalize: norm, holds_harness_data: hold }
+    fn opts<'a>(
+        links: &'a Map<String, Value>,
+        moving: &'a [String],
+        hold: bool,
+        norm: &'a dyn Fn(&str) -> String,
+    ) -> MoveTargetOpts<'a> {
+        MoveTargetOpts {
+            old_home: "/h/old",
+            moving_repos: moving,
+            links,
+            normalize: norm,
+            holds_harness_data: hold,
+        }
     }
 
     #[test]
@@ -80,16 +94,25 @@ mod tests {
         let l = m(json!({"/code/a": "/h/old"}));
         assert!(!move_target_taken("/h/new", &opts(&l, &moving, false, &id)));
         let empty = Map::new();
-        assert!(move_target_taken("/h/new", &opts(&empty, &moving, true, &id)));
+        assert!(move_target_taken(
+            "/h/new",
+            &opts(&empty, &moving, true, &id)
+        ));
         let l = m(json!({"/code/a": "/h/old", "/code/b": "/h/closed"}));
-        assert!(move_target_taken("/h/closed", &opts(&l, &moving, false, &id)));
+        assert!(move_target_taken(
+            "/h/closed",
+            &opts(&l, &moving, false, &id)
+        ));
         assert!(!move_target_taken("/h/new", &opts(&l, &moving, false, &id)));
         let norm = |h: &str| {
             let s = h.replacen('~', "/home/u", 1);
             s.strip_suffix('/').map(str::to_string).unwrap_or(s)
         };
         let l = m(json!({"/code/b": "~/closed/"}));
-        assert!(move_target_taken("/home/u/closed", &opts(&l, &moving, false, &norm)));
+        assert!(move_target_taken(
+            "/home/u/closed",
+            &opts(&l, &moving, false, &norm)
+        ));
         let l = m(json!({"/code/a": "/h/new"}));
         assert!(!move_target_taken("/h/new", &opts(&l, &moving, false, &id)));
     }
@@ -97,10 +120,19 @@ mod tests {
     #[test]
     fn merge_last_run_keeps_latest() {
         let a = m(json!({"compact": 5, "clear": 1}));
-        assert_eq!(Value::Object(merge_last_run(Some(&a), None)), json!({"compact": 5, "clear": 1}));
+        assert_eq!(
+            Value::Object(merge_last_run(Some(&a), None)),
+            json!({"compact": 5, "clear": 1})
+        );
         let e = m(json!({"clear": 3}));
-        assert_eq!(Value::Object(merge_last_run(Some(&a), Some(&e))), json!({"compact": 5, "clear": 3}));
-        assert_eq!(Value::Object(merge_last_run(None, Some(&e))), json!({"clear": 3}));
+        assert_eq!(
+            Value::Object(merge_last_run(Some(&a), Some(&e))),
+            json!({"compact": 5, "clear": 3})
+        );
+        assert_eq!(
+            Value::Object(merge_last_run(None, Some(&e))),
+            json!({"clear": 3})
+        );
         let mut t = BTreeMap::new();
         t.insert("x".to_string(), 2.0);
         assert_eq!(merge_last_run_typed(Some(&t), None)["x"], 2.0);

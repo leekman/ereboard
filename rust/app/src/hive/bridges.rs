@@ -2,10 +2,10 @@
 //! isolated CODEX_HOME, OpenCode plugin) and the exposure of Codex rollouts under the
 //! user's standard scan roots.
 
+use super::HiveManager;
 use super::texts::{GEMINI_HOOK_SHIM, OPENCODE_PLUGIN};
 use super::types::Theme;
 use super::util::*;
-use super::HiveManager;
 use crate::path_util::{basename, dirname, is_absolute, join, relative};
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -24,7 +24,11 @@ impl HiveManager {
             std::fs::create_dir_all(&home)?;
             let shim = join(&[home.as_str(), "gemini-hook.cjs"]);
             std::fs::write(&shim, GEMINI_HOOK_SHIM)?;
-            let command = if cfg!(windows) { self.node_run_unquoted(&shim) } else { self.node_run(&shim) };
+            let command = if cfg!(windows) {
+                self.node_run_unquoted(&shim)
+            } else {
+                self.node_run(&shim)
+            };
             let hook = |name: &str, matcher: Option<&str>| {
                 let mut m = Map::new();
                 if let Some(mt) = matcher {
@@ -66,17 +70,25 @@ impl HiveManager {
             let user_home = join(&[self.user_home().as_str(), ".codex"]);
             let auth_src = join(&[user_home.as_str(), "auth.json"]);
             let auth_dest = join(&[home.as_str(), "auth.json"]);
-            if exists(&auth_src) && !exists(&auth_dest) && symlink_dir_or_file(Path::new(&auth_src), Path::new(&auth_dest), false).is_err() {
+            if exists(&auth_src)
+                && !exists(&auth_dest)
+                && symlink_dir_or_file(Path::new(&auth_src), Path::new(&auth_dest), false).is_err()
+            {
                 let _ = std::fs::copy(&auth_src, &auth_dest);
             }
             let packages_src = join(&[user_home.as_str(), "packages"]);
             let packages_dest = join(&[home.as_str(), "packages"]);
             if exists(&packages_src) && !exists(&packages_dest) {
-                let _ = symlink_dir_or_file(Path::new(&packages_src), Path::new(&packages_dest), true);
+                let _ =
+                    symlink_dir_or_file(Path::new(&packages_src), Path::new(&packages_dest), true);
             }
             // `timeout` is SECONDS in Codex (0 is floored to 1s): 30 clears cold starts.
             let user_cfg = join(&[user_home.as_str(), "config.toml"]);
-            let mut config = if exists(&user_cfg) { std::fs::read_to_string(&user_cfg)? } else { String::new() };
+            let mut config = if exists(&user_cfg) {
+                std::fs::read_to_string(&user_cfg)?
+            } else {
+                String::new()
+            };
             if let Some(shim) = self.shim_path() {
                 let events = [
                     "PreToolUse",
@@ -88,9 +100,15 @@ impl HiveManager {
                     "PreCompact",
                     "PostCompact",
                 ];
-                let command = if cfg!(windows) { self.node_run_unquoted(&shim) } else { self.node_run(&shim) };
+                let command = if cfg!(windows) {
+                    self.node_run_unquoted(&shim)
+                } else {
+                    self.node_run(&shim)
+                };
                 let literal = serde_json::to_string(&command).unwrap_or_default();
-                config.push_str("\n# --- ereboard-hive lifecycle hooks (auto-generated; do not edit) ---\n");
+                config.push_str(
+                    "\n# --- ereboard-hive lifecycle hooks (auto-generated; do not edit) ---\n",
+                );
                 for ev in events {
                     config.push_str(&format!(
                         "\n[[hooks.{ev}]]\n[[hooks.{ev}.hooks]]\ntype = \"command\"\ncommand = {literal}\ntimeout = 30\n"
@@ -130,9 +148,21 @@ impl HiveManager {
 
     /// Move `<home>/<kind>` to `<user_home>/<kind>/ereboard/<hiveId>/<agentId>` and leave a
     /// symlink behind. Idempotent; refuses an unsafe agent id or a link pointing elsewhere.
-    pub fn expose_codex_data_dir(&self, home: &str, user_home: &str, agent_id: &str, kind: &str) -> Result<(), String> {
-        let Some(root) = self.root() else { return Ok(()) };
-        if agent_id.is_empty() || basename(agent_id) != agent_id || agent_id == "." || agent_id == ".." {
+    pub fn expose_codex_data_dir(
+        &self,
+        home: &str,
+        user_home: &str,
+        agent_id: &str,
+        kind: &str,
+    ) -> Result<(), String> {
+        let Some(root) = self.root() else {
+            return Ok(());
+        };
+        if agent_id.is_empty()
+            || basename(agent_id) != agent_id
+            || agent_id == "."
+            || agent_id == ".."
+        {
             return Err(format!("invalid agent id: {agent_id}"));
         }
         let source = join(&[home, kind]);
@@ -146,7 +176,10 @@ impl HiveManager {
             Err(e) => return Err(e.to_string()),
         };
 
-        if source_stat.as_ref().is_some_and(|m| m.file_type().is_symlink()) {
+        if source_stat
+            .as_ref()
+            .is_some_and(|m| m.file_type().is_symlink())
+        {
             let current = match std::fs::canonicalize(&source) {
                 Ok(p) => Some(p.to_string_lossy().into_owned()),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -216,7 +249,8 @@ impl HiveManager {
                         return Ok(());
                     }
                     let target = std::fs::canonicalize(&source)?;
-                    let scan_root = std::fs::canonicalize(join(&[user_home.as_str(), kind, "ereboard"]))?;
+                    let scan_root =
+                        std::fs::canonicalize(join(&[user_home.as_str(), kind, "ereboard"]))?;
                     let rel = relative(&scan_root.to_string_lossy(), &target.to_string_lossy());
                     let scope = dirname(&rel);
                     if rel.is_empty()
@@ -246,14 +280,18 @@ impl HiveManager {
             if theme.is_some() {
                 std::fs::create_dir_all(&home)?;
                 let tui = json!({ "$schema": "https://opencode.ai/tui.json", "theme": "system" });
-                let cfg = json!({ "$schema": "https://opencode.ai/config.json", "theme": "system" });
+                let cfg =
+                    json!({ "$schema": "https://opencode.ai/config.json", "theme": "system" });
                 std::fs::write(join(&[home.as_str(), "tui.json"]), pretty(&tui))?;
                 std::fs::write(join(&[home.as_str(), "opencode.json"]), pretty(&cfg))?;
             }
             for name in ["plugin", "plugins"] {
                 let plugin_dir = join(&[home.as_str(), name]);
                 std::fs::create_dir_all(&plugin_dir)?;
-                std::fs::write(join(&[plugin_dir.as_str(), "hive-bridge.js"]), OPENCODE_PLUGIN)?;
+                std::fs::write(
+                    join(&[plugin_dir.as_str(), "hive-bridge.js"]),
+                    OPENCODE_PLUGIN,
+                )?;
             }
             Ok(())
         })();

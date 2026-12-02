@@ -17,7 +17,11 @@ pub fn migrate_paused_agents(list: &[String], legacy_key: &str) -> Vec<String> {
         if entry.is_empty() {
             continue;
         }
-        out.insert(if entry.contains(':') { entry.clone() } else { qualify(legacy_key, entry) });
+        out.insert(if entry.contains(':') {
+            entry.clone()
+        } else {
+            qualify(legacy_key, entry)
+        });
     }
     out.into_iter().collect()
 }
@@ -31,7 +35,12 @@ pub fn paused_agents_of_hive(key: &str, list: &[String]) -> Vec<String> {
 }
 
 /// The list after setting/clearing the pause of one hive's agent. Sorted.
-pub fn with_auto_delivery_paused(key: &str, agent_id: &str, paused: bool, list: &[String]) -> Vec<String> {
+pub fn with_auto_delivery_paused(
+    key: &str,
+    agent_id: &str,
+    paused: bool,
+    list: &[String],
+) -> Vec<String> {
     let mut set: BTreeSet<String> = list.iter().cloned().collect();
     if paused {
         set.insert(qualify(key, agent_id));
@@ -65,8 +74,14 @@ pub struct Unqualified {
 
 pub fn unqualify(k: &str) -> Unqualified {
     match k.find(':') {
-        None => Unqualified { key: None, agent_id: k.to_string() },
-        Some(i) => Unqualified { key: Some(k[..i].to_string()), agent_id: k[i + 1..].to_string() },
+        None => Unqualified {
+            key: None,
+            agent_id: k.to_string(),
+        },
+        Some(i) => Unqualified {
+            key: Some(k[..i].to_string()),
+            agent_id: k[i + 1..].to_string(),
+        },
     }
 }
 
@@ -88,7 +103,10 @@ mod tests {
         let once = migrate_paused_agents(&v(&["god", "abc12345:x"]), "deadbeef");
         assert_eq!(once, v(&["abc12345:x", "deadbeef:god"]));
         assert_eq!(migrate_paused_agents(&once, "deadbeef"), once);
-        assert_eq!(migrate_paused_agents(&v(&["god", "god"]), "deadbeef"), v(&["deadbeef:god"]));
+        assert_eq!(
+            migrate_paused_agents(&v(&["god", "god"]), "deadbeef"),
+            v(&["deadbeef:god"])
+        );
     }
 
     #[test]
@@ -104,15 +122,36 @@ mod tests {
         let list = v(&["aaaaaaaa:god", "aaaaaaaa:alice", "bbbbbbbb:god"]);
         let out = rekey_paused_agents(&list, "aaaaaaaa", "cccccccc");
         assert_eq!(out, v(&["bbbbbbbb:god", "cccccccc:alice", "cccccccc:god"]));
-        assert_eq!(paused_agents_of_hive("cccccccc", &out), v(&["alice", "god"]));
+        assert_eq!(
+            paused_agents_of_hive("cccccccc", &out),
+            v(&["alice", "god"])
+        );
         assert!(paused_agents_of_hive("aaaaaaaa", &out).is_empty());
-        assert_eq!(rekey_paused_agents(&v(&["bbbbbbbb:x"]), "aaaaaaaa", "cccccccc"), v(&["bbbbbbbb:x"]));
-        assert_eq!(rekey_paused_agents(&v(&["aaaaaaaab:x"]), "aaaaaaaa", "cccccccc"), v(&["aaaaaaaab:x"]));
+        assert_eq!(
+            rekey_paused_agents(&v(&["bbbbbbbb:x"]), "aaaaaaaa", "cccccccc"),
+            v(&["bbbbbbbb:x"])
+        );
+        assert_eq!(
+            rekey_paused_agents(&v(&["aaaaaaaab:x"]), "aaaaaaaa", "cccccccc"),
+            v(&["aaaaaaaab:x"])
+        );
     }
 
     #[test]
     fn unqualify_splits() {
-        assert_eq!(unqualify("god"), Unqualified { key: None, agent_id: "god".into() });
-        assert_eq!(unqualify("k:a:b"), Unqualified { key: Some("k".into()), agent_id: "a:b".into() });
+        assert_eq!(
+            unqualify("god"),
+            Unqualified {
+                key: None,
+                agent_id: "god".into()
+            }
+        );
+        assert_eq!(
+            unqualify("k:a:b"),
+            Unqualified {
+                key: Some("k".into()),
+                agent_id: "a:b".into()
+            }
+        );
     }
 }

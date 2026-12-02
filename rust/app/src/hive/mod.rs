@@ -20,7 +20,20 @@
 //! `Fn(channel, payload) -> bool` (the return value matters for `hive:terminalHandoff`,
 //! where `true` means the renderer took the work order). The routed-message observer is
 //! `set_routed_observer`. Both are called synchronously, with the operation lock held: they
-//! must not block on another thread that is itself waiting for the hive.
+//! must not block on another thread that is itself waiting for the hive (calling back into
+//! the manager from the same thread is fine, the lock is re-entrant; calling `stop_router`
+//! from a callback on another thread than the router's would wait on a router blocked on
+//! the lock). A panicking observer is caught and never breaks routing, as the original's
+//! `try { … } catch {}`.
+//!
+//! Why callbacks rather than a channel: the original's contract is synchronous and
+//! answer-bearing (`emit` returns whether the renderer took a terminal handoff, and the
+//! routing decision depends on it). A channel would lose that answer; a callback keeps it,
+//! and the host (Tauri) wraps `emit_to` in it.
+//!
+//! # Router
+//! `start_router` runs `route_once` on a std thread every `interval_ms` (the original's
+//! `setInterval`); the thread holds a `Weak`, so dropping the last `Arc` ends it.
 
 mod bridges;
 pub mod repair;
@@ -51,7 +64,13 @@ const HOP_CAP: i64 = 12;
 
 /// Files kept out of the hive's git history (one `.gitignore` per agent dir). `.codex/` is
 /// the load-bearing line: a Codex worker's CODEX_HOME lives inside its agent dir.
-const AGENT_GITIGNORE_LINES: [&str; 5] = ["settings.json", "cursor.json", "inbox/", "outbox/", ".codex/"];
+const AGENT_GITIGNORE_LINES: [&str; 5] = [
+    "settings.json",
+    "cursor.json",
+    "inbox/",
+    "outbox/",
+    ".codex/",
+];
 
 /// Crash dumps kept in `<hive>/crashes/`, oldest dropped first.
 const MAX_CRASH_LOGS: usize = 50;
@@ -60,6 +79,8 @@ const MAX_CRASH_LOGS: usize = 50;
 pub type HomeFn = Box<dyn Fn() -> Option<String> + Send + Sync>;
 /// Renderer-facing event sink (`webContents.send`); returns whether it was delivered.
 pub type EmitFn = Arc<dyn Fn(&str, Value) -> bool + Send + Sync>;
+/// Live context-window occupancy of an agent, by id (supplied by the hook server).
+pub type CtxOf<'a> = &'a dyn Fn(&str) -> Option<ContextWindow>;
 /// Observer of every routed message with its resolved targets (closing time).
 pub type RoutedObserver = Arc<dyn Fn(&HiveMessage, &[String]) + Send + Sync>;
 
@@ -75,17 +96,27 @@ fn ensure_agent_gitignore(agent_dir: &str) {
         String::new()
     };
     let have: Vec<&str> = existing.split('\n').map(str::trim).collect();
-    let missing: Vec<&str> = AGENT_GITIGNORE_LINES.iter().copied().filter(|l| !have.contains(l)).collect();
+    let missing: Vec<&str> = AGENT_GITIGNORE_LINES
+        .iter()
+        .copied()
+        .filter(|l| !have.contains(l))
+        .collect();
     if missing.is_empty() {
         return;
     }
-    let prefix = if !existing.is_empty() && !existing.ends_with('\n') { format!("{existing}\n") } else { existing };
+    let prefix = if !existing.is_empty() && !existing.ends_with('\n') {
+        format!("{existing}\n")
+    } else {
+        existing
+    };
     let _ = std::fs::write(&path, format!("{prefix}{}\n", missing.join("\n")));
 }
 
 /// Keep the crash directory bounded (file names start with an ISO stamp: sorted = chronological).
 fn prune_crash_logs(dir: &str) {
-    let Ok(names) = read_dir_names(dir) else { return };
+    let Ok(names) = read_dir_names(dir) else {
+        return;
+    };
     let logs: Vec<&String> = names.iter().filter(|f| f.ends_with(".log")).collect();
     let excess = logs.len().saturating_sub(MAX_CRASH_LOGS);
     for stale in &logs[..excess] {
@@ -130,7 +161,9 @@ fn agents_of(reg: &Value) -> Option<&Map<String, Value>> {
 }
 
 fn agent_of<'a>(reg: &'a Value, id: &str) -> Option<&'a Map<String, Value>> {
-    agents_of(reg).and_then(|a| a.get(id)).and_then(Value::as_object)
+    agents_of(reg)
+        .and_then(|a| a.get(id))
+        .and_then(Value::as_object)
 }
 
 fn agent_flag(reg: &Value, id: &str, key: &str) -> bool {
@@ -138,7 +171,10 @@ fn agent_flag(reg: &Value, id: &str, key: &str) -> bool {
 }
 
 fn agent_str(reg: &Value, id: &str, key: &str) -> Option<String> {
-    agent_of(reg, id).and_then(|a| a.get(key)).and_then(Value::as_str).map(str::to_string)
+    agent_of(reg, id)
+        .and_then(|a| a.get(key))
+        .and_then(Value::as_str)
+        .map(str::to_string)
 }
 
 /// A registry entry read back as spawn metadata (for identity.md). `cwd` reads `undefined`
@@ -157,7 +193,9 @@ fn meta_from_value(a: &Map<String, Value>) -> AgentMeta {
         is_assistant: a.get("isAssistant").map(|v| truthy(Some(v))),
         cwd: s("cwd").unwrap_or_else(|| js_string(a.get("cwd"))),
         provider: s("provider"),
-        project: a.get("project").and_then(|p| serde_json::from_value(p.clone()).ok()),
+        project: a
+            .get("project")
+            .and_then(|p| serde_json::from_value(p.clone()).ok()),
     }
 }
 
@@ -233,7 +271,9 @@ impl HiveManager {
     // — paths —
 
     pub fn root(&self) -> Option<String> {
-        (self.get_home)().filter(|h| !h.is_empty()).map(|h| join(&[h.as_str(), "hive"]))
+        (self.get_home)()
+            .filter(|h| !h.is_empty())
+            .map(|h| join(&[h.as_str(), "hive"]))
     }
 
     pub fn enabled(&self) -> bool {
@@ -255,12 +295,21 @@ impl HiveManager {
     }
 
     fn shim_path(&self) -> Option<String> {
-        self.root().map(|r| join(&[r.as_str(), "bin", "cth-hook.cjs"]))
+        self.root()
+            .map(|r| join(&[r.as_str(), "bin", "cth-hook.cjs"]))
     }
 
     fn node_launcher_path(&self) -> Option<String> {
         let root = self.root()?;
-        Some(join(&[root.as_str(), "bin", if cfg!(windows) { "hive-node.cmd" } else { "hive-node" }]))
+        Some(join(&[
+            root.as_str(),
+            "bin",
+            if cfg!(windows) {
+                "hive-node.cmd"
+            } else {
+                "hive-node"
+            },
+        ]))
     }
 
     fn launcher_body(exec: &str) -> String {
@@ -272,7 +321,8 @@ impl HiveManager {
     }
 
     fn write_node_launcher(&self) {
-        let (Some(p), Some(exec)) = (self.node_launcher_path(), self.cfg.lock().node_exec.clone()) else {
+        let (Some(p), Some(exec)) = (self.node_launcher_path(), self.cfg.lock().node_exec.clone())
+        else {
             return;
         };
         let res = std::fs::write(&p, Self::launcher_body(&exec)).and_then(|_| chmod_755(&p));
@@ -296,11 +346,15 @@ impl HiveManager {
     }
 
     fn write_runtime_shims(&self) {
-        let (Some(dir), Some(exec)) = (self.runtime_bin_dir(), self.cfg.lock().node_exec.clone()) else {
+        let (Some(dir), Some(exec)) = (self.runtime_bin_dir(), self.cfg.lock().node_exec.clone())
+        else {
             return;
         };
         let res = std::fs::create_dir_all(&dir).and_then(|_| {
-            let p = join(&[dir.as_str(), if cfg!(windows) { "node.cmd" } else { "node" }]);
+            let p = join(&[
+                dir.as_str(),
+                if cfg!(windows) { "node.cmd" } else { "node" },
+            ]);
             std::fs::write(&p, Self::launcher_body(&exec))?;
             chmod_755(&p)
         });
@@ -311,7 +365,10 @@ impl HiveManager {
 
     /// Hook command running `script` under the guaranteed node, double-quoted.
     fn node_run(&self, script: &str) -> String {
-        let launcher = self.node_launcher().map(|l| format!("\"{l}\"")).unwrap_or_else(|| "node".into());
+        let launcher = self
+            .node_launcher()
+            .map(|l| format!("\"{l}\""))
+            .unwrap_or_else(|| "node".into());
         format!("{launcher} \"{script}\"")
     }
 
@@ -325,7 +382,9 @@ impl HiveManager {
     /// Create the hive skeleton + git repo if missing. Idempotent.
     pub fn ensure_hive(&self) -> Result<(), String> {
         let _g = self.op.lock();
-        let Some(root) = self.root() else { return Ok(()) };
+        let Some(root) = self.root() else {
+            return Ok(());
+        };
         let io = |p: &str, e: std::io::Error| format!("{p}: {e}");
         let agents = join(&[root.as_str(), "agents"]);
         std::fs::create_dir_all(&agents).map_err(|e| io(&agents, e))?;
@@ -346,15 +405,20 @@ impl HiveManager {
         if let Some(agents) = agents_of(&reg) {
             for (id, agent) in agents {
                 let codex_home = join(&[root.as_str(), "agents", id, ".codex"]);
-                if agent.get("provider").and_then(Value::as_str) == Some("codex") && exists(&codex_home) {
+                if agent.get("provider").and_then(Value::as_str) == Some("codex")
+                    && exists(&codex_home)
+                {
                     self.expose_codex_data_dirs(&codex_home, &user_codex_home, id);
                 }
             }
         }
         let board = join(&[root.as_str(), "board.md"]);
         if !exists(&board) {
-            std::fs::write(&board, "# Hive board\n\n_Shared plans live here. The god agent is the scribe._\n")
-                .map_err(|e| io(&board, e))?;
+            std::fs::write(
+                &board,
+                "# Hive board\n\n_Shared plans live here. The god agent is the scribe._\n",
+            )
+            .map_err(|e| io(&board, e))?;
         }
         let tasks = join(&[root.as_str(), "tasks.json"]);
         if !exists(&tasks) {
@@ -368,7 +432,13 @@ impl HiveManager {
         // Keep the churny/ephemeral live files out of the hive git repo. `crashes/` holds
         // raw PTY output (may carry secrets): never committed.
         let gitignore = join(&[root.as_str(), ".gitignore"]);
-        let want = ["fleet.json", "hooks.sock", "cost-ledger.jsonl", "crashes/", ".DS_Store"];
+        let want = [
+            "fleet.json",
+            "hooks.sock",
+            "cost-ledger.jsonl",
+            "crashes/",
+            ".DS_Store",
+        ];
         let lines: Vec<String> = if exists(&gitignore) {
             std::fs::read_to_string(&gitignore)
                 .map(|s| s.split('\n').map(str::to_string).collect())
@@ -376,11 +446,20 @@ impl HiveManager {
         } else {
             Vec::new()
         };
-        let missing: Vec<&str> = want.iter().copied().filter(|w| !lines.iter().any(|l| l == w)).collect();
+        let missing: Vec<&str> = want
+            .iter()
+            .copied()
+            .filter(|w| !lines.iter().any(|l| l == w))
+            .collect();
         if !missing.is_empty() {
-            let mut all: Vec<&str> = lines.iter().map(String::as_str).filter(|l| !l.is_empty()).collect();
+            let mut all: Vec<&str> = lines
+                .iter()
+                .map(String::as_str)
+                .filter(|l| !l.is_empty())
+                .collect();
             all.extend(missing);
-            std::fs::write(&gitignore, format!("{}\n", all.join("\n"))).map_err(|e| io(&gitignore, e))?;
+            std::fs::write(&gitignore, format!("{}\n", all.join("\n")))
+                .map_err(|e| io(&gitignore, e))?;
         }
 
         let bin = join(&[root.as_str(), "bin"]);
@@ -402,7 +481,9 @@ impl HiveManager {
     /// Deliberately replace generated hive docs with the bundled versions.
     pub fn refresh_generated_docs(&self) -> Result<(), String> {
         let _g = self.op.lock();
-        let Some(root) = self.root() else { return Ok(()) };
+        let Some(root) = self.root() else {
+            return Ok(());
+        };
         for (filename, contents) in texts::generated_hive_docs() {
             let p = join(&[root.as_str(), filename]);
             std::fs::write(&p, contents).map_err(|e| format!("{p}: {e}"))?;
@@ -412,14 +493,22 @@ impl HiveManager {
 
     /// Validate a cwd the way a spawn does: an ABSOLUTE path that exists as a directory.
     pub fn cwd_validity(&self, cwd: Option<&str>) -> CwdValidity {
-        let bad = |issue: &str| CwdValidity { valid: false, issue: Some(issue.into()) };
-        let Some(cwd) = cwd.filter(|c| !c.is_empty()) else { return bad("missing") };
+        let bad = |issue: &str| CwdValidity {
+            valid: false,
+            issue: Some(issue.into()),
+        };
+        let Some(cwd) = cwd.filter(|c| !c.is_empty()) else {
+            return bad("missing");
+        };
         let cwd = expand_tilde(cwd);
         if !is_absolute(&cwd) {
             return bad("not-absolute");
         }
         match std::fs::metadata(&cwd) {
-            Ok(m) if m.is_dir() => CwdValidity { valid: true, issue: None },
+            Ok(m) if m.is_dir() => CwdValidity {
+                valid: true,
+                issue: None,
+            },
             Ok(_) => bad("not-a-directory"),
             Err(_) => bad("missing-dir"),
         }
@@ -427,14 +516,23 @@ impl HiveManager {
 
     /// Ensure an agent's workspace + registry entry, returning the spawn injection
     /// (provider-specific args + env) that makes the process hive-aware.
-    pub fn ensure_agent(&self, meta: AgentMeta, opts: EnsureAgentOpts) -> Result<SpawnInjection, String> {
+    pub fn ensure_agent(
+        &self,
+        meta: AgentMeta,
+        opts: EnsureAgentOpts,
+    ) -> Result<SpawnInjection, String> {
         let _g = self.op.lock();
-        let Some(root) = self.root() else { return Ok(SpawnInjection::default()) };
+        let Some(root) = self.root() else {
+            return Ok(SpawnInjection::default());
+        };
         self.ensure_hive()?;
         let io = |p: &str, e: std::io::Error| format!("{p}: {e}");
 
         let dir = Self::agent_dir_in(&root, &meta.id);
-        for sub in [join(&[dir.as_str(), "inbox", ".done"]), join(&[dir.as_str(), "outbox", ".sent"])] {
+        for sub in [
+            join(&[dir.as_str(), "inbox", ".done"]),
+            join(&[dir.as_str(), "outbox", ".sent"]),
+        ] {
             std::fs::create_dir_all(&sub).map_err(|e| io(&sub, e))?;
         }
 
@@ -445,7 +543,11 @@ impl HiveManager {
         if !meta.cwd.is_empty() {
             meta.cwd = expand_tilde(&meta.cwd);
         }
-        let prev_role = prev.as_ref().and_then(|p| p.get("role")).and_then(Value::as_str).map(str::to_string);
+        let prev_role = prev
+            .as_ref()
+            .and_then(|p| p.get("role"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
         let role = shared::preferred_agent_role(meta.role.clone(), prev_role, Some(meta.is_god()))?;
         meta.role = Some(role.clone());
 
@@ -518,7 +620,10 @@ impl HiveManager {
         env.insert("AGENT_DIR".into(), dir.clone());
         env.insert("HIVE_NODE".into(), self.node_command());
         if let Some(theme) = opts.theme {
-            env.insert("COLORFGBG".into(), if theme == Theme::Dark { "15;0" } else { "0;15" }.into());
+            env.insert(
+                "COLORFGBG".into(),
+                if theme == Theme::Dark { "15;0" } else { "0;15" }.into(),
+            );
         }
 
         let provider = meta.provider.clone().unwrap_or_else(|| "claude".into());
@@ -526,7 +631,10 @@ impl HiveManager {
 
         if !shared::is_hive_aware_provider(meta.provider.clone())? {
             let preset = shared::provider_preset(provider)?;
-            let flag = preset.get("initialPromptFlag").and_then(Value::as_str).filter(|f| !f.is_empty());
+            let flag = preset
+                .get("initialPromptFlag")
+                .and_then(Value::as_str)
+                .filter(|f| !f.is_empty());
             let prompt = self.injected_prompt_for(&meta, &dir, &root)?;
             let mut pre_args: Vec<String> = Vec::new();
             let desc = shared::bridge_of(meta.provider.clone())?;
@@ -538,7 +646,11 @@ impl HiveManager {
                             let home = self.install_codex_hooks(&dir, &meta.id);
                             inj.env.insert("CODEX_HOME".into(), home);
                             pre_args.push("--dangerously-bypass-hook-trust".into());
-                            for d in Self::sandbox_writable_dirs(&dir, &root, opts.extra_writable_dirs.as_deref()) {
+                            for d in Self::sandbox_writable_dirs(
+                                &dir,
+                                &root,
+                                opts.extra_writable_dirs.as_deref(),
+                            ) {
                                 pre_args.push("--add-dir".into());
                                 pre_args.push(d);
                             }
@@ -579,8 +691,15 @@ impl HiveManager {
         if let (Some(sock), Some(shim)) = (self.sock_path(), self.shim_path()) {
             inj.env.insert("HIVE_SOCK".into(), sock);
             let settings_path = join(&[dir.as_str(), "settings.json"]);
-            let writable = Self::sandbox_writable_dirs(&dir, &root, opts.extra_writable_dirs.as_deref());
-            let settings = self.hook_settings(&shim, &meta.cwd, opts.mcp_defaults.as_ref(), opts.theme, &writable);
+            let writable =
+                Self::sandbox_writable_dirs(&dir, &root, opts.extra_writable_dirs.as_deref());
+            let settings = self.hook_settings(
+                &shim,
+                &meta.cwd,
+                opts.mcp_defaults.as_ref(),
+                opts.theme,
+                &writable,
+            );
             write_json(&settings_path, &settings)?;
             inj.args.push("--settings".into());
             inj.args.push(settings_path);
@@ -591,18 +710,30 @@ impl HiveManager {
     /// Update the durable job string without respawning (registry.json + identity.md).
     pub fn patch_agent_role(&self, id: &str, role: &str) -> OpResult {
         let _g = self.op.lock();
-        let err = |e: &str| OpResult { ok: false, error: Some(e.into()) };
-        let Some(root) = self.root() else { return err("hive disabled") };
+        let err = |e: &str| OpResult {
+            ok: false,
+            error: Some(e.into()),
+        };
+        let Some(root) = self.root() else {
+            return err("hive disabled");
+        };
         let next = role.trim();
         if next.is_empty() {
             return err("empty role");
         }
         let mut reg = self.read_registry();
-        let Some(agent) = reg.get_mut("agents").and_then(|a| a.get_mut(id)).and_then(Value::as_object_mut) else {
+        let Some(agent) = reg
+            .get_mut("agents")
+            .and_then(|a| a.get_mut(id))
+            .and_then(Value::as_object_mut)
+        else {
             return err("unknown agent");
         };
         if agent.get("role").and_then(Value::as_str) == Some(next) {
-            return OpResult { ok: true, error: None };
+            return OpResult {
+                ok: true,
+                error: None,
+            };
         }
         agent.insert("role".into(), json!(next));
         agent.insert("lastSeen".into(), json!(now_ms()));
@@ -616,7 +747,10 @@ impl HiveManager {
         }
         self.append_log(json!({ "kind": "role", "agentId": id, "role": next }));
         self.commit(&format!("hive: role {id}"));
-        OpResult { ok: true, error: None }
+        OpResult {
+            ok: true,
+            error: None,
+        }
     }
 
     /// Flip an agent's archived flag (closing its tab archives it; a respawn clears it).
@@ -625,7 +759,11 @@ impl HiveManager {
         let _g = self.op.lock();
         let Some(root) = self.root() else { return };
         let mut reg = self.read_registry();
-        let Some(agent) = reg.get_mut("agents").and_then(|a| a.get_mut(id)).and_then(Value::as_object_mut) else {
+        let Some(agent) = reg
+            .get_mut("agents")
+            .and_then(|a| a.get_mut(id))
+            .and_then(Value::as_object_mut)
+        else {
             return;
         };
         if agent.get("archived").and_then(Value::as_bool) == Some(archived) {
@@ -637,7 +775,10 @@ impl HiveManager {
             return;
         }
         self.append_log(json!({ "kind": "archive", "agentId": id, "archived": archived }));
-        self.commit(&format!("hive: {} {id}", if archived { "archive" } else { "unarchive" }));
+        self.commit(&format!(
+            "hive: {} {id}",
+            if archived { "archive" } else { "unarchive" }
+        ));
     }
 
     /// File every unread message created up to `before` (ms; `None` = everything) under
@@ -651,7 +792,9 @@ impl HiveManager {
         if !exists(&inbox) {
             return out;
         }
-        let Ok(names) = read_dir_names(&inbox) else { return out };
+        let Ok(names) = read_dir_names(&inbox) else {
+            return out;
+        };
         let files: Vec<String> = names.into_iter().filter(|f| f.ends_with(".json")).collect();
         if files.is_empty() {
             return out;
@@ -668,7 +811,9 @@ impl HiveManager {
                 .filter(Value::is_object)
                 .unwrap_or_else(|| json!({}));
             let created = msg.get("created_at").and_then(Value::as_str).unwrap_or("");
-            let at = parse_date_ms(created).or_else(|| mtime_ms(&fp)).unwrap_or(0.0);
+            let at = parse_date_ms(created)
+                .or_else(|| mtime_ms(&fp))
+                .unwrap_or(0.0);
             if at > before {
                 out.kept += 1;
                 continue;
@@ -691,7 +836,10 @@ impl HiveManager {
         }
         if out.moved > 0 {
             self.append_log(json!({ "kind": "inbox-settled", "agentId": id, "count": out.moved }));
-            self.commit(&format!("hive: settle inbox of {id} ({} unread)", out.moved));
+            self.commit(&format!(
+                "hive: settle inbox of {id} ({} unread)",
+                out.moved
+            ));
         }
         out
     }
@@ -702,9 +850,16 @@ impl HiveManager {
         if !exists(&fleet_path) {
             return;
         }
-        let Some(mut fleet) = read_json(&fleet_path) else { return };
-        let Some(rows) = fleet.get_mut("agents").and_then(Value::as_array_mut) else { return };
-        let Some(row) = rows.iter_mut().find(|r| r.get("id").and_then(Value::as_str) == Some(id)) else {
+        let Some(mut fleet) = read_json(&fleet_path) else {
+            return;
+        };
+        let Some(rows) = fleet.get_mut("agents").and_then(Value::as_array_mut) else {
+            return;
+        };
+        let Some(row) = rows
+            .iter_mut()
+            .find(|r| r.get("id").and_then(Value::as_str) == Some(id))
+        else {
             return;
         };
         if let Some(obj) = row.as_object_mut() {
@@ -716,14 +871,28 @@ impl HiveManager {
     /// Put an agent on hold (1:1 with the human), or take it off.
     pub fn set_agent_hold(&self, id: &str, hold: bool) -> HoldResult {
         let _g = self.op.lock();
-        let err = |e: String| HoldResult { ok: false, on_hold: None, error: Some(e) };
-        let Some(root) = self.root() else { return err("hive disabled (no harnessHome)".into()) };
+        let err = |e: String| HoldResult {
+            ok: false,
+            on_hold: None,
+            error: Some(e),
+        };
+        let Some(root) = self.root() else {
+            return err("hive disabled (no harnessHome)".into());
+        };
         let mut reg = self.read_registry();
-        let Some(agent) = reg.get_mut("agents").and_then(|a| a.get_mut(id)).and_then(Value::as_object_mut) else {
+        let Some(agent) = reg
+            .get_mut("agents")
+            .and_then(|a| a.get_mut(id))
+            .and_then(Value::as_object_mut)
+        else {
             return err("Agent not found".into());
         };
         if truthy(agent.get("onHold")) == hold {
-            return HoldResult { ok: true, on_hold: Some(hold), error: None };
+            return HoldResult {
+                ok: true,
+                on_hold: Some(hold),
+                error: None,
+            };
         }
         agent.insert("onHold".into(), json!(hold));
         if let Err(e) = write_json(&join(&[root.as_str(), "registry.json"]), &reg) {
@@ -731,24 +900,42 @@ impl HiveManager {
         }
         Self::patch_fleet_row(&root, id, "onHold", json!(hold));
         self.append_log(json!({ "kind": "agent-hold", "id": id, "onHold": hold }));
-        HoldResult { ok: true, on_hold: Some(hold), error: None }
+        HoldResult {
+            ok: true,
+            on_hold: Some(hold),
+            error: None,
+        }
     }
 
     /// Change an agent's display name (its id, directory and mailboxes stay).
     pub fn rename_agent(&self, id: &str, name: &str) -> RenameResult {
         let _g = self.op.lock();
-        let err = |e: &str| RenameResult { ok: false, name: None, error: Some(e.into()) };
-        let Some(root) = self.root() else { return err("hive disabled (no harnessHome)") };
+        let err = |e: &str| RenameResult {
+            ok: false,
+            name: None,
+            error: Some(e.into()),
+        };
+        let Some(root) = self.root() else {
+            return err("hive disabled (no harnessHome)");
+        };
         let next = name.trim();
         if next.is_empty() {
             return err("Name is required");
         }
         let mut reg = self.read_registry();
-        let Some(agent) = reg.get_mut("agents").and_then(|a| a.get_mut(id)).and_then(Value::as_object_mut) else {
+        let Some(agent) = reg
+            .get_mut("agents")
+            .and_then(|a| a.get_mut(id))
+            .and_then(Value::as_object_mut)
+        else {
             return err("Agent not found");
         };
         if agent.get("name").and_then(Value::as_str) == Some(next) {
-            return RenameResult { ok: true, name: Some(next.into()), error: None };
+            return RenameResult {
+                ok: true,
+                name: Some(next.into()),
+                error: None,
+            };
         }
         let previous = agent.get("name").cloned().unwrap_or(Value::Null);
         agent.insert("name".into(), json!(next));
@@ -756,9 +943,15 @@ impl HiveManager {
             return err("Could not rename agent");
         }
         Self::patch_fleet_row(&root, id, "name", json!(next));
-        self.append_log(json!({ "kind": "rename", "agentId": id, "previousName": previous, "name": next }));
+        self.append_log(
+            json!({ "kind": "rename", "agentId": id, "previousName": previous, "name": next }),
+        );
         self.commit(&format!("hive: rename {id}"));
-        RenameResult { ok: true, name: Some(next.into()), error: None }
+        RenameResult {
+            ok: true,
+            name: Some(next.into()),
+            error: None,
+        }
     }
 
     /// Persist the agent's session id (the `--resume` key) when it changes. Best-effort.
@@ -769,7 +962,10 @@ impl HiveManager {
             return;
         }
         let mut reg = self.read_registry();
-        let Some(agent) = reg.get_mut("agents").and_then(|a| a.get_mut(agent_id)).and_then(Value::as_object_mut)
+        let Some(agent) = reg
+            .get_mut("agents")
+            .and_then(|a| a.get_mut(agent_id))
+            .and_then(Value::as_object_mut)
         else {
             return;
         };
@@ -795,7 +991,10 @@ impl HiveManager {
     /// hive root (+ caller extras), deduped in order.
     fn sandbox_writable_dirs(dir: &str, root: &str, extra: Option<&[String]>) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for d in [dir.to_string(), root.to_string()].into_iter().chain(extra.unwrap_or(&[]).iter().cloned()) {
+        for d in [dir.to_string(), root.to_string()]
+            .into_iter()
+            .chain(extra.unwrap_or(&[]).iter().cloned())
+        {
             if !d.is_empty() && !out.contains(&d) {
                 out.push(d);
             }
@@ -819,7 +1018,10 @@ impl HiveManager {
             if let Some(mt) = matcher {
                 m.insert("matcher".into(), json!(mt));
             }
-            m.insert("hooks".into(), json!([{ "type": "command", "command": cmd }]));
+            m.insert(
+                "hooks".into(),
+                json!([{ "type": "command", "command": cmd }]),
+            );
             Value::Object(m)
         };
         let mcp = Self::build_default_mcp_servers(cwd, cfg);
@@ -831,10 +1033,19 @@ impl HiveManager {
         if !mcp.is_empty() {
             s.insert("mcpServers".into(), Value::Object(mcp));
         }
-        s.insert("statusLine".into(), json!({ "type": "command", "command": format!("{cmd} --status"), "padding": 0 }));
+        s.insert(
+            "statusLine".into(),
+            json!({ "type": "command", "command": format!("{cmd} --status"), "padding": 0 }),
+        );
         if !writable.is_empty() {
-            s.insert("sandbox".into(), json!({ "enabled": true, "filesystem": { "allowWrite": writable } }));
-            s.insert("permissions".into(), json!({ "additionalDirectories": writable }));
+            s.insert(
+                "sandbox".into(),
+                json!({ "enabled": true, "filesystem": { "allowWrite": writable } }),
+            );
+            s.insert(
+                "permissions".into(),
+                json!({ "additionalDirectories": writable }),
+            );
         }
         s.insert(
             "hooks".into(),
@@ -865,12 +1076,17 @@ impl HiveManager {
             if e.tier != McpTier::SafeReadonly && consented != Some(true) {
                 continue;
             }
-            let args: Vec<&str> = e.args.iter().map(|a| if *a == "<cwd>" { cwd } else { a }).collect();
+            let args: Vec<&str> = e
+                .args
+                .iter()
+                .map(|a| if *a == "<cwd>" { cwd } else { a })
+                .collect();
             let mut srv = Map::new();
             srv.insert("command".into(), json!(e.command));
             srv.insert("args".into(), json!(args));
             if let Some(env) = e.env {
-                let m: Map<String, Value> = env.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+                let m: Map<String, Value> =
+                    env.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
                 srv.insert("env".into(), Value::Object(m));
             }
             out.insert(format!("ereboard-{}", e.id), Value::Object(srv));
@@ -908,25 +1124,43 @@ impl HiveManager {
     /// Drain an agent's inbox for the Stop hook (cursor-based: each message surfaces once).
     pub fn drain_for_stop(&self, agent_id: &str) -> Result<StopDrain, String> {
         let _g = self.op.lock();
-        let no = StopDrain { block: false, reason: None };
-        let Some(root) = self.root() else { return Ok(no) };
+        let no = StopDrain {
+            block: false,
+            reason: None,
+        };
+        let Some(root) = self.root() else {
+            return Ok(no);
+        };
         let dir = Self::agent_dir_in(&root, agent_id);
         if !exists(&dir) {
             return Ok(no);
         }
         let cursor_path = join(&[dir.as_str(), "cursor.json"]);
-        let mut cursor = read_json(&cursor_path).filter(Value::is_object).unwrap_or_else(|| json!({ "lastProcessed": null }));
-        let last = cursor.get("lastProcessed").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
-        let mut fresh: Vec<HiveMessage> =
-            self.inbox(agent_id).into_iter().filter(|m| last.as_ref().is_none_or(|l| m.id.as_str() > l.as_str())).collect();
+        let mut cursor = read_json(&cursor_path)
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({ "lastProcessed": null }));
+        let last = cursor
+            .get("lastProcessed")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let mut fresh: Vec<HiveMessage> = self
+            .inbox(agent_id)
+            .into_iter()
+            .filter(|m| last.as_ref().is_none_or(|l| m.id.as_str() > l.as_str()))
+            .collect();
         fresh.sort_by(|a, b| a.id.cmp(&b.id));
-        let Some(newest) = fresh.last() else { return Ok(no) };
+        let Some(newest) = fresh.last() else {
+            return Ok(no);
+        };
         cursor["lastProcessed"] = json!(newest.id);
         atomic_write_json(&cursor_path, &cursor)?;
         self.append_log(json!({ "kind": "drain", "agentId": agent_id, "count": fresh.len() }));
 
-        let lines: Vec<String> =
-            fresh.iter().map(|m| format!("- [from {}, {}] {}: {}", m.from, m.act, m.subject, m.body)).collect();
+        let lines: Vec<String> = fresh
+            .iter()
+            .map(|m| format!("- [from {}, {}] {}: {}", m.from, m.act, m.subject, m.body))
+            .collect();
         let reason = [
             format!("You have {} new hive message(s) in your inbox. Address them before finishing:", fresh.len()),
             lines.join("\n"),
@@ -937,14 +1171,26 @@ impl HiveManager {
             ),
         ]
         .join("\n");
-        Ok(StopDrain { block: true, reason: Some(reason) })
+        Ok(StopDrain {
+            block: true,
+            reason: Some(reason),
+        })
     }
 
     /// The system-prompt prefix of a spawn (see `texts::injected_prompt`).
-    fn injected_prompt_for(&self, meta: &AgentMeta, dir: &str, root: &str) -> Result<String, String> {
+    fn injected_prompt_for(
+        &self,
+        meta: &AgentMeta,
+        dir: &str,
+        root: &str,
+    ) -> Result<String, String> {
         let god_name = if meta.is_assistant() {
             let reg = self.read_registry();
-            let god_id = reg.get("godId").and_then(Value::as_str).unwrap_or("god").to_string();
+            let god_id = reg
+                .get("godId")
+                .and_then(Value::as_str)
+                .unwrap_or("god")
+                .to_string();
             shared::resolve_god_name(agent_str(&reg, &god_id, "name"))?
         } else {
             String::new()
@@ -953,7 +1199,14 @@ impl HiveManager {
             let c = self.cfg.lock();
             (c.runtime.clone(), c.may_spawn)
         };
-        Ok(texts::injected_prompt(meta, dir, root, &god_name, rt.as_ref(), may))
+        Ok(texts::injected_prompt(
+            meta,
+            dir,
+            root,
+            &god_name,
+            rt.as_ref(),
+            may,
+        ))
     }
 
     // — messaging —
@@ -962,10 +1215,16 @@ impl HiveManager {
     fn normalize(partial: &Value, from: &str) -> HiveMessage {
         let get = |k: &str| partial.get(k).filter(|v| !v.is_null());
         let act = MessageAct::parse(&s_or(get("act"), || "inform".into()));
-        let hops = get("hops").and_then(Value::as_f64).unwrap_or(0.0).clamp(0.0, HOP_CAP as f64) as i64;
+        let hops = get("hops")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            .clamp(0.0, HOP_CAP as f64) as i64;
         let requires_reply = match get("requires_reply") {
             Some(v) => truthy(Some(v)),
-            None => matches!(act, MessageAct::Request | MessageAct::Query | MessageAct::Propose),
+            None => matches!(
+                act,
+                MessageAct::Request | MessageAct::Query | MessageAct::Propose
+            ),
         };
         HiveMessage {
             id: s_or(get("id"), || format!("{}-{}", stamp(), short_rand())),
@@ -994,13 +1253,24 @@ impl HiveManager {
     }
 
     /// One harness bounce to god: hop +1, subject rewritten, dropped past `HOP_CAP`.
-    fn bounce_to_god(&self, root: &str, msg: &HiveMessage, god_id: &str, subject: String) -> Result<(), String> {
+    fn bounce_to_god(
+        &self,
+        root: &str,
+        msg: &HiveMessage,
+        god_id: &str,
+        subject: String,
+    ) -> Result<(), String> {
         let hops = msg.hops + 1;
         if hops > HOP_CAP {
             self.append_log(json!({ "kind": "drop", "reason": "hop-cap", "from": msg.from, "to": msg.to, "id": msg.id }));
             return Ok(());
         }
-        let bounced = HiveMessage { hops, to: god_id.to_string(), subject, ..msg.clone() };
+        let bounced = HiveMessage {
+            hops,
+            to: god_id.to_string(),
+            subject,
+            ..msg.clone()
+        };
         self.deliver(root, &bounced, god_id)?;
         Ok(())
     }
@@ -1021,19 +1291,34 @@ impl HiveManager {
             return Err("hive disabled".into());
         };
         let reg = self.read_registry();
-        let god_id = reg.get("godId").and_then(Value::as_str).unwrap_or("god").to_string();
-        let resolve_to = |to: &str| if to == "human" || to == "god" { god_id.clone() } else { to.to_string() };
+        let god_id = reg
+            .get("godId")
+            .and_then(Value::as_str)
+            .unwrap_or("god")
+            .to_string();
+        let resolve_to = |to: &str| {
+            if to == "human" || to == "god" {
+                god_id.clone()
+            } else {
+                to.to_string()
+            }
+        };
         let targets: Vec<String> = if msg.to == "broadcast" {
             let agents = reg.get("agents").cloned().unwrap_or_else(|| json!({}));
             shared::select_broadcast_targets(agents, msg.from.clone())?
         } else {
-            vec![resolve_to(&msg.to)].into_iter().filter(|t| *t != msg.from).collect()
+            vec![resolve_to(&msg.to)]
+                .into_iter()
+                .filter(|t| *t != msg.from)
+                .collect()
         };
         let mut delivered: Vec<String> = Vec::new();
         for t in &targets {
             if agent_flag(&reg, t, "isAssistant") {
-                let subject =
-                    format!("[bounced — \"{t}\" is the send-only prep assistant; route work to a real agent] {}", msg.subject);
+                let subject = format!(
+                    "[bounced — \"{t}\" is the send-only prep assistant; route work to a real agent] {}",
+                    msg.subject
+                );
                 self.bounce_to_god(&root, msg, &god_id, subject)?;
                 continue;
             }
@@ -1042,7 +1327,8 @@ impl HiveManager {
                     delivered.push(t.clone());
                 }
                 self.append_log(json!({ "kind": "archived-recipient", "from": msg.from, "to": t, "id": msg.id, "act": msg.act }));
-                let sender_live = agent_of(&reg, &msg.from).is_some() && !agent_flag(&reg, &msg.from, "archived");
+                let sender_live =
+                    agent_of(&reg, &msg.from).is_some() && !agent_flag(&reg, &msg.from, "archived");
                 if msg.requires_reply && sender_live {
                     let notice = Self::normalize(
                         &json!({
@@ -1084,8 +1370,10 @@ impl HiveManager {
             }
             self.append_log(json!({ "kind": "drop", "reason": "no-inbox", "from": msg.from, "to": t, "id": msg.id }));
             if *t != god_id {
-                let subject =
-                    format!("[undeliverable — no agent \"{t}\" on this floor; check the id against the roster] {}", msg.subject);
+                let subject = format!(
+                    "[undeliverable — no agent \"{t}\" on this floor; check the id against the roster] {}",
+                    msg.subject
+                );
                 self.bounce_to_god(&root, msg, &god_id, subject)?;
             }
         }
@@ -1142,7 +1430,8 @@ impl HiveManager {
                     _ => return,
                 }
                 let Some(hive) = weak.upgrade() else { return };
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hive.route_once()));
+                let _ =
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hive.route_once()));
             }
         });
         *slot = Some(Router { stop: tx, handle });
@@ -1160,7 +1449,9 @@ impl HiveManager {
     /// One router pass: every agent's outbox `.json` is routed and archived to `.sent/`.
     pub fn route_once(&self) -> Result<usize, String> {
         let _g = self.op.lock();
-        let Some(root) = self.root() else { return Ok(0) };
+        let Some(root) = self.root() else {
+            return Ok(0);
+        };
         let agents_dir = join(&[root.as_str(), "agents"]);
         if !exists(&agents_dir) {
             return Ok(0);
@@ -1186,18 +1477,28 @@ impl HiveManager {
                         Ok(v) => v,
                         Err(_) => {
                             let repaired = repair_json_strings(&raw);
-                            let parsed = if repaired.changed { serde_json::from_str::<Value>(&repaired.text).ok() } else { None };
+                            let parsed = if repaired.changed {
+                                serde_json::from_str::<Value>(&repaired.text).ok()
+                            } else {
+                                None
+                            };
                             let Some(parsed) = parsed else {
                                 self.append_log(json!({ "kind": "drop", "reason": "malformed-json", "from": id, "file": f }));
                                 quarantine();
                                 self.notify_undeliverable(&id, &f);
                                 return Ok(false);
                             };
-                            let tags: Vec<&str> = repaired.repairs.iter().map(OutboxRepair::as_str).collect();
+                            let tags: Vec<&str> =
+                                repaired.repairs.iter().map(OutboxRepair::as_str).collect();
                             self.append_log(json!({ "kind": "outbox-repair", "from": id, "file": f, "repair": tags.join("+") }));
                             parsed
                         }
                     };
+                    // `null` made the original's normalize throw (`null.act`): quarantined
+                    // silently, like any other throw in this loop.
+                    if partial.is_null() {
+                        return Err("null message".into());
+                    }
                     let mut msg = Self::normalize(&partial, &id);
                     msg.from = id.clone(); // sender is authoritative: the owning directory
                     self.route_message(&msg)?;
@@ -1247,7 +1548,9 @@ impl HiveManager {
 
     /// `registry.json` as raw JSON (`{ godId, agents }`), the default when unreadable.
     fn read_registry(&self) -> Value {
-        let Some(root) = self.root() else { return default_registry() };
+        let Some(root) = self.root() else {
+            return default_registry();
+        };
         let mut v = read_json(&join(&[root.as_str(), "registry.json"]))
             .filter(Value::is_object)
             .unwrap_or_else(default_registry);
@@ -1269,11 +1572,18 @@ impl HiveManager {
         let agents = agents_of(&reg)
             .map(|a| {
                 a.iter()
-                    .filter_map(|(k, v)| serde_json::from_value::<RegistryAgent>(v.clone()).ok().map(|ra| (k.clone(), ra)))
+                    .filter_map(|(k, v)| {
+                        serde_json::from_value::<RegistryAgent>(v.clone())
+                            .ok()
+                            .map(|ra| (k.clone(), ra))
+                    })
                     .collect()
             })
             .unwrap_or_default();
-        Registry { god_id: reg.get("godId").and_then(Value::as_str).map(str::to_string), agents }
+        Registry {
+            god_id: reg.get("godId").and_then(Value::as_str).map(str::to_string),
+            agents,
+        }
     }
 
     pub fn board(&self) -> String {
@@ -1297,7 +1607,9 @@ impl HiveManager {
     /// membership is the incoming list).
     pub fn write_tasks(&self, tasks: &[Value]) -> Result<(), String> {
         let _g = self.op.lock();
-        let Some(root) = self.root() else { return Ok(()) };
+        let Some(root) = self.root() else {
+            return Ok(());
+        };
         self.ensure_hive()?;
         let path = join(&[root.as_str(), "tasks.json"]);
         let current = read_json(&path).unwrap_or_else(|| json!({ "tasks": [] }));
@@ -1311,14 +1623,21 @@ impl HiveManager {
     }
 
     fn task_list(&self) -> Vec<Value> {
-        self.tasks().get("tasks").and_then(Value::as_array).cloned().unwrap_or_default()
+        self.tasks()
+            .get("tasks")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Patch one card against the latest on-disk ledger. `false` for an unknown card.
     pub fn patch_task(&self, id: &str, patch: &Value) -> Result<bool, String> {
         let _g = self.op.lock();
         let tasks = self.task_list();
-        let Some(index) = tasks.iter().position(|t| t.get("id").and_then(Value::as_str) == Some(id)) else {
+        let Some(index) = tasks
+            .iter()
+            .position(|t| t.get("id").and_then(Value::as_str) == Some(id))
+        else {
             return Ok(false);
         };
         let mut next = tasks.clone();
@@ -1338,7 +1657,11 @@ impl HiveManager {
     pub fn delete_task(&self, id: &str) -> Result<bool, String> {
         let _g = self.op.lock();
         let tasks = self.task_list();
-        let next: Vec<Value> = tasks.iter().filter(|t| t.get("id").and_then(Value::as_str) != Some(id)).cloned().collect();
+        let next: Vec<Value> = tasks
+            .iter()
+            .filter(|t| t.get("id").and_then(Value::as_str) != Some(id))
+            .cloned()
+            .collect();
         if next.len() == tasks.len() {
             return Ok(false);
         }
@@ -1349,7 +1672,10 @@ impl HiveManager {
     pub fn memory(&self, id: &str) -> String {
         let _g = self.op.lock();
         self.root()
-            .and_then(|r| std::fs::read_to_string(join(&[Self::agent_dir_in(&r, id).as_str(), "memory.md"])).ok())
+            .and_then(|r| {
+                std::fs::read_to_string(join(&[Self::agent_dir_in(&r, id).as_str(), "memory.md"]))
+                    .ok()
+            })
             .unwrap_or_default()
     }
 
@@ -1393,15 +1719,23 @@ impl HiveManager {
                 wanted.push(x.clone());
             }
         }
-        let mut wanted: Vec<String> =
-            wanted.into_iter().filter(|x| token.as_ref().is_some_and(|re| re.is_match(x))).collect();
+        let mut wanted: Vec<String> = wanted
+            .into_iter()
+            .filter(|x| token.as_ref().is_some_and(|re| re.is_match(x)))
+            .collect();
         wanted.truncate(50);
-        let Some(root) = self.root() else { return Vec::new() };
+        let Some(root) = self.root() else {
+            return Vec::new();
+        };
         if wanted.is_empty() {
             return Vec::new();
         }
         let mut found: std::collections::HashMap<String, Value> = std::collections::HashMap::new();
-        let read = |fp: &str| -> Option<Value> { std::fs::read_to_string(fp).ok().and_then(|r| serde_json::from_str(&r).ok()) };
+        let read = |fp: &str| -> Option<Value> {
+            std::fs::read_to_string(fp)
+                .ok()
+                .and_then(|r| serde_json::from_str(&r).ok())
+        };
         fn keep(found: &mut std::collections::HashMap<String, Value>, m: Option<Value>, id: &str) {
             if let Some(m) = m
                 && !found.contains_key(id)
@@ -1412,7 +1746,11 @@ impl HiveManager {
             }
         }
         let missing = |found: &std::collections::HashMap<String, Value>| -> Vec<String> {
-            wanted.iter().filter(|x| !found.contains_key(*x)).cloned().collect()
+            wanted
+                .iter()
+                .filter(|x| !found.contains_key(*x))
+                .cloned()
+                .collect()
         };
         let search = |found: &mut std::collections::HashMap<String, Value>, dirs: &[String]| {
             for id in missing(found) {
@@ -1431,12 +1769,19 @@ impl HiveManager {
                 if left.is_empty() {
                     return;
                 }
-                let Ok(names) = read_dir_names(d) else { continue };
-                let files: Vec<String> = names.into_iter().filter(|f| f.ends_with(".json")).collect();
+                let Ok(names) = read_dir_names(d) else {
+                    continue;
+                };
+                let files: Vec<String> =
+                    names.into_iter().filter(|f| f.ends_with(".json")).collect();
                 let start = files.len().saturating_sub(1000);
                 for f in &files[start..] {
                     let m = read(&join(&[d.as_str(), f.as_str()]));
-                    let mid = m.as_ref().and_then(|v| v.get("id")).and_then(Value::as_str).map(str::to_string);
+                    let mid = m
+                        .as_ref()
+                        .and_then(|v| v.get("id"))
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
                     if let Some(mid) = mid.filter(|i| !i.is_empty() && left.contains(i)) {
                         keep(found, m, &mid);
                         left.retain(|x| *x != mid);
@@ -1463,7 +1808,10 @@ impl HiveManager {
         }
         if !missing(&found).is_empty() {
             let agents = subdirs(&agents_root);
-            let ib: Vec<String> = agents.iter().map(|a| join(&[a.as_str(), "inbox"])).collect();
+            let ib: Vec<String> = agents
+                .iter()
+                .map(|a| join(&[a.as_str(), "inbox"]))
+                .collect();
             let mut all: Vec<String> = ib.clone();
             all.extend(ib.iter().flat_map(|d| subdirs(d)));
             all.extend(agents.iter().map(|a| join(&[a.as_str(), "outbox"])));
@@ -1480,9 +1828,17 @@ impl HiveManager {
                     if line.is_empty() || !line.contains("\"message\"") {
                         continue;
                     }
-                    let Ok(ev) = serde_json::from_str::<Value>(line) else { continue };
-                    let id = ev.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-                    if ev.get("kind").and_then(Value::as_str) != Some("message") || !left.contains(&id) {
+                    let Ok(ev) = serde_json::from_str::<Value>(line) else {
+                        continue;
+                    };
+                    let id = ev
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_string();
+                    if ev.get("kind").and_then(Value::as_str) != Some("message")
+                        || !left.contains(&id)
+                    {
                         continue;
                     }
                     left.retain(|x| *x != id);
@@ -1499,13 +1855,20 @@ impl HiveManager {
                     }
                     m.insert("subject".into(), json!(st("subject")));
                     m.insert("body".into(), json!(""));
-                    let created = ev.get("ts").and_then(Value::as_f64).map(|t| iso_of_ms(t as i64)).unwrap_or_default();
+                    let created = ev
+                        .get("ts")
+                        .and_then(Value::as_f64)
+                        .map(|t| iso_of_ms(t as i64))
+                        .unwrap_or_default();
                     m.insert("created_at".into(), json!(created));
                     keep(&mut found, Some(Value::Object(m)), &id);
                 }
             }
         }
-        wanted.iter().filter_map(|x| found.get(x).cloned()).collect()
+        wanted
+            .iter()
+            .filter_map(|x| found.get(x).cloned())
+            .collect()
     }
 
     /// Write the live fleet snapshot the orchestrator reads (`fleet.json`). Best-effort.
@@ -1519,18 +1882,23 @@ impl HiveManager {
     /// Is this agent the hive's god/orchestrator?
     pub fn is_god(&self, agent_id: &str) -> bool {
         let reg = self.registry_json();
-        reg.get("godId").and_then(Value::as_str) == Some(agent_id) || agent_flag(&reg, agent_id, "isGod")
+        reg.get("godId").and_then(Value::as_str) == Some(agent_id)
+            || agent_flag(&reg, agent_id, "isGod")
     }
 
     /// One-line LIVE ROSTER built from `fleet.json`, injected into god's context. `ctx_of`
     /// layers the live context-window occupancy. `None` when there is nothing to say.
-    pub fn roster_context(&self, ctx_of: Option<&dyn Fn(&str) -> Option<ContextWindow>>) -> Option<String> {
+    pub fn roster_context(&self, ctx_of: Option<CtxOf<'_>>) -> Option<String> {
         let _g = self.op.lock();
         let root = self.root()?;
         let fleet_path = join(&[root.as_str(), "fleet.json"]);
         let raw = std::fs::read_to_string(&fleet_path).ok()?;
         let snap: Value = serde_json::from_str(&raw).ok()?;
-        let agents: Vec<Value> = snap.get("agents").and_then(Value::as_array).cloned().unwrap_or_default();
+        let agents: Vec<Value> = snap
+            .get("agents")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
         if agents.is_empty() {
             return None;
         }
@@ -1556,10 +1924,13 @@ impl HiveManager {
                 v => js_string(v),
             };
             let last = a.get("lastActiveSecAgo").and_then(Value::as_f64);
-            let mut bits = vec![role, match last {
-                Some(s) => format!("active {}", ago(Some(s))),
-                None => "no activity yet".into(),
-            }];
+            let mut bits = vec![
+                role,
+                match last {
+                    Some(s) => format!("active {}", ago(Some(s))),
+                    None => "no activity yet".into(),
+                },
+            ];
             if truthy(a.get("inboxBacklog")) {
                 bits.push(format!("inbox {}", js_string(a.get("inboxBacklog"))));
             }
@@ -1577,10 +1948,18 @@ impl HiveManager {
                 bits.push(format!("ctx {}%", js_number(pct)));
                 any_ctx = true;
             }
-            let name = if truthy(a.get("name")) { format!(" \"{}\"", js_string(a.get("name"))) } else { String::new() };
+            let name = if truthy(a.get("name")) {
+                format!(" \"{}\"", js_string(a.get("name")))
+            } else {
+                String::new()
+            };
             rows.push(format!("{id}{name} ({})", bits.join(", ")));
         }
-        let more = if agents.len() > shown.len() { format!(" +{} more", agents.len() - shown.len()) } else { String::new() };
+        let more = if agents.len() > shown.len() {
+            format!(" +{} more", agents.len() - shown.len())
+        } else {
+            String::new()
+        };
         let age = match snap.get("ts").and_then(Value::as_f64) {
             Some(ts) => ago(Some(js_round((now_ms() as f64 - ts) / 1000.0))),
             None => "unknown".into(),
@@ -1600,7 +1979,9 @@ impl HiveManager {
             out.push_str("with them directly. Do NOT message them, do NOT dispatch to them, and do NOT count ");
             out.push_str("them when picking an owner. Route to someone else, or say the work is waiting. They ");
             out.push_str("are still running and their terminal is alive, so this is not a reason to archive ");
-            out.push_str("them or spawn a replacement. The human flips it off when they are done. ");
+            out.push_str(
+                "them or spawn a replacement. The human flips it off when they are done. ",
+            );
         }
         out.push_str("Route work to someone on this list before spawning anyone new.");
         Some(out)
@@ -1609,8 +1990,12 @@ impl HiveManager {
     /// The last `n` log events (unparseable lines come back as `{ raw }`).
     pub fn log_tail(&self, n: usize) -> Vec<Value> {
         let _g = self.op.lock();
-        let Some(root) = self.root() else { return Vec::new() };
-        let Ok(text) = std::fs::read_to_string(join(&[root.as_str(), "log.jsonl"])) else { return Vec::new() };
+        let Some(root) = self.root() else {
+            return Vec::new();
+        };
+        let Ok(text) = std::fs::read_to_string(join(&[root.as_str(), "log.jsonl"])) else {
+            return Vec::new();
+        };
         let lines: Vec<&str> = text.trim().split('\n').filter(|l| !l.is_empty()).collect();
         let start = lines.len().saturating_sub(n);
         lines[start..]
@@ -1620,7 +2005,9 @@ impl HiveManager {
     }
 
     fn list_messages(dir: &str) -> Vec<HiveMessage> {
-        let Ok(names) = read_dir_names(dir) else { return Vec::new() };
+        let Ok(names) = read_dir_names(dir) else {
+            return Vec::new();
+        };
         names
             .iter()
             .filter(|f| f.ends_with(".json"))
@@ -1636,7 +2023,8 @@ impl HiveManager {
     pub fn record_agent_exit(&self, agent_id: &str, info: &AgentExitInfo) {
         let _g = self.op.lock();
         let Some(root) = self.root() else { return };
-        let abnormal = info.signal.is_some_and(|s| s != 0) || info.exit_code.is_some_and(|c| c != 0);
+        let abnormal =
+            info.signal.is_some_and(|s| s != 0) || info.exit_code.is_some_and(|c| c != 0);
         if !abnormal {
             return;
         }
@@ -1655,7 +2043,10 @@ impl HiveManager {
                     })
                     .collect();
                 let p = join(&[dir.as_str(), &format!("{stamp}-{safe_id}.log")]);
-                let opt = |v: Option<i64>| v.map(|x| x.to_string()).unwrap_or_else(|| "undefined".into());
+                let opt = |v: Option<i64>| {
+                    v.map(|x| x.to_string())
+                        .unwrap_or_else(|| "undefined".into())
+                };
                 let mut header = vec![
                     format!("agent:    {agent_id}"),
                     format!("exitCode: {}", opt(info.exit_code)),
@@ -1665,7 +2056,10 @@ impl HiveManager {
                     header.push(format!("command:  {cmd}"));
                 }
                 header.push(format!("captured: {}", iso_now()));
-                header.push(format!("--- last {} bytes of pty output ---", tail.encode_utf16().count()));
+                header.push(format!(
+                    "--- last {} bytes of pty output ---",
+                    tail.encode_utf16().count()
+                ));
                 // The trailing '' of the original was dropped by its filter(Boolean): the tail
                 // follows the header with no newline (kept as is).
                 let text = format!("{}{tail}", header.join("\n"));
@@ -1693,9 +2087,16 @@ impl HiveManager {
                 line.insert(k, v);
             }
         }
-        let text = format!("{}\n", serde_json::to_string(&Value::Object(line)).unwrap_or_default());
+        let text = format!(
+            "{}\n",
+            serde_json::to_string(&Value::Object(line)).unwrap_or_default()
+        );
         use std::io::Write;
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(join(&[root.as_str(), "log.jsonl"])) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(join(&[root.as_str(), "log.jsonl"]))
+        {
             let _ = f.write_all(text.as_bytes());
         }
     }
@@ -1725,7 +2126,18 @@ impl HiveManager {
         if !tracked.ok || tracked.out.trim().is_empty() {
             return;
         }
-        git(&["rm", "-r", "--cached", "-q", "--ignore-unmatch", "--", "agents/*/.codex"], root);
+        git(
+            &[
+                "rm",
+                "-r",
+                "--cached",
+                "-q",
+                "--ignore-unmatch",
+                "--",
+                "agents/*/.codex",
+            ],
+            root,
+        );
         log::warn!("[hive] untracked previously-committed Codex homes from the hive repo");
     }
 
@@ -1752,8 +2164,15 @@ impl HiveManager {
                 std::thread::sleep(Duration::from_millis(50 * (attempt + 1)));
                 continue;
             }
-            let why = if commit.err.is_empty() { &commit.out } else { &commit.err };
-            log::warn!("[hive] commit gave up after {} attempts: {why}", attempt + 1);
+            let why = if commit.err.is_empty() {
+                &commit.out
+            } else {
+                &commit.err
+            };
+            log::warn!(
+                "[hive] commit gave up after {} attempts: {why}",
+                attempt + 1
+            );
             return;
         }
         log::warn!("[hive] commit gave up after 5 attempts");
@@ -1763,7 +2182,9 @@ impl HiveManager {
         const STALE_THRESHOLD_MS: f64 = 10_000.0;
         for lock in ["index.lock", "HEAD.lock"] {
             let path = join(&[root, ".git", lock]);
-            if exists(&path) && mtime_ms(&path).is_some_and(|m| now_ms() as f64 - m > STALE_THRESHOLD_MS) {
+            if exists(&path)
+                && mtime_ms(&path).is_some_and(|m| now_ms() as f64 - m > STALE_THRESHOLD_MS)
+            {
                 let _ = std::fs::remove_file(&path);
             }
         }

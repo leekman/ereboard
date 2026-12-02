@@ -41,7 +41,10 @@ pub struct ControlRegistry {
     map: Mutex<(Vec<String>, HashMap<String, AgentControl>)>,
 }
 
-fn ensure<'a>(m: &'a mut (Vec<String>, HashMap<String, AgentControl>), id: &str) -> &'a mut AgentControl {
+fn ensure<'a>(
+    m: &'a mut (Vec<String>, HashMap<String, AgentControl>),
+    id: &str,
+) -> &'a mut AgentControl {
     if !m.1.contains_key(id) {
         m.0.push(id.to_string());
         m.1.insert(id.to_string(), AgentControl::default());
@@ -88,7 +91,9 @@ impl ControlRegistry {
         let mut m = self.map.lock();
         let q = &mut ensure(&mut m, id).steer_queue;
         if q.len() >= MAX_PENDING_STEERS {
-            log::warn!("[control] {id}: steer queue full ({MAX_PENDING_STEERS}) — dropping oldest note");
+            log::warn!(
+                "[control] {id}: steer queue full ({MAX_PENDING_STEERS}) — dropping oldest note"
+            );
             q.pop_front();
         }
         // hook additionalContext cap (10000 UTF-16 code units in the original)
@@ -122,7 +127,11 @@ impl ControlRegistry {
     }
 
     pub fn is_auto_delivery_paused(&self, id: &str) -> bool {
-        self.map.lock().1.get(id).is_some_and(|c| c.auto_delivery_paused)
+        self.map
+            .lock()
+            .1
+            .get(id)
+            .is_some_and(|c| c.auto_delivery_paused)
     }
 
     /// Whether a tool call should be denied (paused agent).
@@ -133,13 +142,20 @@ impl ControlRegistry {
                 deny: true,
                 reason: Some("Paused by operator — resume from the floor to continue.".into()),
             },
-            _ => ToolDecision { deny: false, reason: None },
+            _ => ToolDecision {
+                deny: false,
+                reason: None,
+            },
         }
     }
 
     /// Dequeue one pending steer note for delivery.
     pub fn take_steer(&self, id: &str) -> Option<String> {
-        self.map.lock().1.get_mut(id).and_then(|c| c.steer_queue.pop_front())
+        self.map
+            .lock()
+            .1
+            .get_mut(id)
+            .and_then(|c| c.steer_queue.pop_front())
     }
 
     pub fn snapshot(&self, id: &str) -> AgentControlSnapshot {
@@ -184,7 +200,10 @@ mod tests {
         assert!(!c.snapshot("dev1").paused);
         assert!(!c.snapshot("dev1").halted);
         c.resume("dev1");
-        assert!(c.is_auto_delivery_paused("dev1"), "normal resume must not spend queued work");
+        assert!(
+            c.is_auto_delivery_paused("dev1"),
+            "normal resume must not spend queued work"
+        );
         c.pause_auto_delivery("dev1", false);
         assert!(!c.is_auto_delivery_paused("dev1"));
     }
@@ -228,7 +247,13 @@ mod tests {
     #[test]
     fn pause_denies_tools_and_halt_resume() {
         let c = ControlRegistry::new();
-        assert_eq!(c.tool_decision("a"), ToolDecision { deny: false, reason: None });
+        assert_eq!(
+            c.tool_decision("a"),
+            ToolDecision {
+                deny: false,
+                reason: None
+            }
+        );
         c.pause("a", true);
         assert!(c.tool_decision("a").deny);
         c.halt("a");
@@ -239,6 +264,9 @@ mod tests {
         c.steer("a", "x");
         c.clear_steers("a");
         assert_eq!(c.take_steer("a"), None);
-        assert_eq!(slice_utf16(&"é".repeat(10001), 10000).chars().count(), 10000);
+        assert_eq!(
+            slice_utf16(&"é".repeat(10001), 10000).chars().count(),
+            10000
+        );
     }
 }
