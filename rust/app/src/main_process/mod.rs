@@ -201,12 +201,11 @@ pub fn boot(app: &AppHandle) -> anyhow::Result<()> {
         log::set_max_level(log::LevelFilter::Info);
     }
     state::set_app(app);
-    // MUST stay first: carries the pre-rename userData over before anything reads it.
-    if let Some(app_data) = dirs::data_dir() {
-        crate::legacy_user_data::migrate_legacy_user_data(
-            &app_data.to_string_lossy(),
-            &crate::platform::user_data_dir().to_string_lossy(),
-        );
+    // Electron creates userData before `ready`; Tauri does not. The pre-rename
+    // userData migration stays with the Electron app: the Rust app has its own
+    // folder and starts fresh (ADR-013), so `legacy_user_data` is not run here.
+    if let Err(e) = std::fs::create_dir_all(crate::platform::user_data_dir()) {
+        log::error!("[userData] create failed: {e}");
     }
     {
         let handle = app.clone();
