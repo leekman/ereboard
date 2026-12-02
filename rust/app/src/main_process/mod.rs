@@ -130,7 +130,7 @@ pub fn route(channel: &str) -> Option<Section> {
         | "team:prompt"
         | "team:write"
         | "team:openFolder" => Section::Team,
-        "floor:askCount" | "tabs:activate" | "tabs:close" | "tabs:new" | "tabs:contextMenu"
+        "floor:askCount" | "floor:zoom" | "tabs:activate" | "tabs:close" | "tabs:new" | "tabs:contextMenu"
         | "tabs:dragEnd" => Section::Tabs,
         "pty:spawn" | "pty:write" | "pty:resize" | "pty:redraw" | "pty:kill" | "pty:park"
         | "pty:list" | "session:resolveCwd" => Section::Pty,
@@ -355,6 +355,7 @@ mod tests {
         "app:confirmClose",
         "app:cancelClose",
         "floor:askCount",
+        "floor:zoom",
         "github:issues",
         "app:setNotifications",
         "app:openExternal",

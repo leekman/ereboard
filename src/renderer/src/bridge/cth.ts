@@ -865,3 +865,16 @@ installFileDrops();
 export type CthApi = typeof api;
 
 installDragRegions();
+
+// The View menu's zoom (whole floor) wins over the terminal's own Cmd +/- zoom, as
+// under Electron. The menu catches Cmd+= but not Cmd++ (Shift+= on AZERTY), which
+// would otherwise reach the terminal: forward it, capture phase, before anyone else.
+const ZOOM_KEYS: Record<string, string> = { '=': 'in', '+': 'in', '-': 'out', '0': 'reset' };
+window.addEventListener('keydown', (e) => {
+  const mod = platform() === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  const dir = ZOOM_KEYS[e.key];
+  if (!mod || e.altKey || !dir) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  ipcRenderer.send('floor:zoom', dir);
+}, true);

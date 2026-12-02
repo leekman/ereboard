@@ -1286,6 +1286,20 @@ pub async fn handle(ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResul
                 push_tabs(h);
             }
         }
+        // Cmd + / − / 0 typed in a floor that the menu accelerators did not catch (on
+        // AZERTY, `+` is Shift+= and Cmd+Shift+= is not the menu's Cmd+=).
+        "floor:zoom" => {
+            if let Some(id) = ctx.floor_id().filter(|id| floor_alive(*id))
+                && let Some(wv) = app().and_then(|a| a.get_webview(&floor_label(id)))
+            {
+                match arg(args, 0).as_str() {
+                    Some("in") => super::menu::set_zoom(&wv, id, |z| z + 0.5),
+                    Some("out") => super::menu::set_zoom(&wv, id, |z| z - 0.5),
+                    Some("reset") => super::menu::set_zoom(&wv, id, |_| 0.0),
+                    _ => {}
+                }
+            }
+        }
         "tabs:activate" => {
             if let Some((_, id)) = bar_tab(ctx, arg(args, 0))
                 && floor_alive(id)

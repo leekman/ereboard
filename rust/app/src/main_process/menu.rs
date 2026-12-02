@@ -175,7 +175,7 @@ fn on_floor(f: impl FnOnce(&tauri::Webview, u32)) {
     }
 }
 
-fn set_zoom(wv: &tauri::Webview, id: u32, next: impl FnOnce(f64) -> f64) {
+pub(super) fn set_zoom(wv: &tauri::Webview, id: u32, next: impl FnOnce(f64) -> f64) {
     let level = {
         let mut s = STATE.lock();
         let cur = s.zoom_levels.get(&id).copied().unwrap_or(0.0);
