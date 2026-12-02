@@ -76,6 +76,24 @@ test('resolveRestoreCwd: cwd dans le worktree mais disparu -> repli sur workdir'
   assert.deepEqual(r, { cwd: '/wt/p/x', note: undefined, worktreeAlive: true, subGone: false });
 });
 
+// Cas réel (étage globalexam) : une relance précédente après purge du worktree a
+// gardé l'ancien cwd (dans le worktree mort) et oublié worktreePath + workdir.
+// Sans repli, le spawn suivant échoue sur « cwd does not exist ».
+test('resolveRestoreCwd: ni worktree ni workdir, cwd disparu -> floorRepo', async () => {
+  const r = await resolveRestoreCwd({ cwd: '/wt-mort/p/x' }, '/repo', probes(false, []));
+  assert.deepEqual([r.cwd, r.subGone], ['/repo', true]);
+});
+
+test('resolveRestoreCwd: ni worktree ni workdir, cwd present -> inchange', async () => {
+  const r = await resolveRestoreCwd({ cwd: '/repo/apps/web' }, '/repo', probes(false, ['/repo/apps/web']));
+  assert.deepEqual(r, { cwd: '/repo/apps/web', note: undefined, worktreeAlive: false, subGone: false });
+});
+
+test('resolveRestoreCwd: worktree mort sans workdir, cwd dans le worktree -> floorRepo', async () => {
+  const r = await resolveRestoreCwd({ cwd: '/wt/p/x', worktreePath: '/wt' }, '/repo', probes(false, []));
+  assert.deepEqual([r.cwd, r.note, r.subGone], ['/repo', 'worktree-gone', true]);
+});
+
 const respawnProbes = (dirs, branches) => ({
   isDir: async (p) => dirs.includes(p),
   hasBranch: async (repo, b) => branches.includes(`${repo}:${b}`)

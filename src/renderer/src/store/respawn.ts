@@ -108,7 +108,10 @@ export async function resolveRestoreCwd(
   let cwd = picked.cwd;
   let note: RestoreNote | undefined = picked.note;
   let subGone = false;
-  const checkSub = worktreeAlive ? cwd !== a.worktreePath : !!a.workdir;
+  // Hors worktree vivant, on vérifie toujours que le cwd existe : une entrée
+  // abîmée (cwd dans un worktree supprimé, sans worktreePath ni workdir) doit
+  // retomber sur le dépôt de l'étage au lieu d'échouer au spawn.
+  const checkSub = worktreeAlive ? cwd !== a.worktreePath : true;
   if (checkSub && !(await probes.isDir(cwd))) {
     cwd = (worktreeAlive ? a.worktreePath : floorRepo) ?? a.cwd;
     note = note ?? 'workdir-gone';
@@ -171,6 +174,9 @@ export async function respawnAgent(
     return {
       agent: {
         ...a,
+        // Le cwd réellement utilisé (repli compris), sinon la prochaine reprise
+        // repartirait d'un dossier qui n'existe plus.
+        cwd: res.cwd ?? cwd,
         provider,
         ptyId,
         archived: false,
