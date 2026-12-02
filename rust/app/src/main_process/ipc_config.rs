@@ -108,7 +108,10 @@ pub async fn handle(ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResul
                 .get("orchestratorMaySpawn")
                 .is_some_and(Value::is_boolean)
             {
-                // RUNTIME: rt.hive.setOrchestratorMaySpawn(v) for every running hive.
+                for h in HARNESSES.all() {
+                    h.hive
+                        .set_orchestrator_may_spawn(next.orchestrator_may_spawn);
+                }
             }
             if !had_home && next.harness_home.is_some_and(|h| !h.is_empty()) {
                 log::info!(
@@ -319,7 +322,12 @@ async fn move_floors_home(
             s.pending_attach.remove(id);
         }
     }
-    // RUNTIME: quietStops.add(rt) — the hive stops quietly (no archive, worktrees kept).
+    // The hive stops quietly (no archive, worktrees kept).
+    for id in floor_ids {
+        if let Some(h) = HARNESSES.runtime_for(*id) {
+            h.ext.quiet.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
     for id in floor_ids {
         if let Err(e) = HARNESSES.detach(*id).await {
             log::error!("[hive] detach: {e}");
@@ -383,8 +391,7 @@ fn rekey_hive_state(old_home: &str, new_home: &str) {
     {
         log::error!("[hive] rekey paused agents: {e}");
     }
-    // RUNTIME: context-trigger last runs (contextRunMap / mergeLastRun / kv
-    // `triggers.context.lastRun.<key>`) follow the new key.
+    super::schedule::rekey_context_last_run(&old_key, &new_key);
 }
 
 /// Point every `config.repoHarnesses` entry of `old_home` at `new_home`.

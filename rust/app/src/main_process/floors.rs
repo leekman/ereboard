@@ -50,7 +50,7 @@ fn exists(p: &str) -> bool {
 static REPO_ROSTERS: Lazy<Mutex<HashMap<String, Arc<Mutex<RosterStore>>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
-fn roster_for_repo(home: &str, repo_root: &str) -> Arc<Mutex<RosterStore>> {
+pub(crate) fn roster_for_repo(home: &str, repo_root: &str) -> Arc<Mutex<RosterStore>> {
     let k = format!("{home}\0{repo_root}");
     REPO_ROSTERS
         .lock()

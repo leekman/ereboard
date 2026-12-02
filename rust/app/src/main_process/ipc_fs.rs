@@ -38,13 +38,17 @@ fn storage_homes() -> Vec<String> {
 }
 
 fn live_cwds() -> Vec<String> {
-    // RUNTIME: a spawn in progress already owns its fresh worktree before its PTY
-    // starts (`rt.worktreePaths` of every running hive).
-    PTY.list()
+    // A spawn in progress already owns its fresh worktree before its PTY starts.
+    let mut cwds: Vec<String> = PTY
+        .list()
         .into_iter()
         .map(|p| p.cwd)
         .filter(|c| !c.is_empty())
-        .collect()
+        .collect();
+    for h in super::state::HARNESSES.all() {
+        cwds.extend(h.worktree_paths.lock().values().cloned());
+    }
+    cwds
 }
 
 /// Startup purge (opt-in), late enough for restored agents to be running.

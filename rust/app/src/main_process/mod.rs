@@ -7,24 +7,33 @@
 //! - `menu`: application menu and tab context menu;
 //! - `floors`: window ↔ repo (roster mirror, which hive a repo opens in, `floor:*`);
 //! - `team`: scope, remembered teams, team composer;
-//! - `ipc_config`: `config:*`; `ipc_fs`: fs, git, storage; `ipc_app`: the rest.
-//!
-//! The hive runtime half (`pty:*`, `hive:*`, `control:*`, missions, triggers, closing
-//! time, reset, workers, keep-awake, power events) plugs in where `// RUNTIME:` marks.
+//! - `ipc_config`: `config:*`; `ipc_fs`: fs, git, storage; `ipc_app`: the rest;
+//! - `runtime`: the hive runtimes, PTY ↔ hive bookkeeping, teardown, keep-awake;
+//! - `pty_ipc`: `pty:*`, `session:resolveCwd`, the agent spawn core;
+//! - `hive_ipc`: `hive:*`, `control:*`, closing time, `app:resetAll`;
+//! - `schedule`: missions, heartbeat, context triggers (`missions:*`, `triggers:*`);
+//! - `workers`: ephemeral workers (`workers:*`) and the per-hive beats;
+//! - `power`: wake detection (`power:resume`).
 
 use crate::ipc::{Ctx, IpcResult};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, RunEvent, Runtime};
 
 pub mod floors;
+pub mod hive_ipc;
 pub mod host_window;
 pub mod ipc_app;
 pub mod ipc_config;
 pub mod ipc_fs;
 pub mod menu;
+pub mod power;
+pub mod pty_ipc;
+pub mod runtime;
+pub mod schedule;
 pub mod state;
 pub mod team;
 pub mod windows;
+pub mod workers;
 
 /// Run a blocking function off the async runtime (`None` if it panicked).
 pub async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
@@ -54,10 +63,13 @@ pub enum Section {
     Floors,
     Team,
     Tabs,
+    Pty,
+    Hive,
+    Schedule,
+    Workers,
 }
 
-/// The channels this half registers, by section. The runtime half (`pty:*`, `hive:*`,
-/// `control:*`, `missions:*`, `triggers:*`, closing time, reset, workers…) adds its own.
+/// Every channel `index.ts` registered, by section.
 pub fn route(channel: &str) -> Option<Section> {
     Some(match channel {
         "app:copyToClipboard"
@@ -120,6 +132,35 @@ pub fn route(channel: &str) -> Option<Section> {
         | "team:openFolder" => Section::Team,
         "floor:askCount" | "tabs:activate" | "tabs:close" | "tabs:new" | "tabs:contextMenu"
         | "tabs:dragEnd" => Section::Tabs,
+        "pty:spawn" | "pty:write" | "pty:resize" | "pty:redraw" | "pty:kill" | "pty:park"
+        | "pty:list" | "session:resolveCwd" => Section::Pty,
+        "hive:registry"
+        | "hive:renameAgent"
+        | "hive:setAgentHold"
+        | "hive:tasks"
+        | "hive:memory"
+        | "hive:inbox"
+        | "hive:inboxMessages"
+        | "hive:send"
+        | "hive:patchTask"
+        | "hive:deleteTask"
+        | "hive:patchAgentRole"
+        | "hive:agentContext"
+        | "hive:agentConversation"
+        | "hive:textSearch"
+        | "control:pause"
+        | "control:autoDelivery"
+        | "control:resume"
+        | "control:steer"
+        | "control:halt"
+        | "control:snapshot"
+        | "app:startClosingTime"
+        | "app:cancelClosingTime"
+        | "app:resetAll" => Section::Hive,
+        "missions:list" | "missions:save" | "triggers:getContext" | "triggers:setContext" => {
+            Section::Schedule
+        }
+        "workers:list" | "workers:stop" => Section::Workers,
         _ => return None,
     })
 }
@@ -136,8 +177,29 @@ pub fn route_sync(channel: &str) -> bool {
     )
 }
 
+/// `console.log` / `console.error` of the main process: `log` records to stderr.
+struct ConsoleLog;
+
+impl log::Log for ConsoleLog {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Warn
+            || (m.level() <= log::Level::Info && m.target().starts_with("ereboard"))
+    }
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            eprintln!("{:<5} {}", r.level(), r.args());
+        }
+    }
+    fn flush(&self) {}
+}
+
+static CONSOLE_LOG: ConsoleLog = ConsoleLog;
+
 /// Startup (`app.whenReady()`).
 pub fn boot(app: &AppHandle) -> anyhow::Result<()> {
+    if log::set_logger(&CONSOLE_LOG).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
     state::set_app(app);
     // MUST stay first: carries the pre-rename userData over before anything reads it.
     if let Some(app_data) = dirs::data_dir() {
@@ -164,7 +226,11 @@ pub fn boot(app: &AppHandle) -> anyhow::Result<()> {
         log::error!("[db] open failed: {e}");
     }
     ipc_config::migrate_agent_keyed_stores();
-    // RUNTIME: powerMonitor resume / unlock-screen / suspend / lock-screen listeners.
+    // PTY output routing (a hive's god goes to its own floors only) and the exit
+    // lifecycle, before any PTY can start.
+    runtime::install_pty_hooks();
+    // Survive sleep: no powerMonitor in Tauri, a wake is a clock jump (see `power`).
+    power::start_wake_watch();
     let multi = crate::config::read_config().multi_window == Some(true);
     menu::install_app_menu(app, multi)?;
     app.on_menu_event(menu::on_menu_event);
@@ -226,6 +292,10 @@ pub async fn handle(ctx: &Ctx, channel: &str, args: Vec<Value>) -> Option<IpcRes
         Section::Floors => floors::handle(ctx, channel, &args).await,
         Section::Team => team::handle(ctx, channel, &args).await,
         Section::Tabs => windows::handle(ctx, channel, &args).await,
+        Section::Pty => pty_ipc::handle(ctx, channel, &args).await,
+        Section::Hive => hive_ipc::handle(ctx, channel, &args).await,
+        Section::Schedule => schedule::handle(channel, &args).await,
+        Section::Workers => workers::handle(ctx, channel, &args).await,
     }
 }
 
@@ -317,35 +387,53 @@ mod tests {
         "tabs:dragEnd",
     ];
 
-    /// Channels of the runtime half: absent here, never stubbed.
+    /// The runtime half's channels.
     const RUNTIME: &[&str] = &[
         "pty:spawn",
         "pty:write",
+        "pty:resize",
+        "pty:redraw",
+        "pty:kill",
+        "pty:park",
         "pty:list",
         "session:resolveCwd",
         "hive:registry",
+        "hive:renameAgent",
+        "hive:setAgentHold",
+        "hive:tasks",
+        "hive:memory",
+        "hive:inbox",
+        "hive:inboxMessages",
         "hive:send",
-        "workers:list",
-        "control:pause",
-        "missions:list",
-        "triggers:getContext",
-        "app:startClosingTime",
-        "app:resetAll",
+        "hive:patchTask",
+        "hive:deleteTask",
+        "hive:patchAgentRole",
+        "hive:agentContext",
+        "hive:agentConversation",
         "hive:textSearch",
+        "control:pause",
+        "control:autoDelivery",
+        "control:resume",
+        "control:steer",
+        "control:halt",
+        "control:snapshot",
+        "missions:list",
+        "missions:save",
+        "triggers:getContext",
+        "triggers:setContext",
+        "app:startClosingTime",
+        "app:cancelClosingTime",
+        "app:resetAll",
+        "workers:list",
+        "workers:stop",
     ];
 
     #[test]
     fn every_owned_channel_is_routed() {
-        for c in OWNED {
+        for c in OWNED.iter().chain(RUNTIME) {
             assert!(route(c).is_some(), "{c} not routed");
         }
-    }
-
-    #[test]
-    fn runtime_channels_stay_absent() {
-        for c in RUNTIME {
-            assert_eq!(route(c), None, "{c} must be left to the runtime half");
-        }
+        assert_eq!(route("nope:nope"), None);
     }
 
     #[test]

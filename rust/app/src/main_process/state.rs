@@ -7,18 +7,19 @@
 //! guard, then act.
 //!
 //! API (crate): [`app`], [`set_app`], [`STATE`], [`State`], [`PERSIST`], [`PTY`],
-//! [`HARNESSES`], [`HiveRuntime`], [`floor_label`], [`bar_label`], [`floor_sink`],
+//! [`HARNESSES`], [`PTY_HIVE`], [`runtime_ready`], [`floor_label`], [`bar_label`], [`floor_sink`],
 //! [`floor_alive`], [`harness_parent`], [`attach_floor`], [`runtime_for_sender_ready`],
 //! [`sender_home_sync`], [`attach_bound_floors`], [`hive_configured`], [`active_homes`],
 //! [`on_next_load`], [`run_load_waiters`].
 
 use super::host_window::HostWindow;
+use super::runtime::Hive;
 use crate::config::{ensure_harness_home, read_config};
 use crate::db::PersistStore;
 use crate::events::WebviewSink;
 use crate::floors::FloorRegistry;
 use crate::harness_key::normalize_home;
-use crate::harness_registry::{HarnessRegistry, RuntimeLike};
+use crate::harness_registry::HarnessRegistry;
 use crate::hidden_claude::CancelToken;
 use crate::platform::SinkRef;
 use crate::pty::PtyManager;
@@ -158,9 +159,6 @@ pub struct State {
     pub run_seq: u64,
     /// Zoom level per floor (Electron's `setZoomLevel` steps).
     pub zoom_levels: HashMap<u32, f64>,
-    /// PTY id → the (normalized) home of the hive that spawned it. Filled at spawn,
-    /// pruned by teardown (RUNTIME: `pty:spawn` / `teardownPty`, runtime half).
-    pub pty_hive: HashMap<String, String>,
 }
 
 impl State {
@@ -204,39 +202,14 @@ pub static PERSIST: Lazy<Mutex<PersistStore>> = Lazy::new(|| Mutex::new(PersistS
 /// runtime half; this half reads it (close warnings, busy checks, live cwds).
 pub static PTY: Lazy<PtyManager> = Lazy::new(PtyManager::new);
 
-/// The registry's runtime. RUNTIME: replace by `HarnessRuntime` (hive manager, hook
-/// socket, reflector, operator control, worker watchdog) once `harness_runtime` is
-/// ported; for now a runtime only records its home, so floors ↔ hives bookkeeping
-/// (`floors_of`, `by_home`, `runtime_for`) already behaves like the original.
-pub struct HiveRuntime {
-    home: String,
-}
+/// PTY id → the (normalized) home of the hive that spawned it. Filled at spawn, pruned
+/// by teardown and by a runtime's stop. A leaf lock: never call out while holding it.
+pub static PTY_HIVE: Lazy<Mutex<HashMap<String, String>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
 
-impl HiveRuntime {
-    pub fn home(&self) -> &str {
-        &self.home
-    }
-}
-
-impl RuntimeLike for HiveRuntime {
-    fn home(&self) -> &str {
-        &self.home
-    }
-    async fn start(&self) -> Result<(), String> {
-        // RUNTIME: HarnessRuntime.start() — wireRuntime / armRuntime.
-        Ok(())
-    }
-    async fn stop(&self) -> Result<(), String> {
-        // RUNTIME: HarnessRuntime.stop() — releaseRuntimePtys, quiet stops.
-        Ok(())
-    }
-}
-
-pub static HARNESSES: Lazy<HarnessRegistry<HiveRuntime>> = Lazy::new(|| {
-    HarnessRegistry::new(|home| HiveRuntime {
-        home: home.to_string(),
-    })
-});
+/// One runtime per hive home (see `runtime::Hive`).
+pub static HARNESSES: Lazy<HarnessRegistry<Hive>> =
+    Lazy::new(|| HarnessRegistry::new(super::runtime::make_runtime));
 
 // ─── Page-load waiters (`wc.once('did-finish-load', …)`) ─────────────────────
 
@@ -290,8 +263,7 @@ pub fn sender_home_sync(floor_id: u32) -> Option<String> {
 }
 
 /// Like `runtimeForSender`, but waits for an attach still in flight for this floor.
-/// Returns the home of the floor's runtime.
-pub async fn runtime_for_sender_ready(floor_id: u32) -> Option<String> {
+pub async fn runtime_ready(floor_id: u32) -> Option<Arc<Hive>> {
     let rx = STATE
         .lock()
         .pending_attach
@@ -300,8 +272,13 @@ pub async fn runtime_for_sender_ready(floor_id: u32) -> Option<String> {
     if let Some(mut rx) = rx {
         let _ = rx.wait_for(Option::is_some).await;
     }
-    HARNESSES
-        .runtime_for(floor_id)
+    HARNESSES.runtime_for(floor_id)
+}
+
+/// [`runtime_ready`], answering the runtime's home.
+pub async fn runtime_for_sender_ready(floor_id: u32) -> Option<String> {
+    runtime_ready(floor_id)
+        .await
         .map(|rt| rt.home().to_string())
 }
 
@@ -313,7 +290,7 @@ pub fn attach_floor(floor_id: u32, home: &str) -> watch::Receiver<Option<bool>> 
     // The home exists before the registry normalizes it (a failure is reported by start()).
     let _ = ensure_harness_home(home);
     let target = normalize_home(home);
-    // RUNTIME: ensureAppServices() — mission and context-trigger schedulers.
+    super::runtime::ensure_app_services();
     let token = {
         let mut s = STATE.lock();
         s.hive_errors.remove(&floor_id);
@@ -337,7 +314,9 @@ pub fn attach_floor(floor_id: u32, home: &str) -> watch::Receiver<Option<bool>> 
                 let alive = HARNESSES
                     .by_home(rt.home())
                     .is_some_and(|cur| Arc::ptr_eq(&cur, &rt));
-                // RUNTIME: armRuntime(rt) — orphan archive, worker watcher, beats.
+                if alive {
+                    super::runtime::arm_runtime(&rt);
+                }
                 alive
                     && HARNESSES
                         .runtime_for(floor_id)

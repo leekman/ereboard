@@ -566,11 +566,7 @@ fn close_floor_contents(id: u32, done: Option<Done>) {
 
 /// Live PTYs of the hive at `home` (god included).
 fn hive_live_count(home: &str) -> usize {
-    let homes = STATE.lock().pty_hive.clone();
-    PTY.list()
-        .iter()
-        .filter(|p| homes.get(&p.id).map(String::as_str) == Some(home))
-        .count()
+    super::runtime::hive_pty_ids(home).len()
 }
 
 fn owned_count(id: u32) -> usize {
@@ -901,7 +897,7 @@ pub fn on_floor_closed(id: u32) {
             persist_layout();
         }
     }
-    // RUNTIME: syncKeepAwake().
+    super::runtime::sync_keep_awake();
 }
 
 /// Options of [`create_floor`].
@@ -1206,7 +1202,7 @@ pub fn before_quit() {
     let count = PTY.list().len();
     if count == 0 {
         STATE.lock().app_quitting = true;
-        // RUNTIME: stopRuntimesForQuit() — every hive stops quietly.
+        super::runtime::stop_runtimes_for_quit();
         quit_now();
         return;
     }
@@ -1231,7 +1227,10 @@ pub fn teardown_and_quit() {
         s.app_quitting = true;
     }
     super::team::abort_team_analyses(None);
-    // RUNTIME: clearMissionTimers(), clearContextTimers(), stopRuntimesForQuit().
+    super::schedule::clear_mission_timers();
+    super::schedule::clear_context_timers();
+    // Every hive stops quietly: no archive storm, no worktree removal while we go down.
+    super::runtime::stop_runtimes_for_quit();
     PERSIST.lock().close();
     // Final sweep for a PTY no hive claimed: the app is exiting.
     PTY.kill_all();

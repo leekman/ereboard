@@ -283,7 +283,8 @@ pub async fn handle(ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResul
         }
         "clipboard:saveImage" => Ok(blocking(save_clipboard_image).await.unwrap_or(Value::Null)),
         "app:confirmClose" => {
-            // RUNTIME: a hard quit cancels a closing time in progress, in every hive.
+            // A hard quit cancels a closing time in progress, in every hive.
+            super::runtime::cancel_closing_times();
             teardown_and_quit();
             Ok(Value::Null)
         }
