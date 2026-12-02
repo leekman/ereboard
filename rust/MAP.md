@@ -13,9 +13,9 @@ Objectif : app Tauri 2 en Rust (`rust/app`), renderer React conservé (ADR-001).
 | proc_kill, pty_env/routing/teardown, shell_env, pty, transcript, conversation, claude_background, node/cli_install, worker_launch/wake, hidden_claude, reflect | `rust/app/src/` | done |
 | hive, control, agent_keys, hive_move, mission_targets | `rust/app/src/` | done — golden à l'octet |
 | hooks, closing_time, harness_runtime | `rust/app/src/` | done |
-| `index.ts` 1/2 : état, fenêtres/onglets, IPC hors runtime | `rust/app/src/main_process/` | claimed by port-e (2026-12-02) |
-| `index.ts` 2/2 : ptys, hive IPC, runtimes, missions, heartbeat, triggers, workers, closing time, reset, power | `rust/app/src/main_process/` | open (après 1/2) |
-| Lancement réel + recette manuelle | — | open |
+| `index.ts` 1/2 : état, fenêtres/onglets, IPC hors runtime | `rust/app/src/main_process/` | done |
+| `index.ts` 2/2 : ptys, hive IPC, runtimes, missions, heartbeat, triggers, workers, closing time, reset, power | `rust/app/src/main_process/` | done — 111/111 canaux du bridge routés, 16/16 événements émis |
+| Lancement réel + recette manuelle | — | en cours (2026-12-02), liste dans ECARTS.md |
 | Packaging (`tauri build`), retrait Electron | — | open (décision utilisateur, ADR-007) |
 
 ## Hors périmètre
