@@ -276,7 +276,15 @@ pub fn run_hidden_claude(prompt: &str, opts: HiddenClaudeOptions) -> HiddenClaud
     let mut cmd = CommandBuilder::new(&spawn_file);
     cmd.args(&spawn_args);
     cmd.cwd(&cwd);
-    // `{ ...process.env, PATH, ...opts.env }`: the builder starts from the process env.
+    // `{ ...process.env, PATH, ...opts.env }`: the builder starts from the process env,
+    // minus the parent Claude session's identity. Launched from inside a Claude Code
+    // session, CLAUDE_CODE_CHILD_SESSION would turn transcript saving off and the
+    // answer (read from the transcript) would be lost.
+    for (k, _) in std::env::vars() {
+        if crate::pty_env::is_parent_claude_marker(&k) {
+            cmd.env_remove(k);
+        }
+    }
     cmd.env("PATH", user_shell_path());
     for (k, v) in opts.env.clone().unwrap_or_default() {
         cmd.env(k, v);

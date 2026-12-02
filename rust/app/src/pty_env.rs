@@ -4,6 +4,7 @@
 //! - `build_pty_env(parent_env, user_path, agent_env, platform) -> HashMap<String, String>`
 //!   (`platform` is Node's `process.platform`: "darwin", "linux", "win32"…)
 //! - `current_platform() -> &'static str`
+//! - `is_parent_claude_marker(key) -> bool` (also used by `hidden_claude`)
 
 use regex::Regex;
 use std::collections::HashMap;
@@ -18,6 +19,13 @@ const CLAUDE_CONFIG_KEEP: [&str; 4] = [
     "CLAUDE_CODE_USE_BEDROCK",
     "CLAUDE_CODE_USE_VERTEX",
 ];
+
+/// True for a variable describing the PARENT Claude session (stripped from every
+/// spawned Claude): CLAUDE_CODE_CHILD_SESSION, for instance, turns transcript
+/// saving off, and the hidden runs read their answer from the transcript.
+pub fn is_parent_claude_marker(key: &str) -> bool {
+    CLAUDE_MARKER_RE.is_match(key) && !CLAUDE_CONFIG_KEEP.contains(&key)
+}
 
 /// Node's `process.platform` for this build.
 pub fn current_platform() -> &'static str {
@@ -40,7 +48,7 @@ pub fn build_pty_env(
 ) -> HashMap<String, String> {
     let mut env: HashMap<String, String> = parent_env
         .iter()
-        .filter(|(k, _)| !CLAUDE_MARKER_RE.is_match(k) || CLAUDE_CONFIG_KEEP.contains(&k.as_str()))
+        .filter(|(k, _)| !is_parent_claude_marker(k))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
     env.insert("PATH".into(), user_path.into());
@@ -71,6 +79,17 @@ pub fn build_pty_env(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn parent_claude_markers() {
+        use super::is_parent_claude_marker as m;
+        assert!(m("CLAUDE_CODE_CHILD_SESSION"));
+        assert!(m("CLAUDECODE"));
+        assert!(m("CLAUDE_PID"));
+        assert!(!m("CLAUDE_CONFIG_DIR"));
+        assert!(!m("CLAUDE_CODE_OAUTH_TOKEN"));
+        assert!(!m("PATH"));
+    }
+
     use super::*;
 
     fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
