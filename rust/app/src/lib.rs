@@ -58,12 +58,16 @@ pub mod worktree_deps;
 pub mod worktree_storage;
 
 pub fn run() {
-    tauri::Builder::default()
-        // Must be the first plugin: a second launch focuses the active floor and exits
-        // (`requestSingleInstanceLock` + `second-instance`).
-        .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {
+    let mut builder = tauri::Builder::default();
+    // Must be the first plugin: a second launch focuses the active floor and exits
+    // (`requestSingleInstanceLock` + `second-instance`). A separate profile
+    // (EREBOARD_PROFILE_DIR) runs next to the normal app instead.
+    if platform::profile_dir().is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {
             main_process::windows::focus_active_floor();
-        }))
+        }));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())

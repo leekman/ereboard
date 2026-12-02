@@ -12,10 +12,21 @@ pub type Notifier = Arc<dyn Fn(&str, &str) + Send + Sync>;
 
 static NOTIFIER: RwLock<Option<Notifier>> = RwLock::new(None);
 
+/// `EREBOARD_PROFILE_DIR`: a separate profile (manual tests next to a running app):
+/// its own userData and hives, no single-instance lock.
+pub fn profile_dir() -> Option<PathBuf> {
+    std::env::var_os("EREBOARD_PROFILE_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
 /// `app.getPath('userData')`, kept apart from the Electron app (ADR-013). Tests set a temp dir.
 pub fn user_data_dir() -> PathBuf {
     if let Some(p) = USER_DATA.read().clone() {
         return p;
+    }
+    if let Some(p) = profile_dir() {
+        return p.join("userData");
     }
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
