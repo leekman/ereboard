@@ -14,7 +14,8 @@ import { Icon } from './Icon';
 import { AgentMonogram } from './AgentMonogram';
 import { useStore, type Agent } from '@/store/store';
 import { usePtyParser } from '@/hooks/usePtyParser';
-import { useRestoreTeam } from '@/hooks/useRestoreTeam';
+import { useRestoreTeam, dismissRestoreProgress } from '@/hooks/useRestoreTeam';
+import { RestoreProgressPanel } from './RestoreProgressPanel';
 import { useTerminalFontSize } from './terminalFontSize';
 import { useHasTerminalDraft, disposeTerminal, reflowTerminal, notifyThemeChangeAll } from './terminalPool';
 import { useAppTheme, toggleAppTheme } from '@/design/theme';
@@ -149,7 +150,7 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
   const updateAgent = useStore(s => s.updateAgent);
   // The floor strip (and with it the restore button) is hidden behind the
   // overlay, so the roster carries restore too.
-  const { restoring, autoRestoring, restoreTeam } = useRestoreTeam(config);
+  const { restoring, autoRestoring, restoreProgress, restoreTeam } = useRestoreTeam(config);
   const appThemeNow = useAppTheme();
 
   const agent = agents.find(a => a.id === fullscreenAgentId);
@@ -477,12 +478,19 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
 
           {/* Last session's team, same as the floor strip — pinned to the bottom
               so it can't be scrolled out of reach behind a long roster. */}
-          {(restorableAgents.length > 0 || autoRestoring) && (
+          {(restorableAgents.length > 0 || autoRestoring || restoreProgress) && (
             <div style={{
               flexShrink: 0, padding: 8, display: 'flex', flexDirection: 'column', gap: 6,
               borderTop: '1px solid var(--cth-ink-300)'
             }}>
-              {autoRestoring && (
+              {restoreProgress && (
+                <RestoreProgressPanel
+                  progress={restoreProgress}
+                  onRetry={() => { void restoreTeam(); }}
+                  onDismiss={dismissRestoreProgress}
+                />
+              )}
+              {autoRestoring && !restoreProgress && (
                 // Same banner as the floor strip: terminals that open by
                 // themselves need to say why.
                 <div style={{
@@ -496,7 +504,7 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
                   <Icon name="play" /> restoring your team…
                 </div>
               )}
-              {!autoRestoring && restorableAgents.length > 0 && (
+              {!autoRestoring && !restoreProgress && restorableAgents.length > 0 && (
                 <PixelButton
                   variant="primary"
                   size="sm"
@@ -510,7 +518,7 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
                   </span>
                 </PixelButton>
               )}
-              {!autoRestoring && restorableAgents.length > 0 && (
+              {!autoRestoring && !restoreProgress && restorableAgents.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                   {restorableAgents.map((a: Agent) => (
                     <span

@@ -2,6 +2,10 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useStore, type Agent } from '@/store/store';
 import type { HarnessConfig } from '@/store/config';
 import { respawnAgent } from '@/store/respawn';
+import {
+  startProgress, markEntry, finishProgress, progressCounts, shortRestoreError,
+  type RestoreProgress
+} from './restoreProgress';
 
 /** "Restore team" — respawn every worker from the previous session.
  *
@@ -21,6 +25,13 @@ let autoRestoring = false;
  *  component: `useRestoreTeam` is mounted from both the floor strip and the
  *  fullscreen rail, and without this each of them would kick off its own. */
 let autoStarted = false;
+/** Per-agent progress of the current (or last) run: who is relaunching, who is
+ *  back, who failed and why. Cleared shortly after a clean run; kept after a run
+ *  with failures until dismissed or retried, so a failure is never silent. */
+let progress: RestoreProgress | null = null;
+let clearTimer: ReturnType<typeof setTimeout> | null = null;
+/** How long a fully successful run stays listed before the panel goes away. */
+const CLEAN_RUN_LINGER_MS = 4000;
 const listeners = new Set<() => void>();
 
 /** How long to wait after boot before restoring on our own.
@@ -46,6 +57,15 @@ function subscribe(listener: () => void): () => void {
 const getRestoring = (): boolean => restoring;
 const getNote = (): string | null => note;
 const getAutoRestoring = (): boolean => autoRestoring;
+const getProgress = (): RestoreProgress | null => progress;
+
+/** Hide the progress panel (e.g. after reading a failure). */
+export function dismissRestoreProgress(): void {
+  if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
+  if (restoring) return;
+  progress = null;
+  emit();
+}
 
 export interface RestoreTeamState {
   restoring: boolean;
@@ -54,6 +74,8 @@ export interface RestoreTeamState {
   autoRestoring: boolean;
   /** Outcome of the last run ("restored 3 · 1 failed — …"), or null. */
   restoreNote: string | null;
+  /** Per-agent progress of the current or last run, or null. */
+  restoreProgress: RestoreProgress | null;
   restoreTeam: () => Promise<void>;
 }
 
@@ -65,6 +87,7 @@ export function useRestoreTeam(config?: HarnessConfig | null): RestoreTeamState 
   const isRestoring = useSyncExternalStore(subscribe, getRestoring, getRestoring);
   const restoreNote = useSyncExternalStore(subscribe, getNote, getNote);
   const isAutoRestoring = useSyncExternalStore(subscribe, getAutoRestoring, getAutoRestoring);
+  const restoreProgress = useSyncExternalStore(subscribe, getProgress, getProgress);
 
   /** Respawn every worker from the previous session with its ORIGINAL agent id,
    *  cwd, model and command — the hive workspace (memory.md, inbox, registry
@@ -73,9 +96,15 @@ export function useRestoreTeam(config?: HarnessConfig | null): RestoreTeamState 
     if (restoring) return;
     restoring = true;
     note = null;
-    emit();
+    if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
     const prevSel = useStore.getState().selectedId;
     const restorableAgents = useStore.getState().restorableAgents;
+    progress = startProgress(restorableAgents);
+    emit();
+    const settle = (id: string, status: 'done' | 'already' | 'failed', error?: string): void => {
+      if (progress) progress = markEntry(progress, id, status, error);
+      emit();
+    };
     // Tally every agent's outcome so the run ALWAYS leaves a visible trace — the
     // original bug was that every failure path was console-only, so a click that
     // couldn't spawn anything looked like a dead button.
@@ -101,6 +130,7 @@ export function useRestoreTeam(config?: HarnessConfig | null): RestoreTeamState 
         const { agent, error } = await respawnAgent(a, config ?? null);
         if (agent) {
           restored++;
+          settle(a.id, 'done');
           return agent;
         }
         if ((error ?? '').includes('already exists')) {
@@ -108,11 +138,13 @@ export function useRestoreTeam(config?: HarnessConfig | null): RestoreTeamState 
           // by another path) — the agent isn't actually missing, so retire it from
           // the restorable list rather than reporting a phantom failure.
           alreadyLive++;
+          settle(a.id, 'already');
           useStore.getState().removeRestorableAgent(a.id);
         } else {
           // Leave it restorable so the user can retry — but record WHY so the
           // outcome is shown on the floor, not buried in the devtools console.
           failures.push(`${a.name}: ${error ?? 'spawn failed'}`);
+          settle(a.id, 'failed', shortRestoreError(error ?? 'spawn failed'));
         }
         return null;
       }));
@@ -131,6 +163,14 @@ export function useRestoreTeam(config?: HarnessConfig | null): RestoreTeamState 
       if (alreadyLive) parts.push(`${alreadyLive} already live`);
       if (failures.length) parts.push(`${failures.length} failed — ${failures.join('; ')}`);
       note = parts.length ? parts.join(' · ') : 'nothing to restore';
+      if (progress) {
+        progress = finishProgress(progress);
+        // A clean run lingers briefly (so the ✓ marks are seen), then goes away;
+        // a run with failures stays until dismissed or retried.
+        if (progressCounts(progress).failed === 0) {
+          clearTimer = setTimeout(() => { clearTimer = null; progress = null; emit(); }, CLEAN_RUN_LINGER_MS);
+        }
+      }
       emit();
     }
   };
@@ -173,5 +213,5 @@ export function useRestoreTeam(config?: HarnessConfig | null): RestoreTeamState 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config?.onboardingComplete]);
 
-  return { restoring: isRestoring, autoRestoring: isAutoRestoring, restoreNote, restoreTeam };
+  return { restoring: isRestoring, autoRestoring: isAutoRestoring, restoreNote, restoreProgress, restoreTeam };
 }

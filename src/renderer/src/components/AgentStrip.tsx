@@ -5,7 +5,8 @@ import { PixelButton } from './PixelButton';
 import { Icon } from './Icon';
 import { useStore, type Agent } from '@/store/store';
 import { type HarnessConfig } from '@/store/config';
-import { useRestoreTeam } from '@/hooks/useRestoreTeam';
+import { useRestoreTeam, dismissRestoreProgress } from '@/hooks/useRestoreTeam';
+import { RestoreProgressPanel } from './RestoreProgressPanel';
 import { useAgentSendPulses } from '@/hooks/useAgentSendPulses';
 
 export interface AgentStripProps {
@@ -45,7 +46,7 @@ export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: Age
     .map((id) => id === 'human' ? t('agentCard.toHuman') : (agents.find((x) => x.id === id)?.name ?? id))
     .join(', ');
   // Shared with the fullscreen roster so both show one restore in progress.
-  const { restoring, autoRestoring, restoreTeam } = useRestoreTeam(config);
+  const { restoring, autoRestoring, restoreProgress, restoreTeam } = useRestoreTeam(config);
   // ONE restore control (bottom of the column): a button whose dropdown OPENS
   // UPWARD and lists last session's agents with per-agent dismiss. The menu is
   // position: fixed (anchored off the button's rect) because the column scrolls
@@ -350,6 +351,14 @@ export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: Age
         padding: '10px 12px 12px',
         borderTop: '1px solid var(--cth-ink-100)'
       }}>
+      {/* Live per-agent progress of a restore (and its failures, until dismissed). */}
+      {restoreProgress && (
+        <RestoreProgressPanel
+          progress={restoreProgress}
+          onRetry={() => { void restoreTeam(); }}
+          onDismiss={dismissRestoreProgress}
+        />
+      )}
       <PixelButton
         variant="secondary"
         size="lg"
@@ -363,9 +372,9 @@ export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: Age
       {/* ONE restore control, pinned to the strip's right edge. Busy (manual OR
           boot auto-restore) collapses to a single disabled "restoring your
           team…"; otherwise the button opens an upward dropdown listing last
-          session's agents (per-agent ✕ dismiss + restore all). No outcome note
-          is rendered afterwards — the restored agents appearing IS the outcome. */}
-      {(restorableAgents.length > 0 || restoreBusy) && (
+          session's agents (per-agent ✕ dismiss + restore all). While a restore runs
+          (and after one with failures) the progress panel above replaces it. */}
+      {(restorableAgents.length > 0 || restoreBusy) && !restoreProgress && (
         <span
           ref={restoreBtnRef}
           style={{ display: 'block', width: '100%' }}

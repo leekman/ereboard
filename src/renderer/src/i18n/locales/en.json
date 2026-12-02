@@ -190,6 +190,17 @@
     "collapse": "Collapse the agent sidebar",
     "expand": "Expand the agent sidebar"
   },
+  "restoreProgress": {
+    "running": "Relaunching your team… {{settled}}/{{total}}",
+    "done": "Team restored",
+    "failed": "{{count}} agent(s) could not be relaunched",
+    "rowRunning": "relaunching…",
+    "rowDone": "back",
+    "rowAlready": "already running",
+    "rowFailed": "relaunch failed",
+    "retry": "retry ({{count}})",
+    "dismiss": "dismiss"
+  },
   "sidebar": {
     "terminal": "terminal",
     "messages": "messages"
