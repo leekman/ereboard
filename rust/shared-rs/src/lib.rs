@@ -420,55 +420,6 @@ pub fn effort_arg(provider: Option<String>, effort: String) -> napi::Result<Stri
     })
 }
 
-/// `classifyEngineAvailability`.
-#[napi(js_name = "classifyEngineAvailability")]
-pub fn classify_engine_availability(statuses: String, provider: String) -> napi::Result<String> {
-    run(move || {
-        let statuses = crate::js::from_json(&statuses)?;
-        let out = port::classify_engine_availability(statuses, provider)?;
-        crate::js::to_json(&out)
-    })
-}
-
-/// `engineBlocksOnboarding`.
-#[napi(js_name = "engineBlocksOnboarding")]
-pub fn engine_blocks_onboarding(a: String) -> napi::Result<bool> {
-    run(move || {
-        let a = crate::js::from_json(&a)?;
-        let out = port::engine_blocks_onboarding(a)?;
-        Ok(out)
-    })
-}
-
-/// `engineAvailabilityBadge`.
-#[napi(js_name = "engineAvailabilityBadge")]
-pub fn engine_availability_badge(a: String) -> napi::Result<Option<String>> {
-    run(move || {
-        let a = crate::js::from_json(&a)?;
-        let out = port::engine_availability_badge(a)?;
-        Ok(out)
-    })
-}
-
-/// `engineAvailabilityMessage`.
-#[napi(js_name = "engineAvailabilityMessage")]
-pub fn engine_availability_message(a: String, label: String) -> napi::Result<Option<String>> {
-    run(move || {
-        let a = crate::js::from_json(&a)?;
-        let out = port::engine_availability_message(a, label)?;
-        Ok(out)
-    })
-}
-
-/// `formatBytes`.
-#[napi(js_name = "formatBytes")]
-pub fn format_bytes(n: f64) -> napi::Result<String> {
-    run(move || {
-        let out = port::format_bytes(n)?;
-        Ok(out)
-    })
-}
-
 /// `resolveGodName`.
 #[napi(js_name = "resolveGodName")]
 pub fn resolve_god_name(persisted_name: Option<String>) -> napi::Result<String> {
@@ -493,47 +444,6 @@ pub fn validate_hire_manifest(raw: String) -> napi::Result<String> {
     run(move || {
         let raw = crate::js::from_json(&raw)?;
         let out = port::validate_hire_manifest(raw)?;
-        crate::js::to_json(&out)
-    })
-}
-
-/// `enqueueHires`.
-#[napi(js_name = "enqueueHires")]
-pub fn enqueue_hires(queue: String, incoming: String) -> napi::Result<String> {
-    run(move || {
-        let queue = crate::js::from_json(&queue)?;
-        let incoming = crate::js::from_json(&incoming)?;
-        let out = port::enqueue_hires(queue, incoming)?;
-        crate::js::to_json(&out)
-    })
-}
-
-/// `finishCurrentHire`.
-#[napi(js_name = "finishCurrentHire")]
-pub fn finish_current_hire(queue: String) -> napi::Result<String> {
-    run(move || {
-        let queue = crate::js::from_json(&queue)?;
-        let out = port::finish_current_hire(queue)?;
-        crate::js::to_json(&out)
-    })
-}
-
-/// `clearHireQueue`.
-#[napi(js_name = "clearHireQueue")]
-pub fn clear_hire_queue(_queue: String) -> napi::Result<String> {
-    run(move || {
-        let _queue = crate::js::from_json(&_queue)?;
-        let out = port::clear_hire_queue(_queue)?;
-        crate::js::to_json(&out)
-    })
-}
-
-/// `hireQueueProgress`.
-#[napi(js_name = "hireQueueProgress")]
-pub fn hire_queue_progress(queue: String) -> napi::Result<String> {
-    run(move || {
-        let queue = crate::js::from_json(&queue)?;
-        let out = port::hire_queue_progress(queue)?;
         crate::js::to_json(&out)
     })
 }
@@ -620,16 +530,6 @@ pub fn format_image_bytes(n: f64) -> napi::Result<String> {
     })
 }
 
-/// `isComposingKey`.
-#[napi(js_name = "isComposingKey")]
-pub fn is_composing_key(e: String) -> napi::Result<bool> {
-    run(move || {
-        let e = crate::js::from_json(&e)?;
-        let out = port::is_composing_key(e)?;
-        Ok(out)
-    })
-}
-
 /// `mcpCatalogEntry`.
 #[napi(js_name = "mcpCatalogEntry")]
 pub fn mcp_catalog_entry(id: String) -> napi::Result<String> {
@@ -654,92 +554,6 @@ pub fn default_mcp_defaults() -> napi::Result<String> {
     run(move || {
         let out = port::default_mcp_defaults()?;
         crate::js::to_json(&out)
-    })
-}
-
-/// `parseModelCatalog`.
-#[napi(js_name = "parseModelCatalog")]
-pub fn parse_model_catalog(raw: String) -> napi::Result<String> {
-    run(move || {
-        let raw = crate::js::from_json(&raw)?;
-        let out = port::parse_model_catalog(raw)?;
-        crate::js::to_json(&out)
-    })
-}
-
-/// `contextCommandsForProvider`.
-#[napi(js_name = "contextCommandsForProvider")]
-pub fn context_commands_for_provider(provider: String) -> napi::Result<String> {
-    run(move || {
-        let out = port::context_commands_for_provider(provider)?;
-        crate::js::to_json(&out)
-    })
-}
-
-/// `compactionCommandForProvider`.
-#[napi(js_name = "compactionCommandForProvider")]
-pub fn compaction_command_for_provider(
-    provider: String,
-    message: Option<String>,
-) -> napi::Result<Option<String>> {
-    run(move || {
-        let out = port::compaction_command_for_provider(provider, message)?;
-        Ok(out)
-    })
-}
-
-/// `isCompactionCommand`.
-#[napi(js_name = "isCompactionCommand")]
-pub fn is_compaction_command(text: String) -> napi::Result<bool> {
-    run(move || {
-        let out = port::is_compaction_command(text)?;
-        Ok(out)
-    })
-}
-
-/// `clearCommandForProvider`.
-#[napi(js_name = "clearCommandForProvider")]
-pub fn clear_command_for_provider(
-    provider: String,
-    message: Option<String>,
-) -> napi::Result<Option<String>> {
-    run(move || {
-        let out = port::clear_command_for_provider(provider, message)?;
-        Ok(out)
-    })
-}
-
-/// `remoteControlCommandForProvider`.
-#[napi(js_name = "remoteControlCommandForProvider")]
-pub fn remote_control_command_for_provider(
-    provider: String,
-    session_name: Option<String>,
-) -> napi::Result<Option<String>> {
-    run(move || {
-        let out = port::remote_control_command_for_provider(provider, session_name)?;
-        Ok(out)
-    })
-}
-
-/// `terminalReadySettleMs`.
-#[napi(js_name = "terminalReadySettleMs")]
-pub fn terminal_ready_settle_ms(provider: String) -> napi::Result<f64> {
-    run(move || {
-        let out = port::terminal_ready_settle_ms(provider)?;
-        Ok(out)
-    })
-}
-
-/// `terminalReadyToReceive`.
-#[napi(js_name = "terminalReadyToReceive")]
-pub fn terminal_ready_to_receive(
-    has_output: Option<bool>,
-    elapsed_ms: f64,
-    provider: String,
-) -> napi::Result<bool> {
-    run(move || {
-        let out = port::terminal_ready_to_receive(has_output, elapsed_ms, provider)?;
-        Ok(out)
     })
 }
 
@@ -775,24 +589,6 @@ pub fn god_pty_id_for(key: String) -> napi::Result<String> {
 pub fn is_god_pty_id(id: String) -> napi::Result<bool> {
     run(move || {
         let out = port::is_god_pty_id(id)?;
-        Ok(out)
-    })
-}
-
-/// `parseVersion`.
-#[napi(js_name = "parseVersion")]
-pub fn parse_version(v: String) -> napi::Result<String> {
-    run(move || {
-        let out = port::parse_version(v)?;
-        crate::js::to_json(&out)
-    })
-}
-
-/// `isNewer`.
-#[napi(js_name = "isNewer")]
-pub fn is_newer(candidate: String, current: String) -> napi::Result<bool> {
-    run(move || {
-        let out = port::is_newer(candidate, current)?;
         Ok(out)
     })
 }
@@ -868,70 +664,6 @@ pub fn parse_team_response(text: String) -> napi::Result<String> {
     })
 }
 
-/// `detectTerminalMenu`.
-#[napi(js_name = "detectTerminalMenu")]
-pub fn detect_terminal_menu(screen: Vec<String>) -> napi::Result<String> {
-    run(move || {
-        let out = port::detect_terminal_menu(screen)?;
-        crate::js::to_json(&out)
-    })
-}
-
-/// `menuKeystrokes`.
-#[napi(js_name = "menuKeystrokes")]
-pub fn menu_keystrokes(menu: String, target: f64) -> napi::Result<Vec<String>> {
-    run(move || {
-        let menu = crate::js::from_json(&menu)?;
-        let out = port::menu_keystrokes(menu, target)?;
-        Ok(out)
-    })
-}
-
-/// `stripUrlToken`.
-#[napi(js_name = "stripUrlToken")]
-pub fn strip_url_token(raw: String) -> napi::Result<String> {
-    run(move || {
-        let out = port::strip_url_token(raw)?;
-        Ok(out)
-    })
-}
-
-/// `terminalLinkSpans`.
-#[napi(js_name = "terminalLinkSpans")]
-pub fn terminal_link_spans(text: String) -> napi::Result<String> {
-    run(move || {
-        let out = port::terminal_link_spans(text)?;
-        crate::js::to_json(&out)
-    })
-}
-
-/// `stripPathToken`.
-#[napi(js_name = "stripPathToken")]
-pub fn strip_path_token(raw: String) -> napi::Result<String> {
-    run(move || {
-        let out = port::strip_path_token(raw)?;
-        Ok(out)
-    })
-}
-
-/// `isPathToken`.
-#[napi(js_name = "isPathToken")]
-pub fn is_path_token(token: String) -> napi::Result<bool> {
-    run(move || {
-        let out = port::is_path_token(token)?;
-        Ok(out)
-    })
-}
-
-/// `classifyPathToken`.
-#[napi(js_name = "classifyPathToken")]
-pub fn classify_path_token(token: String) -> napi::Result<String> {
-    run(move || {
-        let out = port::classify_path_token(token)?;
-        Ok(out)
-    })
-}
-
 /// `resolveTerminalTheme`.
 #[napi(js_name = "resolveTerminalTheme")]
 pub fn resolve_terminal_theme(configured: String) -> napi::Result<String> {
@@ -963,10 +695,10 @@ pub fn setup_prompt(missing: String) -> napi::Result<String> {
 
 /// `normalizeWeekly`.
 #[napi(js_name = "normalizeWeekly")]
-pub fn normalize_weekly(w: String) -> napi::Result<String> {
+pub fn normalize_weekly(weekly: String) -> napi::Result<String> {
     run(move || {
-        let w = crate::js::from_json(&w)?;
-        let out = port::normalize_weekly(w)?;
+        let weekly = crate::js::from_json(&weekly)?;
+        let out = port::normalize_weekly(weekly)?;
         crate::js::to_json(&out)
     })
 }
@@ -982,30 +714,30 @@ pub fn format_minute(minute: f64) -> napi::Result<String> {
 
 /// `formatWeekly`.
 #[napi(js_name = "formatWeekly")]
-pub fn format_weekly(w: String) -> napi::Result<String> {
+pub fn format_weekly(weekly: String) -> napi::Result<String> {
     run(move || {
-        let w = crate::js::from_json(&w)?;
-        let out = port::format_weekly(w)?;
+        let weekly = crate::js::from_json(&weekly)?;
+        let out = port::format_weekly(weekly)?;
         Ok(out)
     })
 }
 
 /// `nextWeeklyFireMs`.
 #[napi(js_name = "nextWeeklyFireMs")]
-pub fn next_weekly_fire_ms(w: String, now_ms: f64) -> napi::Result<Option<f64>> {
+pub fn next_weekly_fire_ms(weekly: String, now_ms: f64) -> napi::Result<Option<f64>> {
     run(move || {
-        let w = crate::js::from_json(&w)?;
-        let out = port::next_weekly_fire_ms(w, now_ms)?;
+        let weekly = crate::js::from_json(&weekly)?;
+        let out = port::next_weekly_fire_ms(weekly, now_ms)?;
         Ok(out)
     })
 }
 
 /// `previousWeeklyFireMs`.
 #[napi(js_name = "previousWeeklyFireMs")]
-pub fn previous_weekly_fire_ms(w: String, now_ms: f64) -> napi::Result<Option<f64>> {
+pub fn previous_weekly_fire_ms(weekly: String, now_ms: f64) -> napi::Result<Option<f64>> {
     run(move || {
-        let w = crate::js::from_json(&w)?;
-        let out = port::previous_weekly_fire_ms(w, now_ms)?;
+        let weekly = crate::js::from_json(&weekly)?;
+        let out = port::previous_weekly_fire_ms(weekly, now_ms)?;
         Ok(out)
     })
 }
@@ -1013,13 +745,13 @@ pub fn previous_weekly_fire_ms(w: String, now_ms: f64) -> napi::Result<Option<f6
 /// `weeklyDelayMs`.
 #[napi(js_name = "weeklyDelayMs")]
 pub fn weekly_delay_ms(
-    w: String,
+    weekly: String,
     now_ms: f64,
     last_fired_at: Option<f64>,
 ) -> napi::Result<Option<f64>> {
     run(move || {
-        let w = crate::js::from_json(&w)?;
-        let out = port::weekly_delay_ms(w, now_ms, last_fired_at)?;
+        let weekly = crate::js::from_json(&weekly)?;
+        let out = port::weekly_delay_ms(weekly, now_ms, last_fired_at)?;
         Ok(out)
     })
 }
@@ -1757,97 +1489,6 @@ pub fn effort_arg_wire() -> napi::Result<f64> {
     })
 }
 
-static S_CLASSIFY_ENGINE_AVAILABILITY_0: wire::Schema =
-    wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Obj(&[
-        ("found", wire::Schema::Bool),
-        ("path", wire::Schema::OptJs(&wire::Schema::Str16)),
-        ("detail", wire::Schema::OptJs(&wire::Schema::Str16)),
-        ("installCommand", wire::Schema::Str16),
-    ])));
-static S_CLASSIFY_ENGINE_AVAILABILITY_OUT: wire::Schema = wire::Schema::Obj(&[
-    ("state", wire::Schema::Str16),
-    ("path", wire::Schema::OptJs(&wire::Schema::Str16)),
-    ("installCommand", wire::Schema::Str16),
-    ("docsUrl", wire::Schema::OptJs(&wire::Schema::Str16)),
-]);
-
-/// `classifyEngineAvailability` over the binary wire.
-#[napi(js_name = "classifyEngineAvailabilityWire")]
-pub fn classify_engine_availability_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let statuses: Option<Vec<serde_json::Value>> = r.opt_js(|r| {
-            r.list(|r| wire::read_value(r, S_CLASSIFY_ENGINE_AVAILABILITY_0.inner().inner()))
-        })?;
-        let provider: String = r.string16()?;
-        let out = &port::classify_engine_availability(statuses, provider)?;
-        wire::write_value(w, out, &S_CLASSIFY_ENGINE_AVAILABILITY_OUT)?;
-        Ok(())
-    })
-}
-
-static S_ENGINE_BLOCKS_ONBOARDING_0: wire::Schema = wire::Schema::Dyn;
-
-/// `engineBlocksOnboarding` over the binary wire.
-#[napi(js_name = "engineBlocksOnboardingWire")]
-pub fn engine_blocks_onboarding_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let a: serde_json::Value = wire::read_value(r, &S_ENGINE_BLOCKS_ONBOARDING_0)?;
-        let out = &port::engine_blocks_onboarding(a)?;
-        w.bool(*out);
-        Ok(())
-    })
-}
-
-static S_ENGINE_AVAILABILITY_BADGE_0: wire::Schema = wire::Schema::Dyn;
-
-/// `engineAvailabilityBadge` over the binary wire.
-#[napi(js_name = "engineAvailabilityBadgeWire")]
-pub fn engine_availability_badge_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let a: serde_json::Value = wire::read_value(r, &S_ENGINE_AVAILABILITY_BADGE_0)?;
-        let out = &port::engine_availability_badge(a)?;
-        match out {
-            Some(x0) => {
-                w.tag(1);
-                w.string16(x0);
-            }
-            None => w.tag(2),
-        }
-        Ok(())
-    })
-}
-
-static S_ENGINE_AVAILABILITY_MESSAGE_0: wire::Schema = wire::Schema::Dyn;
-
-/// `engineAvailabilityMessage` over the binary wire.
-#[napi(js_name = "engineAvailabilityMessageWire")]
-pub fn engine_availability_message_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let a: serde_json::Value = wire::read_value(r, &S_ENGINE_AVAILABILITY_MESSAGE_0)?;
-        let label: String = r.string16()?;
-        let out = &port::engine_availability_message(a, label)?;
-        match out {
-            Some(x0) => {
-                w.tag(1);
-                w.string16(x0);
-            }
-            None => w.tag(2),
-        }
-        Ok(())
-    })
-}
-
-/// `formatBytes` over the binary wire.
-#[napi(js_name = "formatBytesWire")]
-pub fn format_bytes_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let n: f64 = r.f64()?;
-        let out = &port::format_bytes(n)?;
-        w.string16(out);
-        Ok(())
-    })
-}
-
 /// `resolveGodName` over the binary wire.
 #[napi(js_name = "resolveGodNameWire")]
 pub fn resolve_god_name_wire() -> napi::Result<f64> {
@@ -1920,208 +1561,6 @@ pub fn validate_hire_manifest_wire() -> napi::Result<f64> {
         let raw: serde_json::Value = wire::read_value(r, &S_VALIDATE_HIRE_MANIFEST_0)?;
         let out = &port::validate_hire_manifest(raw)?;
         wire::write_value(w, out, &S_VALIDATE_HIRE_MANIFEST_OUT)?;
-        Ok(())
-    })
-}
-
-static S_ENQUEUE_HIRES_0: wire::Schema = wire::Schema::Dyn;
-static S_ENQUEUE_HIRES_1: wire::Schema = wire::Schema::List(&wire::Schema::Obj(&[
-    ("spec", wire::Schema::Dyn),
-    ("name", wire::Schema::Str16),
-    ("description", wire::Schema::OptJs(&wire::Schema::Str16)),
-    ("goal", wire::Schema::OptJs(&wire::Schema::Str16)),
-    ("accent", wire::Schema::OptJs(&wire::Schema::Str16)),
-    ("provider", wire::Schema::OptJs(&wire::Schema::Str16)),
-    ("model", wire::Schema::OptJs(&wire::Schema::Str16)),
-    ("effort", wire::Schema::Dyn),
-    (
-        "commandFlags",
-        wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-    ),
-    (
-        "capabilities",
-        wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-    ),
-    ("isolate", wire::Schema::OptJs(&wire::Schema::Bool)),
-    ("author", wire::Schema::OptJs(&wire::Schema::Str16)),
-    ("homepage", wire::Schema::OptJs(&wire::Schema::Str16)),
-    (
-        "skills",
-        wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-    ),
-    (
-        "mcpServers",
-        wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-    ),
-    ("workdir", wire::Schema::OptJs(&wire::Schema::Str16)),
-]));
-static S_ENQUEUE_HIRES_OUT: wire::Schema = wire::Schema::Obj(&[
-    (
-        "pending",
-        wire::Schema::List(&wire::Schema::Obj(&[
-            ("spec", wire::Schema::Dyn),
-            ("name", wire::Schema::Str16),
-            ("description", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("goal", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("accent", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("provider", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("model", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("effort", wire::Schema::Dyn),
-            (
-                "commandFlags",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            (
-                "capabilities",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            ("isolate", wire::Schema::OptJs(&wire::Schema::Bool)),
-            ("author", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("homepage", wire::Schema::OptJs(&wire::Schema::Str16)),
-            (
-                "skills",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            (
-                "mcpServers",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            ("workdir", wire::Schema::OptJs(&wire::Schema::Str16)),
-        ])),
-    ),
-    ("reviewed", wire::Schema::Num),
-]);
-
-/// `enqueueHires` over the binary wire.
-#[napi(js_name = "enqueueHiresWire")]
-pub fn enqueue_hires_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let queue: serde_json::Value = wire::read_value(r, &S_ENQUEUE_HIRES_0)?;
-        let incoming: Vec<serde_json::Value> =
-            r.list(|r| wire::read_value(r, S_ENQUEUE_HIRES_1.inner()))?;
-        let out = &port::enqueue_hires(queue, incoming)?;
-        wire::write_value(w, out, &S_ENQUEUE_HIRES_OUT)?;
-        Ok(())
-    })
-}
-
-static S_FINISH_CURRENT_HIRE_0: wire::Schema = wire::Schema::Dyn;
-static S_FINISH_CURRENT_HIRE_OUT: wire::Schema = wire::Schema::Obj(&[
-    (
-        "pending",
-        wire::Schema::List(&wire::Schema::Obj(&[
-            ("spec", wire::Schema::Dyn),
-            ("name", wire::Schema::Str16),
-            ("description", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("goal", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("accent", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("provider", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("model", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("effort", wire::Schema::Dyn),
-            (
-                "commandFlags",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            (
-                "capabilities",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            ("isolate", wire::Schema::OptJs(&wire::Schema::Bool)),
-            ("author", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("homepage", wire::Schema::OptJs(&wire::Schema::Str16)),
-            (
-                "skills",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            (
-                "mcpServers",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            ("workdir", wire::Schema::OptJs(&wire::Schema::Str16)),
-        ])),
-    ),
-    ("reviewed", wire::Schema::Num),
-]);
-
-/// `finishCurrentHire` over the binary wire.
-#[napi(js_name = "finishCurrentHireWire")]
-pub fn finish_current_hire_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let queue: serde_json::Value = wire::read_value(r, &S_FINISH_CURRENT_HIRE_0)?;
-        let out = &port::finish_current_hire(queue)?;
-        wire::write_value(w, out, &S_FINISH_CURRENT_HIRE_OUT)?;
-        Ok(())
-    })
-}
-
-static S_CLEAR_HIRE_QUEUE_0: wire::Schema = wire::Schema::Dyn;
-static S_CLEAR_HIRE_QUEUE_OUT: wire::Schema = wire::Schema::Obj(&[
-    (
-        "pending",
-        wire::Schema::List(&wire::Schema::Obj(&[
-            ("spec", wire::Schema::Dyn),
-            ("name", wire::Schema::Str16),
-            ("description", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("goal", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("accent", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("provider", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("model", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("effort", wire::Schema::Dyn),
-            (
-                "commandFlags",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            (
-                "capabilities",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            ("isolate", wire::Schema::OptJs(&wire::Schema::Bool)),
-            ("author", wire::Schema::OptJs(&wire::Schema::Str16)),
-            ("homepage", wire::Schema::OptJs(&wire::Schema::Str16)),
-            (
-                "skills",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            (
-                "mcpServers",
-                wire::Schema::OptJs(&wire::Schema::List(&wire::Schema::Str16)),
-            ),
-            ("workdir", wire::Schema::OptJs(&wire::Schema::Str16)),
-        ])),
-    ),
-    ("reviewed", wire::Schema::Num),
-]);
-
-/// `clearHireQueue` over the binary wire.
-#[napi(js_name = "clearHireQueueWire")]
-pub fn clear_hire_queue_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let _queue: serde_json::Value = wire::read_value(r, &S_CLEAR_HIRE_QUEUE_0)?;
-        let out = &port::clear_hire_queue(_queue)?;
-        wire::write_value(w, out, &S_CLEAR_HIRE_QUEUE_OUT)?;
-        Ok(())
-    })
-}
-
-static S_HIRE_QUEUE_PROGRESS_0: wire::Schema = wire::Schema::Dyn;
-static S_HIRE_QUEUE_PROGRESS_OUT: wire::Schema = wire::Schema::OptJs(&wire::Schema::Obj(&[
-    ("current", wire::Schema::Num),
-    ("total", wire::Schema::Num),
-]));
-
-/// `hireQueueProgress` over the binary wire.
-#[napi(js_name = "hireQueueProgressWire")]
-pub fn hire_queue_progress_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let queue: serde_json::Value = wire::read_value(r, &S_HIRE_QUEUE_PROGRESS_0)?;
-        let out = &port::hire_queue_progress(queue)?;
-        match out {
-            Some(x0) => {
-                w.tag(1);
-                wire::write_value(w, x0, S_HIRE_QUEUE_PROGRESS_OUT.inner())?;
-            }
-            None => w.tag(2),
-        }
         Ok(())
     })
 }
@@ -2243,17 +1682,6 @@ pub fn format_image_bytes_wire() -> napi::Result<f64> {
     })
 }
 
-/// `isComposingKey` over the binary wire.
-#[napi(js_name = "isComposingKeyWire")]
-pub fn is_composing_key_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let e: Option<serde_json::Value> = wire::read_dyn_opt(r)?;
-        let out = &port::is_composing_key(e)?;
-        w.bool(*out);
-        Ok(())
-    })
-}
-
 static S_MCP_CATALOG_ENTRY_OUT: wire::Schema = wire::Schema::OptJs(&wire::Schema::Obj(&[
     ("id", wire::Schema::Str16),
     ("label", wire::Schema::Str16),
@@ -2314,138 +1742,6 @@ pub fn default_mcp_defaults_wire() -> napi::Result<f64> {
     })
 }
 
-static S_PARSE_MODEL_CATALOG_0: wire::Schema = wire::Schema::Dyn;
-static S_PARSE_MODEL_CATALOG_OUT: wire::Schema = wire::Schema::OptJs(&wire::Schema::Obj(&[
-    ("version", wire::Schema::Num),
-    (
-        "providers",
-        wire::Schema::Map16(&wire::Schema::List(&wire::Schema::Dyn)),
-    ),
-]));
-
-/// `parseModelCatalog` over the binary wire.
-#[napi(js_name = "parseModelCatalogWire")]
-pub fn parse_model_catalog_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let raw: serde_json::Value = wire::read_value(r, &S_PARSE_MODEL_CATALOG_0)?;
-        let out = &port::parse_model_catalog(raw)?;
-        match out {
-            Some(x0) => {
-                w.tag(1);
-                wire::write_value(w, x0, S_PARSE_MODEL_CATALOG_OUT.inner())?;
-            }
-            None => w.tag(2),
-        }
-        Ok(())
-    })
-}
-
-static S_CONTEXT_COMMANDS_FOR_PROVIDER_OUT: wire::Schema = wire::Schema::Obj(&[
-    ("compact", wire::Schema::OptJs(&wire::Schema::Str16)),
-    ("clear", wire::Schema::OptJs(&wire::Schema::Str16)),
-    ("compactTakesFocus", wire::Schema::Bool),
-]);
-
-/// `contextCommandsForProvider` over the binary wire.
-#[napi(js_name = "contextCommandsForProviderWire")]
-pub fn context_commands_for_provider_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let provider: String = r.string16()?;
-        let out = &port::context_commands_for_provider(provider)?;
-        wire::write_value(w, out, &S_CONTEXT_COMMANDS_FOR_PROVIDER_OUT)?;
-        Ok(())
-    })
-}
-
-/// `compactionCommandForProvider` over the binary wire.
-#[napi(js_name = "compactionCommandForProviderWire")]
-pub fn compaction_command_for_provider_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let provider: String = r.string16()?;
-        let message: Option<String> = r.opt_js(|r| r.string16())?;
-        let out = &port::compaction_command_for_provider(provider, message)?;
-        match out {
-            Some(x0) => {
-                w.tag(1);
-                w.string16(x0);
-            }
-            None => w.tag(2),
-        }
-        Ok(())
-    })
-}
-
-/// `isCompactionCommand` over the binary wire.
-#[napi(js_name = "isCompactionCommandWire")]
-pub fn is_compaction_command_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let text: String = r.string16()?;
-        let out = &port::is_compaction_command(text)?;
-        w.bool(*out);
-        Ok(())
-    })
-}
-
-/// `clearCommandForProvider` over the binary wire.
-#[napi(js_name = "clearCommandForProviderWire")]
-pub fn clear_command_for_provider_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let provider: String = r.string16()?;
-        let message: Option<String> = r.opt_js(|r| r.string16())?;
-        let out = &port::clear_command_for_provider(provider, message)?;
-        match out {
-            Some(x0) => {
-                w.tag(1);
-                w.string16(x0);
-            }
-            None => w.tag(2),
-        }
-        Ok(())
-    })
-}
-
-/// `remoteControlCommandForProvider` over the binary wire.
-#[napi(js_name = "remoteControlCommandForProviderWire")]
-pub fn remote_control_command_for_provider_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let provider: String = r.string16()?;
-        let session_name: Option<String> = r.opt_js(|r| r.string16())?;
-        let out = &port::remote_control_command_for_provider(provider, session_name)?;
-        match out {
-            Some(x0) => {
-                w.tag(1);
-                w.string16(x0);
-            }
-            None => w.tag(2),
-        }
-        Ok(())
-    })
-}
-
-/// `terminalReadySettleMs` over the binary wire.
-#[napi(js_name = "terminalReadySettleMsWire")]
-pub fn terminal_ready_settle_ms_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let provider: String = r.string16()?;
-        let out = &port::terminal_ready_settle_ms(provider)?;
-        w.f64(*out);
-        Ok(())
-    })
-}
-
-/// `terminalReadyToReceive` over the binary wire.
-#[napi(js_name = "terminalReadyToReceiveWire")]
-pub fn terminal_ready_to_receive_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let has_output: Option<bool> = r.opt_js(|r| r.bool())?;
-        let elapsed_ms: f64 = r.f64()?;
-        let provider: String = r.string16()?;
-        let out = &port::terminal_ready_to_receive(has_output, elapsed_ms, provider)?;
-        w.bool(*out);
-        Ok(())
-    })
-}
-
 /// `ptyIdFor` over the binary wire.
 #[napi(js_name = "ptyIdForWire")]
 pub fn pty_id_for_wire() -> napi::Result<f64> {
@@ -2487,29 +1783,6 @@ pub fn is_god_pty_id_wire() -> napi::Result<f64> {
     wire_io(|r, w| {
         let id: String = r.string16()?;
         let out = &port::is_god_pty_id(id)?;
-        w.bool(*out);
-        Ok(())
-    })
-}
-
-/// `parseVersion` over the binary wire.
-#[napi(js_name = "parseVersionWire")]
-pub fn parse_version_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let v: String = r.string16()?;
-        let out = &port::parse_version(v)?;
-        wire::write_dyn(w, &serde_json::to_value(out).map_err(|e| e.to_string())?);
-        Ok(())
-    })
-}
-
-/// `isNewer` over the binary wire.
-#[napi(js_name = "isNewerWire")]
-pub fn is_newer_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let candidate: String = r.string16()?;
-        let current: String = r.string16()?;
-        let out = &port::is_newer(candidate, current)?;
         w.bool(*out);
         Ok(())
     })
@@ -2621,122 +1894,6 @@ pub fn parse_team_response_wire() -> napi::Result<f64> {
     })
 }
 
-static S_DETECT_TERMINAL_MENU_OUT: wire::Schema = wire::Schema::OptJs(&wire::Schema::Obj(&[
-    ("question", wire::Schema::Str16),
-    (
-        "options",
-        wire::Schema::List(&wire::Schema::Obj(&[
-            ("index", wire::Schema::Num),
-            ("number", wire::Schema::OptJs(&wire::Schema::Num)),
-            ("label", wire::Schema::Str16),
-        ])),
-    ),
-    ("selected", wire::Schema::Num),
-    ("key", wire::Schema::Str16),
-]));
-
-/// `detectTerminalMenu` over the binary wire.
-#[napi(js_name = "detectTerminalMenuWire")]
-pub fn detect_terminal_menu_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let screen: Vec<String> = r.list(|r| r.string16())?;
-        let out = &port::detect_terminal_menu(screen)?;
-        match out {
-            Some(x0) => {
-                w.tag(1);
-                wire::write_value(w, x0, S_DETECT_TERMINAL_MENU_OUT.inner())?;
-            }
-            None => w.tag(2),
-        }
-        Ok(())
-    })
-}
-
-static S_MENU_KEYSTROKES_0: wire::Schema = wire::Schema::Dyn;
-
-/// `menuKeystrokes` over the binary wire.
-#[napi(js_name = "menuKeystrokesWire")]
-pub fn menu_keystrokes_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let menu: serde_json::Value = wire::read_value(r, &S_MENU_KEYSTROKES_0)?;
-        let target: f64 = r.f64()?;
-        let out = &port::menu_keystrokes(menu, target)?;
-        w.tag(1);
-        w.count(out.len());
-        for x0 in out.iter() {
-            w.string16(x0);
-        }
-        Ok(())
-    })
-}
-
-/// `stripUrlToken` over the binary wire.
-#[napi(js_name = "stripUrlTokenWire")]
-pub fn strip_url_token_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let raw: String = r.string16()?;
-        let out = &port::strip_url_token(raw)?;
-        w.string16(out);
-        Ok(())
-    })
-}
-
-static S_TERMINAL_LINK_SPANS_OUT: wire::Schema = wire::Schema::List(&wire::Schema::Obj(&[
-    ("kind", wire::Schema::Str16),
-    ("token", wire::Schema::Str16),
-    ("raw", wire::Schema::Str16),
-    ("start", wire::Schema::Num),
-    ("end", wire::Schema::Num),
-]));
-
-/// `terminalLinkSpans` over the binary wire.
-#[napi(js_name = "terminalLinkSpansWire")]
-pub fn terminal_link_spans_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let text: String = r.string16()?;
-        let out = &port::terminal_link_spans(text)?;
-        w.tag(1);
-        w.count(out.len());
-        for x0 in out.iter() {
-            wire::write_value(w, x0, S_TERMINAL_LINK_SPANS_OUT.inner())?;
-        }
-        Ok(())
-    })
-}
-
-/// `stripPathToken` over the binary wire.
-#[napi(js_name = "stripPathTokenWire")]
-pub fn strip_path_token_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let raw: String = r.string16()?;
-        let out = &port::strip_path_token(raw)?;
-        w.string16(out);
-        Ok(())
-    })
-}
-
-/// `isPathToken` over the binary wire.
-#[napi(js_name = "isPathTokenWire")]
-pub fn is_path_token_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let token: String = r.string16()?;
-        let out = &port::is_path_token(token)?;
-        w.bool(*out);
-        Ok(())
-    })
-}
-
-/// `classifyPathToken` over the binary wire.
-#[napi(js_name = "classifyPathTokenWire")]
-pub fn classify_path_token_wire() -> napi::Result<f64> {
-    wire_io(|r, w| {
-        let token: String = r.string16()?;
-        let out = &port::classify_path_token(token)?;
-        w.string16(out);
-        Ok(())
-    })
-}
-
 static S_RESOLVE_TERMINAL_THEME_0: wire::Schema = wire::Schema::Dyn;
 
 /// `resolveTerminalTheme` over the binary wire.
@@ -2811,8 +1968,8 @@ static S_NORMALIZE_WEEKLY_OUT: wire::Schema = wire::Schema::OptJs(&wire::Schema:
 #[napi(js_name = "normalizeWeeklyWire")]
 pub fn normalize_weekly_wire() -> napi::Result<f64> {
     wire_io(|r, w| {
-        let w: serde_json::Value = wire::read_value(r, &S_NORMALIZE_WEEKLY_0)?;
-        let out = &port::normalize_weekly(w)?;
+        let weekly: serde_json::Value = wire::read_value(r, &S_NORMALIZE_WEEKLY_0)?;
+        let out = &port::normalize_weekly(weekly)?;
         match out {
             Some(x0) => {
                 w.tag(1);
@@ -2841,8 +1998,8 @@ static S_FORMAT_WEEKLY_0: wire::Schema = wire::Schema::Dyn;
 #[napi(js_name = "formatWeeklyWire")]
 pub fn format_weekly_wire() -> napi::Result<f64> {
     wire_io(|r, w| {
-        let w: serde_json::Value = wire::read_value(r, &S_FORMAT_WEEKLY_0)?;
-        let out = &port::format_weekly(w)?;
+        let weekly: serde_json::Value = wire::read_value(r, &S_FORMAT_WEEKLY_0)?;
+        let out = &port::format_weekly(weekly)?;
         w.string16(out);
         Ok(())
     })
@@ -2854,9 +2011,9 @@ static S_NEXT_WEEKLY_FIRE_MS_0: wire::Schema = wire::Schema::Dyn;
 #[napi(js_name = "nextWeeklyFireMsWire")]
 pub fn next_weekly_fire_ms_wire() -> napi::Result<f64> {
     wire_io(|r, w| {
-        let w: serde_json::Value = wire::read_value(r, &S_NEXT_WEEKLY_FIRE_MS_0)?;
+        let weekly: serde_json::Value = wire::read_value(r, &S_NEXT_WEEKLY_FIRE_MS_0)?;
         let now_ms: f64 = r.f64()?;
-        let out = &port::next_weekly_fire_ms(w, now_ms)?;
+        let out = &port::next_weekly_fire_ms(weekly, now_ms)?;
         match out {
             Some(x0) => {
                 w.tag(1);
@@ -2874,9 +2031,9 @@ static S_PREVIOUS_WEEKLY_FIRE_MS_0: wire::Schema = wire::Schema::Dyn;
 #[napi(js_name = "previousWeeklyFireMsWire")]
 pub fn previous_weekly_fire_ms_wire() -> napi::Result<f64> {
     wire_io(|r, w| {
-        let w: serde_json::Value = wire::read_value(r, &S_PREVIOUS_WEEKLY_FIRE_MS_0)?;
+        let weekly: serde_json::Value = wire::read_value(r, &S_PREVIOUS_WEEKLY_FIRE_MS_0)?;
         let now_ms: f64 = r.f64()?;
-        let out = &port::previous_weekly_fire_ms(w, now_ms)?;
+        let out = &port::previous_weekly_fire_ms(weekly, now_ms)?;
         match out {
             Some(x0) => {
                 w.tag(1);
@@ -2894,10 +2051,10 @@ static S_WEEKLY_DELAY_MS_0: wire::Schema = wire::Schema::Dyn;
 #[napi(js_name = "weeklyDelayMsWire")]
 pub fn weekly_delay_ms_wire() -> napi::Result<f64> {
     wire_io(|r, w| {
-        let w: serde_json::Value = wire::read_value(r, &S_WEEKLY_DELAY_MS_0)?;
+        let weekly: serde_json::Value = wire::read_value(r, &S_WEEKLY_DELAY_MS_0)?;
         let now_ms: f64 = r.f64()?;
         let last_fired_at: Option<f64> = r.opt_js(|r| r.f64())?;
-        let out = &port::weekly_delay_ms(w, now_ms, last_fired_at)?;
+        let out = &port::weekly_delay_ms(weekly, now_ms, last_fired_at)?;
         match out {
             Some(x0) => {
                 w.tag(1);

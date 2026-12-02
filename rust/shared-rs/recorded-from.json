@@ -2,11 +2,11 @@
   "unit": "src/shared/",
   "files": 36,
   "fingerprint": "e2d915a78d38da2b",
-  "cases": 18486,
-  "cases_hash": "cec2424c9347f88c",
+  "cases": 13812,
+  "cases_hash": "77b7d8f065e4c9f2",
   "coverage": {
-    "lines": 3442,
-    "reached": 2953,
+    "lines": 2534,
+    "reached": 2527,
     "files": [
       {
         "file": "src/shared/agentBranch.ts",
@@ -59,25 +59,13 @@
       {
         "file": "src/shared/conversation.ts",
         "lines": 343,
-        "reached": 195,
-        "missed": "36-38, 43-55, 57-58, 60-67, 91-94, 114-116, 144-148, 154-179, 181-192, 195-196, 222-239, 254-279, 282-305, 308-309"
+        "reached": 343,
+        "missed": ""
       },
       {
         "file": "src/shared/effort.ts",
         "lines": 34,
         "reached": 34,
-        "missed": ""
-      },
-      {
-        "file": "src/shared/engineAvailability.ts",
-        "lines": 72,
-        "reached": 71,
-        "missed": "46"
-      },
-      {
-        "file": "src/shared/formatBytes.ts",
-        "lines": 10,
-        "reached": 10,
         "missed": ""
       },
       {
@@ -89,26 +77,20 @@
       {
         "file": "src/shared/hire.ts",
         "lines": 336,
-        "reached": 191,
-        "missed": "168-172, 191, 193-203, 217-219, 223-226, 228-233, 235, 237-239, 241-283, 285-293, 295-299, 301-319, 321-342, 344-345, 347-354, 359-361"
-      },
-      {
-        "file": "src/shared/hireQueue.ts",
-        "lines": 42,
-        "reached": 42,
+        "reached": 336,
         "missed": ""
       },
       {
         "file": "src/shared/hiveNudge.ts",
         "lines": 67,
-        "reached": 63,
-        "missed": "70-73"
+        "reached": 67,
+        "missed": ""
       },
       {
         "file": "src/shared/hookEvents.ts",
         "lines": 25,
-        "reached": 19,
-        "missed": "20-22, 25-27"
+        "reached": 25,
+        "missed": ""
       },
       {
         "file": "src/shared/imageTypes.ts",
@@ -117,28 +99,10 @@
         "missed": ""
       },
       {
-        "file": "src/shared/imeGuard.ts",
-        "lines": 45,
-        "reached": 45,
-        "missed": ""
-      },
-      {
         "file": "src/shared/mcpCatalog.ts",
         "lines": 165,
         "reached": 165,
         "missed": ""
-      },
-      {
-        "file": "src/shared/modelCatalogPayload.ts",
-        "lines": 142,
-        "reached": 84,
-        "missed": "68-74, 78-80, 84-99, 104-109, 126-131, 133-148, 150-153"
-      },
-      {
-        "file": "src/shared/providerAutomation.ts",
-        "lines": 169,
-        "reached": 166,
-        "missed": "104, 164-165"
       },
       {
         "file": "src/shared/ptyIds.ts",
@@ -153,12 +117,6 @@
         "missed": ""
       },
       {
-        "file": "src/shared/semver.ts",
-        "lines": 16,
-        "reached": 12,
-        "missed": "13-16"
-      },
-      {
         "file": "src/shared/tabs.ts",
         "lines": 17,
         "reached": 17,
@@ -167,26 +125,14 @@
       {
         "file": "src/shared/taskLedger.ts",
         "lines": 82,
-        "reached": 81,
-        "missed": "64"
+        "reached": 82,
+        "missed": ""
       },
       {
         "file": "src/shared/teamPrompt.ts",
         "lines": 242,
-        "reached": 205,
-        "missed": "60-62, 206-210, 229, 231-251, 254-259, 261"
-      },
-      {
-        "file": "src/shared/terminalMenu.ts",
-        "lines": 109,
-        "reached": 74,
-        "missed": "61, 63-78, 80-81, 83-91, 97-103"
-      },
-      {
-        "file": "src/shared/terminalPaths.ts",
-        "lines": 218,
-        "reached": 212,
-        "missed": "177-182"
+        "reached": 242,
+        "missed": ""
       },
       {
         "file": "src/shared/terminalTheme.ts",
@@ -201,16 +147,10 @@
         "missed": ""
       },
       {
-        "file": "src/shared/triggers.ts",
-        "lines": 85,
-        "reached": 85,
-        "missed": ""
-      },
-      {
         "file": "src/shared/weeklySchedule.ts",
         "lines": 133,
-        "reached": 97,
-        "missed": "57-61, 63, 78-83, 88-93, 101-108, 116-123, 139, 141"
+        "reached": 131,
+        "missed": "108, 123"
       }
     ]
   }
