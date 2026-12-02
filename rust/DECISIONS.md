@@ -54,3 +54,9 @@ Status: accepted (2026-12-02)
 Context: `record` génère des entrées qui violent le type TS (ex. `derivePlan("x")`, `foldConversation([...], {})` alors qu'un tableau est attendu). JS les tolère ; le port Rust typé (`Vec<Value>`) les refuse avant d'entrer dans la fonction. 21 cas (`foldConversation`, `derivePlan`, `findAgentMentions`).
 Decision: ces cas vont dans `known-diffs.jsonl` avec cette raison, au lieu d'affaiblir les signatures en `Value`. Décision prise par délégation (ADR-006).
 Consequences: un appelant Rust ne peut pas produire ces entrées ; le renderer garde son TS.
+
+## ADR-013: Données séparées de l'app Electron pendant la cohabitation
+Status: accepted (2026-12-02)
+Context: l'app Tauri utilisait le même userData (`~/Library/Application Support/Ereboard`) et le même dossier de hives (`~/ereboard`) que l'app Electron, que l'utilisateur garde comme référence (ADR-007).
+Decision: la version Rust utilise `…/Ereboard-rs` et `~/ereboard-rs`. Elle repart d'un onboarding vierge.
+Consequences: aucune des deux apps ne peut abîmer les données de l'autre. À la bascule, on revient aux noms d'origine (ou on migre), au choix de l'utilisateur.

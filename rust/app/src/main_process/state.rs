@@ -49,10 +49,11 @@ pub fn app() -> Option<AppHandle> {
 }
 
 /// Where new harnesses are created, and where the Storage tab looks for them.
+/// `~/ereboard-rs`, apart from the Electron app's `~/ereboard` while both live (ADR-013).
 pub fn harness_parent() -> String {
     crate::path_util::join(&[
         crate::platform::home_dir().to_string_lossy().as_ref(),
-        "ereboard",
+        "ereboard-rs",
     ])
 }
 

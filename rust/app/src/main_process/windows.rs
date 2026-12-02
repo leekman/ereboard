@@ -174,6 +174,14 @@ pub fn live_floors() -> Vec<u32> {
 }
 
 /// Bring a floor to the user: its tab active, its host shown, restored, focused.
+/// `second-instance`: bring the active floor to the user.
+pub fn focus_active_floor() {
+    let active = STATE.lock().active_floor;
+    if let Some(id) = active {
+        focus_floor(id);
+    }
+}
+
 pub fn focus_floor(id: u32) {
     let host = {
         let mut s = STATE.lock();

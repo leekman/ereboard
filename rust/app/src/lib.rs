@@ -59,6 +59,11 @@ pub mod worktree_storage;
 
 pub fn run() {
     tauri::Builder::default()
+        // Must be the first plugin: a second launch focuses the active floor and exits
+        // (`requestSingleInstanceLock` + `second-instance`).
+        .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {
+            main_process::windows::focus_active_floor();
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
