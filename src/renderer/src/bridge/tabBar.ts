@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from './electron';
 import type { TabBarState } from '@shared/tabs';
+import { installDragRegions } from './dragRegion';
 
 const tabBar = {
   onState(cb: (s: TabBarState) => void): () => void {
@@ -18,3 +19,5 @@ const tabBar = {
 export type TabBarApi = typeof tabBar;
 
 contextBridge.exposeInMainWorld('tabBar', tabBar);
+
+installDragRegions();

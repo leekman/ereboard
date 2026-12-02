@@ -1033,6 +1033,7 @@ dependencies = [
  "hex",
  "libc",
  "log",
+ "muda",
  "once_cell",
  "parking_lot",
  "png",

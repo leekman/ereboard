@@ -52,6 +52,8 @@ tauri-plugin-single-instance = "2"
 
 [dev-dependencies]
 tempfile = "3"
+# Same version as tauri's: checks the menu accelerators parse.
+muda = { version = "0.22", default-features = false }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

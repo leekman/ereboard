@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, installFileDrops, platform, type IpcRendererEvent } from './electron';
+import { installDragRegions } from './dragRegion';
 import type { AgentProvider } from '@shared/agentProvider';
 import type { HireManifest } from '@shared/hire';
 import type { StorageScan, RemoveResult } from '../../../main/worktreeStorage';
@@ -862,3 +863,5 @@ contextBridge.exposeInMainWorld('cth', api);
 installFileDrops();
 
 export type CthApi = typeof api;
+
+installDragRegions();

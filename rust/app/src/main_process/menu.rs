@@ -93,7 +93,7 @@ pub fn install_app_menu(app: &AppHandle, multi_window: bool) -> tauri::Result<()
         )?)
         .separator()
         .item(&item("view:zoom_reset", "Actual Size", "CmdOrCtrl+0")?)
-        .item(&item("view:zoom_in", "Zoom In", "CmdOrCtrl+Plus")?)
+        .item(&item("view:zoom_in", "Zoom In", "CmdOrCtrl+=")?)
         .item(&item("view:zoom_out", "Zoom Out", "CmdOrCtrl+-")?)
         .separator()
         .fullscreen()
@@ -265,5 +265,18 @@ mod tests {
         assert_eq!(zoom_factor(0.0), 1.0);
         assert!((zoom_factor(0.5) - 1.0954).abs() < 1e-3);
         assert!(zoom_factor(-0.5) < 1.0);
+    }
+
+    /// Tauri drops an accelerator it cannot parse without a word (Electron's
+    /// `CmdOrCtrl+Plus` left Zoom In without a shortcut): every one must parse.
+    #[test]
+    fn every_accelerator_parses() {
+        let src = include_str!("menu.rs");
+        let re = regex::Regex::new(r#""((?:CmdOrCtrl|Ctrl|Alt|Shift|Cmd)\+[^"]+)""#).unwrap();
+        let accels: Vec<&str> = re.captures_iter(src).map(|c| c.get(1).unwrap().as_str()).collect();
+        assert!(accels.len() > 10, "{accels:?}");
+        for a in accels {
+            assert!(a.parse::<muda::accelerator::Accelerator>().is_ok(), "accélérateur invalide : {a}");
+        }
     }
 }
