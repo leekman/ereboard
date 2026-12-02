@@ -28,6 +28,7 @@ import { acquireTerminal, notifyThemeChangeAll } from '@/components/terminalPool
 import { FullscreenTerminal } from '@/components/FullscreenTerminal';
 import { TaskDetailOverlay } from '@/components/TaskDetailOverlay';
 import { IdePanel } from '@/ide/IdePanel';
+import { ZoomControl } from '@/components/ZoomControl';
 import brandLogo from '@brand/logo.png?url';
 
 // Injected at build time from package.json (see electron.vite.config.ts).
@@ -391,6 +392,7 @@ export function App() {
         {/* v0.3.4: theme + fullscreen live HERE (top right), not buried in the
             terminal header — and the theme darkens the whole app, terminals
             included (design/theme.ts + tokens.css dark block). */}
+        <ZoomControl style={{ marginLeft: 'auto' }} />
         <button
           className="cth-titlebar-nodrag cth-tip"
           onClick={() => {
@@ -411,7 +413,6 @@ export function App() {
           data-tip={appThemeNow === 'dark' ? t('floor.lightTheme') : t('floor.darkTheme')}
           aria-label={t('floor.toggleTheme')}
           style={{
-            marginLeft: 'auto',
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
             width: 28, height: 28, padding: 0,
             background: 'var(--cth-paper-100)',

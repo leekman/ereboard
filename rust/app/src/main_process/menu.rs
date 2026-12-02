@@ -184,6 +184,20 @@ pub(super) fn set_zoom(wv: &tauri::Webview, id: u32, next: impl FnOnce(f64) -> f
         level
     };
     let _ = wv.set_zoom(zoom_factor(level));
+    // The title bar's zoom control follows every change (menu, keys, its buttons).
+    if let Some(app) = app() {
+        crate::events::emit_to(
+            &app,
+            wv.label(),
+            "floor:zoomChanged",
+            serde_json::json!(zoom_percent(level)),
+        );
+    }
+}
+
+/// The zoom level as the percentage the title bar shows.
+pub(super) fn zoom_percent(level: f64) -> u32 {
+    (zoom_factor(level) * 100.0).round() as u32
 }
 
 /// `tabctx:<action>:<floor>[:<host>]`.
@@ -265,6 +279,8 @@ mod tests {
         assert_eq!(zoom_factor(0.0), 1.0);
         assert!((zoom_factor(0.5) - 1.0954).abs() < 1e-3);
         assert!(zoom_factor(-0.5) < 1.0);
+        assert_eq!(zoom_percent(0.0), 100);
+        assert_eq!(zoom_percent(0.5), 110);
     }
 
     /// Tauri drops an accelerator it cannot parse without a word (Electron's

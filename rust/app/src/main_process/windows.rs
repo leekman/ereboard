@@ -1300,6 +1300,13 @@ pub async fn handle(ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResul
                 }
             }
         }
+        "floor:getZoom" => {
+            let level = ctx
+                .floor_id()
+                .and_then(|id| STATE.lock().zoom_levels.get(&id).copied())
+                .unwrap_or(0.0);
+            return Some(Ok(Value::from(super::menu::zoom_percent(level))));
+        }
         "tabs:activate" => {
             if let Some((_, id)) = bar_tab(ctx, arg(args, 0))
                 && floor_alive(id)

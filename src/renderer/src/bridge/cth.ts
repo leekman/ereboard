@@ -818,6 +818,16 @@ const api = {
     ipcRenderer.invoke('floor:harnessInfo'),
   /** Why this floor has no hive (its runtime failed to start), else null. */
   floorHiveError: (): Promise<string | null> => ipcRenderer.invoke('floor:hiveError'),
+  /** Whole-floor zoom (the View menu's): 'in' | 'out' | 'reset'. */
+  zoomFloor: (dir: 'in' | 'out' | 'reset'): void => ipcRenderer.send('floor:zoom', dir),
+  /** This floor's zoom, in percent. */
+  floorZoom: (): Promise<number> => ipcRenderer.invoke('floor:getZoom'),
+  /** Every zoom change of this floor (menu, keys, buttons), in percent. */
+  onFloorZoom(cb: (percent: number) => void): () => void {
+    const handler = (_e: IpcRendererEvent, p: number): void => cb(p);
+    ipcRenderer.on('floor:zoomChanged', handler);
+    return () => { ipcRenderer.removeListener('floor:zoomChanged', handler); };
+  },
   /** Unbind this window's repo and reload it onto the repo picker (only when
    *  the floor has no hive). */
   releaseFloor: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('floor:release'),
