@@ -133,6 +133,15 @@ fn host_bounds(host_id: u32) -> Option<WindowBounds> {
     })
 }
 
+/// The mouse cursor in logical screen points. tao returns it in physical pixels
+/// scaled by the primary monitor's factor, so the same factor brings it back.
+fn cursor_point() -> Option<(f64, f64)> {
+    let app = app()?;
+    let scale = app.primary_monitor().ok()??.scale_factor();
+    let p = app.cursor_position().ok()?.to_logical::<f64>(scale);
+    Some((p.x, p.y))
+}
+
 /// Cascade a new floor off `from` (default: the active floor's host, else any host).
 fn floor_cascade(from: Option<u32>) -> Option<WindowBounds> {
     let base = from.or_else(|| {
@@ -1307,6 +1316,27 @@ pub async fn handle(ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResul
                 .unwrap_or(0.0);
             return Some(Ok(Value::from(super::menu::zoom_percent(level))));
         }
+        // Drag regions (bridge/dragRegion.ts). Resolved here, not with the page's
+        // `getCurrentWindow()`: that label is fixed when the webview is created, and a
+        // floor moved to another window would drag or maximize its former host.
+        "window:startDragging" | "window:toggleMaximize" => {
+            if let Some(win) = app()
+                .and_then(|a| a.get_webview(&ctx.label))
+                .map(|wv| wv.window())
+            {
+                let res = if channel == "window:startDragging" {
+                    win.start_dragging()
+                } else {
+                    match win.is_maximized() {
+                        Ok(true) => win.unmaximize(),
+                        _ => win.maximize(),
+                    }
+                };
+                if let Err(e) = res {
+                    log::warn!("{channel} from {}: {e}", ctx.label);
+                }
+            }
+        }
         // The bar's listener is registered: replay the last state (the one sent at
         // page load may have been emitted before it existed).
         "tabs:ready" => {
@@ -1345,6 +1375,10 @@ pub async fn handle(ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResul
             let (Some(x), Some(y)) = (num(arg(args, 1)), num(arg(args, 2))) else {
                 return Some(Ok(Value::Null));
             };
+            // The page's screenX/screenY are not screen points in a child webview
+            // (WKWebView): a drop inside the window read as outside and tore the tab
+            // off. The OS cursor is the truth; the page's values are the fallback.
+            let (x, y) = cursor_point().unwrap_or((x, y));
             if STATE.lock().tabs.tabs_of(host).len() < 2 {
                 return Some(Ok(Value::Null));
             }

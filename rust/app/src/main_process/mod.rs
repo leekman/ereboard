@@ -130,8 +130,17 @@ pub fn route(channel: &str) -> Option<Section> {
         | "team:prompt"
         | "team:write"
         | "team:openFolder" => Section::Team,
-        "floor:askCount" | "floor:zoom" | "floor:getZoom" | "tabs:ready" | "tabs:activate"
-        | "tabs:close" | "tabs:new" | "tabs:contextMenu" | "tabs:dragEnd" => Section::Tabs,
+        "floor:askCount"
+        | "floor:zoom"
+        | "floor:getZoom"
+        | "window:startDragging"
+        | "window:toggleMaximize"
+        | "tabs:ready"
+        | "tabs:activate"
+        | "tabs:close"
+        | "tabs:new"
+        | "tabs:contextMenu"
+        | "tabs:dragEnd" => Section::Tabs,
         "pty:spawn" | "pty:write" | "pty:resize" | "pty:redraw" | "pty:kill" | "pty:park"
         | "pty:list" | "session:resolveCwd" => Section::Pty,
         "hive:registry"
@@ -388,6 +397,8 @@ mod tests {
         "tabs:new",
         "tabs:contextMenu",
         "tabs:dragEnd",
+        "window:startDragging",
+        "window:toggleMaximize",
     ];
 
     /// The runtime half's channels.
