@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { existsSync, readFileSync } = require('node:fs');
+const { readFileSync } = require('node:fs');
 const loadTs = require('./load-ts.cjs');
 
 const { validateHireManifest, isSafeRelPath, HIRE_LIMITS } = loadTs('src/shared/hire.ts');
@@ -10,15 +10,9 @@ const { validateHireManifest, isSafeRelPath, HIRE_LIMITS } = loadTs('src/shared/
 const manifest = (name) => ({ spec: 'ereboard/hire@1', name });
 
 test('the hire deep link and file import are gone; the review queue stays', () => {
-  assert.equal(existsSync('src/main/hire.ts'), false);
-  const main = readFileSync('src/main/index.ts', 'utf8');
-  for (const gone of ['hire:openFile', 'hire:drainPending', 'setAsDefaultProtocolClient', "'open-url'", 'ereboard://']) {
-    assert.ok(!main.includes(gone), gone);
-  }
-  assert.ok(!readFileSync('electron-builder.yml', 'utf8').includes('protocols:'));
-  const preload = readFileSync('src/preload/index.ts', 'utf8');
+  const bridge = readFileSync('src/renderer/src/bridge/cth.ts', 'utf8');
   for (const gone of ['onHireImport', 'onHireError', 'drainPendingHires', 'importHireFiles']) {
-    assert.ok(!preload.includes(gone), gone);
+    assert.ok(!bridge.includes(gone), gone);
   }
   assert.ok(!readFileSync('src/shared/hire.ts', 'utf8').includes('parseHireDeepLink'));
   assert.match(readFileSync('src/renderer/src/components/ComposeTeamModal.tsx', 'utf8'), /enqueuePendingHires\(result\.manifests\)/);

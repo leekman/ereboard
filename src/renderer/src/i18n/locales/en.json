@@ -45,6 +45,9 @@
     "lightTheme": "Light theme",
     "darkTheme": "Dark theme",
     "toggleTheme": "Toggle dark mode",
+    "zoomOut": "Zoom out (⌘−)",
+    "zoomIn": "Zoom in (⌘+)",
+    "zoomReset": "Actual size (⌘0)",
     "settings": "Settings",
     "focusMode": "Focus mode",
     "exitFocusMode": "Exit focus mode (Esc)",
@@ -329,8 +332,6 @@
       "environment": "Environment",
       "keepAwake": "Keep Mac awake while agents run",
       "keepAwakeDesc": "Blocks display sleep so schedules and terminals keep firing on time. Costs battery — best on AC.",
-      "simpleMode": "Explain things simply",
-      "simpleModeDesc": "Agents brief you in plain language instead of engineering shorthand.",
       "notifications": "Notifications",
       "desktopNotifications": "Desktop notifications",
       "desktopNotificationsDesc": "Native toasts when an agent finishes or needs your input.",
@@ -559,130 +560,6 @@
     "effortDefault": "CLI default",
     "effortUnsupported": "This engine does not take an effort level.",
     "scopeSubprojects": "Sub-projects in scope:"
-  },
-  "onboarding": {
-    "titles": {
-      "persona": "Welcome to Ereboard",
-      "welcome": "Meet your floor",
-      "home": "Step 1 of 4 · Harness home",
-      "homePlain": "Step 1 of 4 · A home for the app",
-      "orchestrator": "Step 2 of 4 · Your clone's engine",
-      "orchestratorPlain": "Step 2 of 4 · Your clone",
-      "repos": "Step 3 of 4 · Your repos",
-      "reposPlain": "Step 3 of 4 · Your projects",
-      "permissions": "Step 4 of 4 · Permissions & reliability",
-      "done": "All set"
-    },
-    "persona": {
-      "headline": "A clone of you, working 24/7",
-      "body": "Ereboard turns the CLI agent you already use into a clone of you — one that runs a floor of long-running agents and keeps working while you're away. It manages everything around them: context, memory, tasks, triggers, environment and files.",
-      "bodyLocal": " Everything runs on this machine.",
-      "ask": "FIRST — WHO ARE YOU? (we'll tailor the setup)",
-      "technicalTitle": "I'm technical",
-      "technicalDesc": "I write code or work in a terminal. Show me CLI commands, flags, and model ids.",
-      "nonTechnicalTitle": "I'm non-technical",
-      "nonTechnicalDesc": "I'm in marketing, sales, ops, or just starting out. Explain things in plain language."
-    },
-    "welcome": {
-      "headline": "Your clone and the floor it runs",
-      "descPlain": "Your clone runs a small team of AI workers, and you watch it all from one screen. Here's what's inside:",
-      "desc": "Your clone coordinates a hive of AI coding agents — persistent, watchable, all local. Here's what's inside:",
-      "features": {
-        "engines": {
-          "label": "Four engines, one floor",
-          "desc": "Claude Code, Codex, Gemini CLI & OpenCode — live agents on one floor, each on your own subscription.",
-          "descPlain": "Four AI assistants — Claude, Codex, Gemini and OpenCode — working side by side on one floor."
-        },
-        "clone": {
-          "label": "{{godName}} is your clone",
-          "desc": "Your clone runs the floor — triages requests, routes tasks, and escalates only what needs you.",
-          "descPlain": "Your clone, {{godName}}, takes your requests, hands work to the right agent, and only interrupts you when it matters."
-        },
-        "memory": {
-          "label": "Long-term memory",
-          "desc": "Each agent keeps markdown notes you can browse and search.",
-          "descPlain": "Agents remember what they've done, so they don't start from scratch every time."
-        },
-        "commandCenter": {
-          "label": "Command center",
-          "desc": "Terminal · Floor · Memory · Tasks · Triggers in one control surface.",
-          "descPlain": "One dashboard to watch the work, the agents' memory, tasks, and triggers."
-        },
-        "guardrails": {
-          "label": "Guardrails",
-          "desc": "Ask-first autonomy, operator pause and halt, and human approvals.",
-          "descPlain": "Safety stops keep agents in check — and they can ask you before big actions."
-        },
-        "hires": {
-          "label": "Ready-made hires",
-          "desc": "Grab a pre-configured agent from the Agent Gallery and spawn it in one click.",
-          "descPlain": "Hire a ready-made agent from the gallery in one click — no setup needed."
-        }
-      }
-    },
-    "providerBlurb": {
-      "claude": "Claude Code — Anthropic",
-      "codex": "Codex — OpenAI",
-      "gemini": "Gemini CLI - Google Gemini"
-    },
-    "home": {
-      "descPlain": "Create a new, empty folder for the app to call home. Everything the app remembers — its own settings and your agents' memory — is stored here. Something like ~/HarnessAgents works well. We'll create it for you if it doesn't exist.",
-      "desc": "Pick a folder where the harness will keep its own files — agent metadata, logs, and any new repos you create from here. Something like ~/HarnessAgents is a fine default. We'll create it if it doesn't exist.",
-      "placeholder": "/path/to/HarnessAgents",
-      "createPick": "create / pick",
-      "pick": "pick",
-      "notePlain": "You won't need to open this folder day-to-day — it's just where the app keeps its notes so nothing is lost when you restart.",
-      "note": "Think of this as the \"town hall.\" The harness pins agent state there so sessions can be picked back up after a restart."
-    },
-    "orchestrator": {
-      "descPlain": "{{godName}} is your clone: it reads your requests, breaks them into tasks, and hands them to the right agent. It leads the floor; you still lead it. Choose which AI engine powers it.",
-      "desc": "{{godName}} is your clone, the lead of the floor you just met. It triages your requests, assigns tasks, and manages the team, while escalating anything that genuinely needs you. Pick the engine and model that power it; give it a longer-context, higher-capability model.",
-      "cliAgentPlain": "A <strong>CLI agent</strong> is an AI coding assistant that runs on your computer — popular ones are Claude Code (Anthropic), Codex (OpenAI) and Gemini CLI (Google). <strong>Your clone</strong> is the always-on one that runs your whole team. We recommend Claude Code on Opus 4.8 (1M). You can add or switch the others later.",
-      "cliAgent": "Each option is a <strong>CLI engine</strong> (Claude Code, Codex, Gemini CLI or OpenCode). Engines marked INSTALLED are already on this machine; INSTALLS ON FIRST RUN means the app sets it up when {{godName}} first starts. <strong>Your clone</strong> ({{godName}}) is the engine that orchestrates the whole hive. Recommended: Claude Code · Opus 4.8 · 1M. Other providers can be wired per agent later.",
-      "recommended": "Recommended",
-      "workersOnly": "Workers only",
-      "workersOnlyHint": "Can't drain hive mail yet, so it can't run your clone — still available when hiring workers.",
-      "model": "Model",
-      "modelNote": "This only sets {{godName}}'s engine. You can run other providers per agent later."
-    },
-    "repos": {
-      "descPlain": "Add your projects. A project is simply a folder — it can hold code, documents, notes, or any files you want your agents to work with. You can create a brand-new folder or pick an existing one, and add more anytime.",
-      "desc": "Add the repos you want your agents to work in. Each folder becomes a project (a room on the floor) — multiple agents can share one. You can add more later.",
-      "emptyPlain": "No projects added yet. Optional — you can add one later.",
-      "empty": "No repos added yet. Optional, but recommended.",
-      "addProject": "add a project",
-      "addRepo": "add a repo"
-    },
-    "permissions": {
-      "autonomyHead": "How much can agents do on their own?",
-      "autoLabelPlain": "Let agents work on their own",
-      "autoLabel": "Work autonomously (auto mode)",
-      "autoOnPlain": "On. Agents carry out tasks without stopping to ask — the smoothest experience.",
-      "autoOffPlain": "Off. Agents pause and ask you before changing files or running commands.",
-      "autoOn": "On. Agents never pause — Claude runs bypassPermissions, Codex bypasses approvals + sandbox, etc.",
-      "autoOff": "Off. Each agent asks before edits / shell commands (Claude default, codex -a untrusted, …).",
-      "autoNotePlain": "Best when agents work in their own projects. You can change this later, including for individual agents.",
-      "autoNote": "The right default for the \"control room\" experience; a foot-gun on production repos. Override per agent in the Add Agent dialog.",
-      "reliabilityHead": "Keep things running while you're away",
-      "reliabilityDescPlain": "Your agents keep working on a schedule and in live terminals, even when you step away. These settings keep you in the loop and keep things running.",
-      "reliabilityDesc": "Your agents keep working on a schedule and in live terminals. If your computer fully sleeps those timers pause and catch up the moment you're back — nothing is lost, it may just run late.",
-      "keepAwake": "Keep working while away",
-      "keepAwakeDesc": "Strong keep-alive: stops your computer from sleeping while an agent is live, so schedules and terminals fire on time even when you step away. Uses more battery — best on power. Off by default.",
-      "notifications": "Desktop notifications",
-      "notificationsDesc": "Get pinged when an agent needs you or a terminal needs reviving — even while you're away. Your system may ask permission the first time one fires.",
-      "openAtLogin": "Open at login",
-      "openAtLoginDesc": "Relaunch the harness after a reboot so scheduled missions resume on their own. No prompt — applies immediately.",
-      "stayAwake": "Stay awake on power (manual)",
-      "stayAwakeDescMac": "macOS only lets you set this one yourself. In Battery → Options, turn on \"Prevent automatic sleeping when the display is off\" (on power adapter) so timers keep firing with the display asleep. Without a sleep-preventing setting the Mac still truly sleeps — work survives and catches up on wake.",
-      "stayAwakeDescWindows": "Windows only lets you set this one yourself. In Settings → System → Power & battery → Screen, blank & sleep, set \"On battery power, put my device to sleep\" and \"When plugged in\" to Never (or increase them) so timers keep firing. Without a sleep-preventing setting Windows still truly sleeps — work survives and catches up on wake.",
-      "stayAwakeDescLinux": "Your desktop environment only lets you set this one yourself. Look for a Power Settings panel (e.g. GNOME Settings → Power, or KDE System Settings → Power Management) and disable automatic sleep/suspend while on power. Without a sleep-preventing setting your machine still truly sleeps — work survives and catches up on wake.",
-      "openBatteryMac": "open Battery settings",
-      "openBatteryWindows": "open Power settings",
-      "setItUp": "set it up"
-    },
-    "errPickHome": "Pick a harness home folder first.",
-    "errCreateHome": "could not create harness home",
-    "errEngineNotInstalled": "{{label}} is not installed. Install it and press \"check again\", or pick another engine."
   },
   "setupPanel": {
     "title": "Prerequisites",

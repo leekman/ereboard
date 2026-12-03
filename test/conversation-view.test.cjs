@@ -1,6 +1,7 @@
 'use strict';
 // Conversation view of the Terminal tab: transcript parsing (shared/conversation)
-// and the incremental tail reader (main/conversation).
+// and menu detection (shared/terminalMenu). The incremental tail reader moved to
+// the Rust backend (rust/app/src/conversation.rs).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,15 +13,13 @@ const ts = require('typescript');
 const root = path.join(__dirname, '..');
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'conv-'));
 fs.mkdirSync(path.join(out, 'shared'));
-fs.mkdirSync(path.join(out, 'main'));
-for (const rel of ['shared/conversation', 'main/conversation', 'shared/terminalMenu']) {
+for (const rel of ['shared/conversation', 'shared/terminalMenu']) {
   const js = ts.transpileModule(fs.readFileSync(path.join(root, 'src', `${rel}.ts`), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true }
   }).outputText;
   fs.writeFileSync(path.join(out, `${rel}.js`), js, 'utf8');
 }
 const conv = require(path.join(out, 'shared/conversation.js'));
-const { readConversation } = require(path.join(out, 'main/conversation.js'));
 const { detectTerminalMenu, menuKeystrokes } = require(path.join(out, 'shared/terminalMenu.js'));
 
 const user = (uuid, content, extra = {}) => ({ type: 'user', uuid, message: { role: 'user', content }, ...extra });
@@ -76,32 +75,6 @@ test('thinking blocks and images are surfaced', () => {
   assert.equal(items[0].kind, 'user');
   assert.equal(items[0].images, 1);
   assert.equal(items[1].kind, 'thinking');
-});
-
-test('readConversation reads incrementally and holds back a torn line', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conv-file-'));
-  const file = path.join(dir, 's.jsonl');
-  assert.equal(readConversation(file, -1), null, 'missing file → null');
-  fs.writeFileSync(file, jsonl(user('u1', 'hello')));
-  const a = readConversation(file, -1);
-  assert.equal(a.reset, true);
-  assert.equal(a.truncated, false);
-  assert.equal(a.items.length, 1);
-  const torn = JSON.stringify(user('u2', 'world'));
-  fs.appendFileSync(file, torn.slice(0, 10));
-  const b = readConversation(file, a.offset);
-  assert.equal(b.items.length, 0);
-  assert.equal(b.offset, a.offset);
-  fs.appendFileSync(file, torn.slice(10) + '\n');
-  const c = readConversation(file, b.offset);
-  assert.equal(c.items.length, 1);
-  assert.equal(c.items[0].text, 'world');
-  assert.equal(c.reset, false);
-  // File rewritten smaller → reset.
-  fs.writeFileSync(file, jsonl(user('u3', 'new')));
-  const d = readConversation(file, c.offset);
-  assert.equal(d.reset, true);
-  assert.equal(d.items[0].text, 'new');
 });
 
 test('entries are capped', () => {

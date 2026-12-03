@@ -18,7 +18,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/Icon';
 import { useWorkspaceImage } from '@/hooks/useWorkspaceImage';
-import { formatBytes } from '@shared/imageTypes';
+import { formatImageBytes } from '@shared/imageTypes';
 import { ideBarStyle, ideTextBtn } from './chrome';
 
 export interface ImagePreviewProps {
@@ -57,7 +57,7 @@ export function ImagePreview({ root, rel, onCopyPath, onViewSource }: ImagePrevi
             actually decoded, so this stays honest about what is known. */}
         <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-500)', whiteSpace: 'nowrap' }}>
           {dims ? `${dims.w}×${dims.h}` : '—'}
-          {img.status === 'ready' ? ` · ${formatBytes(img.size)}` : ''}
+          {img.status === 'ready' ? ` · ${formatImageBytes(img.size)}` : ''}
         </span>
 
         <span style={{ display: 'inline-flex', gap: 0 }}>

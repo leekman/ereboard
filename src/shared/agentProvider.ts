@@ -469,7 +469,8 @@ export interface ProviderInstallInfo {
 
 export function installInfoForProvider(
   provider: AgentProvider,
-  platform: string = process.platform
+  // Read through globalThis: this module also runs in the webview, which has no `process`.
+  platform: string = (globalThis as { process?: { platform?: string } }).process?.platform ?? ''
 ): ProviderInstallInfo {
   const p = providerPreset(provider);
   const native = p.nativeInstallCommand;

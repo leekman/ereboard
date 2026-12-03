@@ -1,0 +1,1512 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/Users/valentinestreguil/code/perso/ereboard-rust",
+  "unit": "src/shared/",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "shared-rs",
+  "exports": [
+    {
+      "name": "agentBranchFor",
+      "file": "src/shared/agentBranch.ts",
+      "line": 4,
+      "params": [
+        {
+          "name": "wtPath",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isAgentProvider",
+      "file": "src/shared/agentProvider.ts",
+      "line": 326,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "value is (| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom')",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "normalizeAgentProvider",
+      "file": "src/shared/agentProvider.ts",
+      "line": 339,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom') | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "providerPreset",
+      "file": "src/shared/agentProvider.ts",
+      "line": 356,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "AgentProviderPreset",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isClaudeProvider",
+      "file": "src/shared/agentProvider.ts",
+      "line": 362,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom') | undefined",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isHiveAwareProvider",
+      "file": "src/shared/agentProvider.ts",
+      "line": 367,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom') | undefined",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "canReceiveInbox",
+      "file": "src/shared/agentProvider.ts",
+      "line": 374,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom') | undefined",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "inferAgentProvider",
+      "file": "src/shared/agentProvider.ts",
+      "line": 387,
+      "params": [
+        {
+          "name": "command",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "explicit",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom')",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "bridgeOf",
+      "file": "src/shared/agentProvider.ts",
+      "line": 404,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom') | undefined",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "({ kind: 'hooks'; shim: 'codex' | 'opencode' | 'gemini' }) | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "defaultCommandForProvider",
+      "file": "src/shared/agentProvider.ts",
+      "line": 411,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom')",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "fallback",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "autoModeFlagForProvider",
+      "file": "src/shared/agentProvider.ts",
+      "line": 417,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "argsWithAutoModeFlag",
+      "file": "src/shared/agentProvider.ts",
+      "line": 429,
+      "params": [
+        {
+          "name": "args",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "autoMode",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "hasAutoModeStance",
+      "file": "src/shared/agentProvider.ts",
+      "line": 440,
+      "params": [
+        {
+          "name": "args",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "nonInteractiveEnvForProvider",
+      "file": "src/shared/agentProvider.ts",
+      "line": 449,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Record<string, string>",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "commandGroupsForProvider",
+      "file": "src/shared/agentProvider.ts",
+      "line": 454,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "CmdGroup[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "installInfoForProvider",
+      "file": "src/shared/agentProvider.ts",
+      "line": 470,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "(| 'claude'\n  | 'codex'\n  | 'gemini'\n  | 'opencode'\n  | 'custom')",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "platform",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "ProviderInstallInfo",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isDurableRole",
+      "file": "src/shared/agentRole.ts",
+      "line": 12,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string | undefined | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "preferredAgentRole",
+      "file": "src/shared/agentRole.ts",
+      "line": 23,
+      "params": [
+        {
+          "name": "candidate",
+          "ts_type": "string | undefined | null",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "fallback",
+          "ts_type": "string | undefined | null",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "isGod",
+          "ts_type": "boolean",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "roleForHiveSpawn",
+      "file": "src/shared/agentRole.ts",
+      "line": 39,
+      "params": [
+        {
+          "name": "agent",
+          "ts_type": "{\n  description?: string;\n  isGod?: boolean;\n  isAssistant?: boolean;\n}",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "selectBroadcastTargets",
+      "file": "src/shared/broadcast.ts",
+      "line": 36,
+      "params": [
+        {
+          "name": "agents",
+          "ts_type": "Record<string, BroadcastCandidate | undefined>",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "fromId",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "codexRemoteAliasPath",
+      "file": "src/shared/codexRemote.ts",
+      "line": 24,
+      "params": [
+        {
+          "name": "realHome",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "agentId",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "tempRoot",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "codexRemoteSocketFits",
+      "file": "src/shared/codexRemote.ts",
+      "line": 37,
+      "params": [
+        {
+          "name": "shortHome",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "codexRemoteEndpoint",
+      "file": "src/shared/codexRemote.ts",
+      "line": 41,
+      "params": [
+        {
+          "name": "shortHome",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "withCodexRemoteArgs",
+      "file": "src/shared/codexRemote.ts",
+      "line": 46,
+      "params": [
+        {
+          "name": "args",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "endpoint",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "tokenizeCommand",
+      "file": "src/shared/commandLine.ts",
+      "line": 11,
+      "params": [
+        {
+          "name": "command",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "planOpFor",
+      "file": "src/shared/conversation.ts",
+      "line": 40,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "input",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| { op: 'replace'; steps: PlanStep[] }\n  | { op: 'create'; title: string; activeForm?: string }\n  | { op: 'update'; taskId: string; status?: ('pending' | 'in_progress' | 'completed') | 'deleted'; title?: string; activeForm?: string }) | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "derivePlan",
+      "file": "src/shared/conversation.ts",
+      "line": 74,
+      "params": [
+        {
+          "name": "entries",
+          "ts_type": "readonly (| Exclude<(| { kind: 'user'; id: string; ts?: string; text: string; images?: number }\n  | { kind: 'assistant'; id: string; ts?: string; text: string }\n  | { kind: 'thinking'; id: string; ts?: string; text: string }\n  | { kind: 'tool'; id: string; ts?: string; name: string; summary: string; input: string; targets?: string[]; plan?: (| { op: 'replace'; steps: PlanStep[] }\n  | { op: 'create'; title: string; activeForm?: string }\n  | { op: 'update'; taskId: string; status?: ('pending' | 'in_progress' | 'completed') | 'deleted'; title?: string; activeForm?: string }) }\n  | { kind: 'toolResult'; toolUseId: string; text: string; isError: boolean }\n  | { kind: 'event'; id: string; ts?: string; text: string }), { kind: 'tool' } | { kind: 'toolResult' }>\n  | {\n      kind: 'tool'; id: string; ts?: string; name: string; summary: string; input: string;\n      targets?: string[]; plan?: (| { op: 'replace'; steps: PlanStep[] }\n  | { op: 'create'; title: string; activeForm?: string }\n  | { op: 'update'; taskId: string; status?: ('pending' | 'in_progress' | 'completed') | 'deleted'; title?: string; activeForm?: string }); result?: string; isError?: boolean;\n    })[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "PlanStep[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "summarizeToolInput",
+      "file": "src/shared/conversation.ts",
+      "line": 123,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "input",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "toolTargets",
+      "file": "src/shared/conversation.ts",
+      "line": 138,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "input",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "cleanUserText",
+      "file": "src/shared/conversation.ts",
+      "line": 211,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseTranscriptRecord",
+      "file": "src/shared/conversation.ts",
+      "line": 242,
+      "params": [
+        {
+          "name": "rec",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| { kind: 'user'; id: string; ts?: string; text: string; images?: number }\n  | { kind: 'assistant'; id: string; ts?: string; text: string }\n  | { kind: 'thinking'; id: string; ts?: string; text: string }\n  | { kind: 'tool'; id: string; ts?: string; name: string; summary: string; input: string; targets?: string[]; plan?: (| { op: 'replace'; steps: PlanStep[] }\n  | { op: 'create'; title: string; activeForm?: string }\n  | { op: 'update'; taskId: string; status?: ('pending' | 'in_progress' | 'completed') | 'deleted'; title?: string; activeForm?: string }) }\n  | { kind: 'toolResult'; toolUseId: string; text: string; isError: boolean }\n  | { kind: 'event'; id: string; ts?: string; text: string })[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseTranscriptChunk",
+      "file": "src/shared/conversation.ts",
+      "line": 314,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| { kind: 'user'; id: string; ts?: string; text: string; images?: number }\n  | { kind: 'assistant'; id: string; ts?: string; text: string }\n  | { kind: 'thinking'; id: string; ts?: string; text: string }\n  | { kind: 'tool'; id: string; ts?: string; name: string; summary: string; input: string; targets?: string[]; plan?: (| { op: 'replace'; steps: PlanStep[] }\n  | { op: 'create'; title: string; activeForm?: string }\n  | { op: 'update'; taskId: string; status?: ('pending' | 'in_progress' | 'completed') | 'deleted'; title?: string; activeForm?: string }) }\n  | { kind: 'toolResult'; toolUseId: string; text: string; isError: boolean }\n  | { kind: 'event'; id: string; ts?: string; text: string })[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "foldConversation",
+      "file": "src/shared/conversation.ts",
+      "line": 327,
+      "params": [
+        {
+          "name": "prev",
+          "ts_type": "readonly (| Exclude<(| { kind: 'user'; id: string; ts?: string; text: string; images?: number }\n  | { kind: 'assistant'; id: string; ts?: string; text: string }\n  | { kind: 'thinking'; id: string; ts?: string; text: string }\n  | { kind: 'tool'; id: string; ts?: string; name: string; summary: string; input: string; targets?: string[]; plan?: (| { op: 'replace'; steps: PlanStep[] }\n  | { op: 'create'; title: string; activeForm?: string }\n  | { op: 'update'; taskId: string; status?: ('pending' | 'in_progress' | 'completed') | 'deleted'; title?: string; activeForm?: string }) }\n  | { kind: 'toolResult'; toolUseId: string; text: string; isError: boolean }\n  | { kind: 'event'; id: string; ts?: string; text: string }), { kind: 'tool' } | { kind: 'toolResult' }>\n  | {\n      kind: 'tool'; id: string; ts?: string; name: string; summary: string; input: string;\n      targets?: string[]; plan?: (| { op: 'replace'; steps: PlanStep[] }\n  | { op: 'create'; title: string; activeForm?: string }\n  | { op: 'update'; taskId: string; status?: ('pending' | 'in_progress' | 'completed') | 'deleted'; title?: string; activeForm?: string }); result?: string; isError?: boolean;\n    })[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "items",
+          "ts_type": "readonly (| { kind: 'user'; id: string; ts?: string; text: string; images?: number }\n  | { kind: 'assistant'; id: string; ts?: string; text: string }\n  | { kind: 'thinking'; id: string; ts?: string; text: string }\n  | { kind: 'tool'; id: string; ts?: string; name: string; summary: string; input: string; targets?: string[]; plan?: (| { op: 'replace'; steps: PlanStep[] }\n  | { op: 'create'; title: string; activeForm?: string }\n  | { op: 'update'; taskId: string; status?: ('pending' | 'in_progress' | 'completed') | 'deleted'; title?: string; activeForm?: string }) }\n  | { kind: 'toolResult'; toolUseId: string; text: string; isError: boolean }\n  | { kind: 'event'; id: string; ts?: string; text: string })[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| Exclude<(| { kind: 'user'; id: string; ts?: string; text: string; images?: number }\n  | { kind: 'assistant'; id: string; ts?: string; text: string }\n  | { kind: 'thinking'; id: string; ts?: string; text: string }\n  | { kind: 'tool'; id: string; ts?: string; name: string; summary: string; input: string; targets?: string[]; plan?: (| { op: 'replace'; steps: PlanStep[] }\n  | { op: 'create'; title: string; activeForm?: string }\n  | { op: 'update'; taskId: string; status?: ('pending' | 'in_progress' | 'completed') | 'deleted'; title?: string; activeForm?: string }) }\n  | { kind: 'toolResult'; toolUseId: string; text: string; isError: boolean }\n  | { kind: 'event'; id: string; ts?: string; text: string }), { kind: 'tool' } | { kind: 'toolResult' }>\n  | {\n      kind: 'tool'; id: string; ts?: string; name: string; summary: string; input: string;\n      targets?: string[]; plan?: (| { op: 'replace'; steps: PlanStep[] }\n  | { op: 'create'; title: string; activeForm?: string }\n  | { op: 'update'; taskId: string; status?: ('pending' | 'in_progress' | 'completed') | 'deleted'; title?: string; activeForm?: string }); result?: string; isError?: boolean;\n    })[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "findAgentMentions",
+      "file": "src/shared/conversation.ts",
+      "line": 350,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "agents",
+          "ts_type": "readonly ({ id: string; name: string })[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "selfId",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "({ id: string; name: string })[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isEffortLevel",
+      "file": "src/shared/effort.ts",
+      "line": 14,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "v is typeof EFFORT_LEVELS[number]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "effortLevelsFor",
+      "file": "src/shared/effort.ts",
+      "line": 19,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "readonly typeof EFFORT_LEVELS[number][]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "effortFor",
+      "file": "src/shared/effort.ts",
+      "line": 27,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "effort",
+          "ts_type": "typeof EFFORT_LEVELS[number] | undefined",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "typeof EFFORT_LEVELS[number] | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "effortArg",
+      "file": "src/shared/effort.ts",
+      "line": 35,
+      "params": [
+        {
+          "name": "provider",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "effort",
+          "ts_type": "typeof EFFORT_LEVELS[number] | undefined",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "resolveGodName",
+      "file": "src/shared/godIdentity.ts",
+      "line": 17,
+      "params": [
+        {
+          "name": "persistedName",
+          "ts_type": "string | undefined | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isSafeRelPath",
+      "file": "src/shared/hire.ts",
+      "line": 184,
+      "params": [
+        {
+          "name": "p",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "validateHireManifest",
+      "file": "src/shared/hire.ts",
+      "line": 206,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "HireValidation",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "inboxNudgeText",
+      "file": "src/shared/hiveNudge.ts",
+      "line": 44,
+      "params": [
+        {
+          "name": "ids",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isInboxNudge",
+      "file": "src/shared/hiveNudge.ts",
+      "line": 56,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseInboxNudge",
+      "file": "src/shared/hiveNudge.ts",
+      "line": 66,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string[] | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "validateHookEvent",
+      "file": "src/shared/hookEvents.ts",
+      "line": 15,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "value is HookEvent",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "extensionOf",
+      "file": "src/shared/imageTypes.ts",
+      "line": 44,
+      "params": [
+        {
+          "name": "p",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "imageMimeForPath",
+      "file": "src/shared/imageTypes.ts",
+      "line": 54,
+      "params": [
+        {
+          "name": "p",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isImagePath",
+      "file": "src/shared/imageTypes.ts",
+      "line": 59,
+      "params": [
+        {
+          "name": "p",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isSvgPath",
+      "file": "src/shared/imageTypes.ts",
+      "line": 70,
+      "params": [
+        {
+          "name": "p",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "formatImageBytes",
+      "file": "src/shared/imageTypes.ts",
+      "line": 75,
+      "params": [
+        {
+          "name": "n",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "mcpCatalogEntry",
+      "file": "src/shared/mcpCatalog.ts",
+      "line": 156,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "McpCatalogEntry | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isSafeReadonlyMcp",
+      "file": "src/shared/mcpCatalog.ts",
+      "line": 162,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "defaultMcpDefaults",
+      "file": "src/shared/mcpCatalog.ts",
+      "line": 168,
+      "params": [],
+      "returns": "Record<string, { enabled: boolean }>",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "ptyIdFor",
+      "file": "src/shared/ptyIds.ts",
+      "line": 5,
+      "params": [
+        {
+          "name": "key",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "agentId",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isPtyIdOfHive",
+      "file": "src/shared/ptyIds.ts",
+      "line": 10,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "key",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "godPtyIdFor",
+      "file": "src/shared/ptyIds.ts",
+      "line": 15,
+      "params": [
+        {
+          "name": "key",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isGodPtyId",
+      "file": "src/shared/ptyIds.ts",
+      "line": 22,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "tabLabel",
+      "file": "src/shared/tabs.ts",
+      "line": 8,
+      "params": [
+        {
+          "name": "repoRoot",
+          "ts_type": "string | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isOutside",
+      "file": "src/shared/tabs.ts",
+      "line": 15,
+      "params": [
+        {
+          "name": "p",
+          "ts_type": "{ x: number; y: number }",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "b",
+          "ts_type": "{ x: number; y: number; width: number; height: number }",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "mergeTaskLedger",
+      "file": "src/shared/taskLedger.ts",
+      "line": 53,
+      "params": [
+        {
+          "name": "existing",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "incoming",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "patchTaskInLedger",
+      "file": "src/shared/taskLedger.ts",
+      "line": 80,
+      "params": [
+        {
+          "name": "rawTasks",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "patch",
+          "ts_type": "Record<string, unknown>",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildTeamPrompt",
+      "file": "src/shared/teamPrompt.ts",
+      "line": 101,
+      "params": [
+        {
+          "name": "input",
+          "ts_type": "TeamPromptInput",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "buildAgentDraftPrompt",
+      "file": "src/shared/teamPrompt.ts",
+      "line": 167,
+      "params": [
+        {
+          "name": "input",
+          "ts_type": "AgentDraftInput",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseTeamResponse",
+      "file": "src/shared/teamPrompt.ts",
+      "line": 224,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "(| { kind: 'questions'; analysis: string; questions: string[] }\n  | { kind: 'agents'; agents: { manifest: HireManifest; why: string }[]; teamSummary?: string; invalid: { name?: string; errors: string[] }[] }\n  | { kind: 'error'; error: string })",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "resolveTerminalTheme",
+      "file": "src/shared/terminalTheme.ts",
+      "line": 10,
+      "params": [
+        {
+          "name": "configured",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "('light' | 'dark')",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "toolCatalog",
+      "file": "src/shared/toolCatalog.ts",
+      "line": 74,
+      "params": [],
+      "returns": "ToolSpec[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "setupPrompt",
+      "file": "src/shared/toolCatalog.ts",
+      "line": 113,
+      "params": [
+        {
+          "name": "missing",
+          "ts_type": "ToolStatus[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "normalizeWeekly",
+      "file": "src/shared/weeklySchedule.ts",
+      "line": 53,
+      "params": [
+        {
+          "name": "w",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "WeeklySchedule | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "formatMinute",
+      "file": "src/shared/weeklySchedule.ts",
+      "line": 68,
+      "params": [
+        {
+          "name": "minute",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "formatWeekly",
+      "file": "src/shared/weeklySchedule.ts",
+      "line": 75,
+      "params": [
+        {
+          "name": "w",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "nextWeeklyFireMs",
+      "file": "src/shared/weeklySchedule.ts",
+      "line": 98,
+      "params": [
+        {
+          "name": "w",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "nowMs",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "previousWeeklyFireMs",
+      "file": "src/shared/weeklySchedule.ts",
+      "line": 113,
+      "params": [
+        {
+          "name": "w",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "nowMs",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "weeklyDelayMs",
+      "file": "src/shared/weeklySchedule.ts",
+      "line": 136,
+      "params": [
+        {
+          "name": "w",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "nowMs",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "lastFiredAt",
+          "ts_type": "number",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "number | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "migrateLegacyProvider",
+      "file": "src/shared/agentProvider.ts",
+      "line": 349,
+      "reason": "generic over `T`: values of any shape, functions included"
+    },
+    {
+      "name": "pathTokenMatcher",
+      "file": "src/shared/terminalPaths.ts",
+      "line": 93,
+      "reason": "takes or returns a RegExp"
+    },
+    {
+      "name": "urlTokenMatcher",
+      "file": "src/shared/terminalPaths.ts",
+      "line": 117,
+      "reason": "takes or returns a RegExp"
+    }
+  ],
+  "end_state": "replace"
+}

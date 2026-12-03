@@ -7,8 +7,8 @@ on:
     branches: [main, 'release/**']
 
 jobs:
-  typecheck:
-    name: Typecheck
+  frontend:
+    name: Frontend (typecheck + tests)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,21 +18,33 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Typecheck (node + web)
+      - name: Typecheck
         run: npm run typecheck
       - name: Tests
         run: npm run test:focused
+      - name: Renderer build
+        run: npm run build:web
 
-  build:
-    name: Build
+  rust:
+    name: Rust (tests + clippy)
     runs-on: macos-latest
-    # Build exercises the native node-pty rebuild; allowed to fail without blocking.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/app -> target
+      # tauri::generate_context! embeds the renderer build: it must exist.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
+      - run: npm ci && npm run build:web
+      - name: Format
+        run: cargo fmt --manifest-path rust/app/Cargo.toml --check
+      - name: Tests
+        run: npm run test:rust
+      - name: Clippy
+        run: npm run lint:rust

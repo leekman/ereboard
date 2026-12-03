@@ -396,6 +396,16 @@ export function useHive(config: HarnessConfig | null): void {
         hive: { id: GOD_ID, name: godName, provider: godProvider, cwd: config.harnessHome!, isGod: true, role: 'orchestrator (god)' }
       });
       if (cancelled) { godSpawning.current = false; return; }
+      if (!res.ok && (res.error ?? '').includes('already exists')) {
+        // Another floor of this hive won the race (both saw no live god at restore):
+        // he runs, this floor only needs his card, as in the live-PTY branch above.
+        godSpawning.current = false;
+        if (!useStore.getState().agents.some((a) => a.id === GOD_ID)) {
+          useStore.getState().addAgent(buildGodAgent(config, godPty, godName, command, godProvider, godModel));
+        }
+        useStore.getState().setGodStatus('ready');
+        return;
+      }
       if (!res.ok) { godSpawning.current = false; useStore.getState().setGodStatus('failed'); return; }
       useStore.getState().addAgent(buildGodAgent(config, godPty, godName, command, godProvider, godModel));
       useStore.getState().setGodStatus('ready');

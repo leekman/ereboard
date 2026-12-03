@@ -14,7 +14,6 @@ import { KnownTeamCard } from '@/components/KnownTeamCard';
 import { scopeLabel, showsKnownTeams, type Subproject } from '@/components/scopeFlow';
 import { loadFloorScope } from '@/store/scopeActions';
 import { GodBooting } from '@/components/GodBooting';
-import { OnboardingWizard } from '@/components/OnboardingWizard';
 import { HivePicker } from '@/components/HivePicker';
 import { useOpenQuestionCount } from '@/components/ConversationView';
 import { FloorRepoPicker } from '@/components/FloorRepoPicker';
@@ -29,6 +28,7 @@ import { acquireTerminal, notifyThemeChangeAll } from '@/components/terminalPool
 import { FullscreenTerminal } from '@/components/FullscreenTerminal';
 import { TaskDetailOverlay } from '@/components/TaskDetailOverlay';
 import { IdePanel } from '@/ide/IdePanel';
+import { ZoomControl } from '@/components/ZoomControl';
 import brandLogo from '@brand/logo.png?url';
 
 // Injected at build time from package.json (see electron.vite.config.ts).
@@ -263,10 +263,6 @@ export function App() {
     return <div style={{ width: '100vw', height: '100vh', background: 'var(--cth-cream-100)' }} />;
   }
 
-  if (!config.onboardingComplete) {
-    return <OnboardingWizard onComplete={(next) => { setConfig(next); }} />;
-  }
-
   // One window = one repo, and the repo picks its harness: a window not bound
   // to a repo yet shows only the repo picker — no floor, no god boot. Choosing
   // a repo reloads the window onto that repo's floor, in the repo's hive.
@@ -396,6 +392,7 @@ export function App() {
         {/* v0.3.4: theme + fullscreen live HERE (top right), not buried in the
             terminal header — and the theme darkens the whole app, terminals
             included (design/theme.ts + tokens.css dark block). */}
+        <ZoomControl style={{ marginLeft: 'auto' }} />
         <button
           className="cth-titlebar-nodrag cth-tip"
           onClick={() => {
@@ -416,7 +413,6 @@ export function App() {
           data-tip={appThemeNow === 'dark' ? t('floor.lightTheme') : t('floor.darkTheme')}
           aria-label={t('floor.toggleTheme')}
           style={{
-            marginLeft: 'auto',
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
             width: 28, height: 28, padding: 0,
             background: 'var(--cth-paper-100)',

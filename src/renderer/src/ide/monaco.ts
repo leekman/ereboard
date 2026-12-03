@@ -1,14 +1,14 @@
 /**
- * Monaco bootstrap for the Electron renderer (electron-vite / Vite).
+ * Monaco bootstrap for the renderer (Vite, served to Tauri's webviews).
  *
- * Two things have to be true for Monaco to work in a bundled Electron app:
+ * Two things have to be true for Monaco to work in the bundled app:
  *
  *  1. Workers must be SELF-HOSTED, not fetched from a CDN. We import each
  *     language worker through Vite's `?worker` suffix, which emits a real
  *     bundled worker chunk and a constructor. `MonacoEnvironment.getWorker`
- *     hands Monaco the right one per language. This is the electron-vite-safe
+ *     hands Monaco the right one per language. This is the bundle-safe
  *     equivalent of the classic `getWorkerUrl` CDN dance — it works offline and
- *     inside the packaged `app.asar` because the worker URL is resolved by Vite
+ *     inside the packaged app because the worker URL is resolved by Vite
  *     at build time (relative `base: './'`).
  *
  *  2. `@monaco-editor/react` must use THIS bundled `monaco` instance rather than

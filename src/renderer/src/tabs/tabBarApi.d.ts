@@ -1,4 +1,4 @@
-import type { TabBarApi } from '../../../preload/tabs';
+import type { TabBarApi } from '../bridge/tabBar';
 
 declare global {
   interface Window {

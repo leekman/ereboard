@@ -9,7 +9,7 @@
  *
  * Writes, from one source:
  *   build/icon.svg                      design source of the app icon
- *   build/icon.png               1024   Linux, and the electron-builder base
+ *   build/icon.png               1024   Linux, and the source of the app icons
  *   build/icon.ico                      Windows, 16..256
  *   build/icon.icns                     macOS, 16..1024 (iconutil, macOS only)
  *   src/renderer/src/assets/brand/logo.png  512, square, no tile — in-app chrome

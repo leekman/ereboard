@@ -1,0 +1,157 @@
+{
+  "unit": "src/shared/",
+  "files": 36,
+  "fingerprint": "e2d915a78d38da2b",
+  "cases": 13812,
+  "cases_hash": "77b7d8f065e4c9f2",
+  "coverage": {
+    "lines": 2534,
+    "reached": 2527,
+    "files": [
+      {
+        "file": "src/shared/agentBranch.ts",
+        "lines": 8,
+        "reached": 8,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/agentProvider.ts",
+        "lines": 459,
+        "reached": 454,
+        "missed": "350-354"
+      },
+      {
+        "file": "src/shared/agentRole.ts",
+        "lines": 46,
+        "reached": 46,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/broadcast.ts",
+        "lines": 46,
+        "reached": 46,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/claudeCommands.ts",
+        "lines": 150,
+        "reached": 150,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/codexCommands.ts",
+        "lines": 67,
+        "reached": 67,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/codexRemote.ts",
+        "lines": 42,
+        "reached": 42,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/commandLine.ts",
+        "lines": 17,
+        "reached": 17,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/conversation.ts",
+        "lines": 343,
+        "reached": 343,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/effort.ts",
+        "lines": 34,
+        "reached": 34,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/godIdentity.ts",
+        "lines": 19,
+        "reached": 19,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/hire.ts",
+        "lines": 336,
+        "reached": 336,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/hiveNudge.ts",
+        "lines": 67,
+        "reached": 67,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/hookEvents.ts",
+        "lines": 25,
+        "reached": 25,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/imageTypes.ts",
+        "lines": 74,
+        "reached": 74,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/mcpCatalog.ts",
+        "lines": 165,
+        "reached": 165,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/ptyIds.ts",
+        "lines": 18,
+        "reached": 18,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/scopeLimits.ts",
+        "lines": 7,
+        "reached": 7,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/tabs.ts",
+        "lines": 17,
+        "reached": 17,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/taskLedger.ts",
+        "lines": 82,
+        "reached": 82,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/teamPrompt.ts",
+        "lines": 242,
+        "reached": 242,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/terminalTheme.ts",
+        "lines": 11,
+        "reached": 11,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/toolCatalog.ts",
+        "lines": 126,
+        "reached": 126,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/weeklySchedule.ts",
+        "lines": 133,
+        "reached": 131,
+        "missed": "108, 123"
+      }
+    ]
+  }
+}

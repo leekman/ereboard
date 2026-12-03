@@ -1,0 +1,890 @@
+import { contextBridge, ipcRenderer, webUtils, installFileDrops, platform, type IpcRendererEvent } from './electron';
+import { installDragRegions } from './dragRegion';
+import type { AgentProvider } from '@shared/agentProvider';
+import type { HireManifest } from '@shared/hire';
+import type { StorageScan, RemoveResult } from '@shared/worktreeStorage';
+import type { TeamPromptInput, TeamResponse } from '@shared/teamPrompt';
+export type { TeamPromptInput, TeamResponse } from '@shared/teamPrompt';
+export type { HireManifest } from '@shared/hire';
+/** A remembered team as main stores it (agents are the renderer's opaque PersistedAgent). */
+export interface SavedTeamInfo {
+  id: string; repoRoot: string; scope: string[]; summary: string; createdAt: string; usedAt: string;
+  agents: unknown[]; queues: Record<string, unknown[]>;
+}
+import type { ToolStatus } from '@shared/toolCatalog';
+export type { ToolStatus } from '@shared/toolCatalog';
+export type { ModelCatalog, CatalogModel } from '@shared/modelCatalogPayload';
+import type { HookEvent } from '@shared/hookEvents';
+import type { RawConversationItem } from '@shared/conversation';
+export type { HookEvent } from '@shared/hookEvents';
+import type { LocalSkill, CatalogSkill } from '@shared/skills';
+export type { LocalSkill, CatalogSkill } from '@shared/skills';
+import type {
+  ContextRule, ContextTriggerConfig
+} from '@shared/triggers';
+export type {
+  ContextRule, ContextTriggerConfig
+} from '@shared/triggers';
+
+// Injected at build time from package.json (see electron.vite.config.ts).
+declare const __APP_VERSION__: string;
+
+/** The renderer's roster as mirrored to `<harnessHome>/roster.json`. The agent
+ *  entries stay `unknown` here for the same reason main leaves them opaque: the
+ *  store owns that shape, and repeating it in the bridge would mean editing two
+ *  files every time an agent gains a field. */
+export interface RosterSnapshot {
+  version: 1;
+  savedAt: string;
+  agents: unknown[];
+  archived: unknown[];
+  restorable: unknown[];
+  queues: Record<string, unknown[]>;
+  selectedId: string | null;
+}
+
+export interface HiveAgentMeta {
+  id: string;
+  name: string;
+  /** Which CLI this agent runs on (claude/codex/gemini/opencode/custom); defaults claude. */
+  provider?: AgentProvider;
+  role?: string;
+  capabilities?: string[];
+  cwd: string;
+  isGod?: boolean;
+  /** The orchestrator's prep assistant — send-only; enriches prompts and forwards them. */
+  isAssistant?: boolean;
+}
+
+export interface HiveMessage {
+  id: string;
+  conversation: string;
+  in_reply_to: string | null;
+  from: string;
+  to: string;
+  act: 'request' | 'inform' | 'propose' | 'query' | 'agree' | 'refuse' | 'done';
+  subject: string;
+  body: string;
+  hops: number;
+  requires_reply: boolean;
+  needs_human: boolean;
+  created_at: string;
+}
+
+export interface HiveRegistry {
+  godId: string | null;
+  /** `archived` agents have had their terminal closed — retained + flagged, not
+   *  deleted; only live-PTY agents are 'active'. */
+  agents: Record<string, HiveAgentMeta & {
+    status: string;
+    lastSeen: number;
+    archived?: boolean;
+    sessionId?: string;
+  }>;
+}
+
+/** One question→answer exchange with the human, recorded ON the task card. */
+export interface HumanQA {
+  q: string;
+  a?: string;
+  askedAt?: string;
+  answeredAt?: string;
+  dismissedAt?: string;
+}
+
+/** A card on the task kanban, persisted to hive/tasks.json. */
+export interface HiveTask {
+  id: string;
+  title: string;
+  description?: string;
+  assignee?: string;
+  status: 'todo' | 'doing' | 'blocked' | 'done';
+  dependsOn: string[];
+  priority: number;
+  createdAt: string;
+  /** First-class human feedback: god appends {q}, the harness UI fills {a};
+   *  the full history stays on the card. */
+  humanQA?: HumanQA[];
+  /** Outcome summary of the card. */
+  result?: string;
+}
+
+/** A message the router just delivered, with its resolved recipient ids.
+ *  `needsHuman` is set when
+ *  the sender aimed at "human" (now routed to the god proxy) — cosmetic tint
+ *  only; there is no approval queue. */
+export interface HiveRouteEvent {
+  id: string;
+  from: string;
+  to: string;
+  act: 'request' | 'inform' | 'propose' | 'query' | 'agree' | 'refuse' | 'done';
+  subject: string;
+  targets: string[];
+  needsHuman: boolean;
+}
+
+/** A direct hive message addressed to a provider that cannot drain hive inbox.
+ *  The renderer turns this into a queued terminal work order for that agent. */
+export interface HiveTerminalHandoffEvent {
+  id: string;
+  from: string;
+  to: string;
+  act: 'request' | 'inform' | 'propose' | 'query' | 'agree' | 'refuse' | 'done';
+  subject: string;
+  body: string;
+  requiresReply: boolean;
+  createdAt: string;
+}
+
+export interface SpawnPtyOptions {
+  id: string;
+  cwd: string;
+  command: string;
+  /** Which CLI to spawn; usually inferred from `command` in the main process. */
+  provider?: AgentProvider;
+  args?: string[];
+  cols?: number;
+  rows?: number;
+  /** When present, the agent is provisioned in the hive at spawn. */
+  hive?: HiveAgentMeta;
+  /** When true (and cwd is a git repo), spawn the agent in its own git worktree. */
+  isolate?: boolean;
+  /** Relaunch of an agent whose worktree was removed: re-create it on its
+   *  surviving `agent/<id>` branch instead of a fresh one. */
+  reuseWorktree?: boolean;
+  /** When true, continue the agent's prior CLI session if one was recorded
+   *  (provider-aware: Claude/Gemini `--resume`, Codex `resume`). For
+   *  Claude the main process looks up the session id from the hive registry and
+   *  seeds its transcript into the cwd's project dir (#1 — restore on restart). */
+  resume?: boolean;
+  /** Fail before spawning when a requested resume cannot be attached. */
+  requireResume?: boolean;
+  /** Explicit Claude session id to resume (#2 — Add Agent "resume session"). The
+   *  main process seeds that session's `.jsonl` into the target cwd's project dir
+   *  (copying it from wherever it lives) and launches `claude --resume <id>`. */
+  resumeSessionId?: string;
+}
+
+export interface PtyExit { exitCode: number; signal?: number | undefined }
+
+/** A recurring auto-dispatched mission fired on an interval by the scheduler. */
+export interface ScheduledMission {
+  id: string;
+  label: string;
+  intervalMs: number;
+  to: string;
+  body: string;
+  enabled: boolean;
+  autoCompact?: boolean;
+  lastFiredAt?: number;
+  /** Mission flavor; 'heartbeat' (Lane A #1) is a context-aware adaptive beat. */
+  kind?: 'dispatch' | 'heartbeat' | 'compact';
+  /** Heartbeat only: floor-quiet threshold in ms. */
+  quietThresholdMs?: number;
+}
+
+export interface HarnessConfig {
+  onboardingComplete: boolean;
+  /** Onboarding audience ('technical' | 'non-technical'); drives onboarding copy.
+   *  Mirrors src/main/config.ts. */
+  audience?: 'technical' | 'non-technical';
+  harnessHome: string | null;
+  /** Recently-opened hive home folders (most-recent first). Mirrors src/main/config.ts. */
+  recentHives?: string[];
+  /** Settings → Storage: purge the safe worktrees two minutes after launch. Off when absent. */
+  autoPurgeWorktrees?: boolean;
+  registeredRepos: string[];
+  autoMode: boolean;
+  defaultCommand: string;
+  defaultModel?: string;
+  /** Which provider+model powers the GOD orchestrator ("Durin"). Default
+   *  'claude' / 'claude-opus-4-8'. Mirrors src/main/config.ts. */
+  godProvider?: AgentProvider;
+  godModel?: string;
+  /** Per-server consent for the default MCP bundle, keyed by catalog id. Mirrors
+   *  src/main/config.ts. */
+  mcpDefaults?: { [id: string]: { enabled: boolean } };
+  missions?: ScheduledMission[];
+  opsStandupSeeded?: boolean;
+  heartbeatSeeded?: boolean;
+  notifications?: boolean;
+  /** Opt-in strong keep-alive (prevent-display-sleep). Mirrors main + renderer
+   *  HarnessConfig so updateConfig({ strongKeepalive }) is typed across the bridge. */
+  strongKeepalive?: boolean;
+  autoDeliveryPausedAgents?: string[];
+  maxTurns?: number;
+  /** Terminal theme, mirrored into each agent's per-session Claude settings. */
+  terminalTheme?: 'light' | 'dark';
+}
+
+export interface DirEntry {
+  name: string;
+  isDir: boolean;
+  size: number;
+  mtime: number;
+}
+
+export interface GitCommit {
+  sha: string;
+  shortSha: string;
+  parents: string[];
+  subject: string;
+  author: string;
+  time: number;
+  refs: string[];
+}
+export interface GitStatusEntry { path: string; index: string; worktree: string }
+export interface GitStatus { staged: GitStatusEntry[]; unstaged: GitStatusEntry[]; untracked: string[] }
+/** A single file's two sides for a working-tree-vs-HEAD diff (see main git.getDiff). */
+export interface GitDiff {
+  ok: true;
+  path: string;
+  relPath: string;
+  head: string;
+  working: string;
+  headExists: boolean;
+  workingExists: boolean;
+  isBinary: boolean;
+}
+
+/** v0.3.4 git visualization — mirrors src/main/git.ts GitCommit / GitCommitFile. */
+export interface GitCommitRow {
+  sha: string;
+  shortSha: string;
+  parents: string[];
+  subject: string;
+  author: string;
+  time: number;
+  refs: string[];
+}
+export interface GitFileChange {
+  path: string;
+  status: string;
+  oldPath?: string;
+}
+
+/** Power-resume signal (mirrors the emitter in src/main). Fired after the Mac
+ *  wakes from sleep / unlocks: `dead` lists PTY ids that were live before sleep
+ *  but emitted nothing after resume (wedged terminals); `total` is how many were
+ *  checked. The renderer auto-respawns exactly the `dead` ids. */
+export interface PowerResumeEvent {
+  reason: string;
+  awayMs: number | null;
+  dead: string[];
+  total: number;
+}
+
+/** Closing-time progress event (mirrors src/main/closingTime.ts). */
+export interface ClosingTimeEvent {
+  phase: 'started' | 'progress' | 'complete' | 'timeout' | 'cancelled';
+  /** Workers that have ACKed so far / total workers being waited on. */
+  acked: number;
+  total: number;
+}
+
+/** Per-agent operator-control state (#7C.1–7C.3). */
+export interface AgentControlSnapshot {
+  paused: boolean;
+  halted: boolean;
+  autoDeliveryPaused: boolean;
+  pendingSteers: number;
+}
+
+/** A GitHub issue, normalized for the renderer (labels/assignees flattened to names). */
+export interface GHIssue {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  labels: string[];
+  assignees: string[];
+}
+
+/** One live god-triggered ephemeral worker, as shown in the Workers tab. */
+export interface WorkerSnapshot {
+  workerId: string;
+  reqId: string;
+  name: string;
+  baseBranch: string;
+  spawnedAt: number;
+  ageMs: number;
+  idleMs: number | null;        // null = PTY already gone
+  releasing: boolean;
+  status: 'releasing' | 'working';
+}
+/** A worker worktree preserved at teardown, awaiting integration + GC. */
+export interface PreservedWorktreeSnapshot {
+  workerId: string;
+  wtPath: string;
+  baseBranch: string;
+  preservedAt: number;
+}
+
+const api = {
+  version: __APP_VERSION__,
+
+  // ─── PTY ─────────────────────────────────────────────────────────────────
+  /** `cwd` in the result is the TILDE-EXPANDED absolute path main actually spawned
+   *  into — the renderer stores that, not the raw `~/…` the user typed. */
+  spawnPty: (opts: SpawnPtyOptions): Promise<{ ok: boolean; error?: string; cwd?: string; worktreePath?: string; resumeNotFound?: boolean; resumed?: boolean; seedPrompt?: string }> =>
+    ipcRenderer.invoke('pty:spawn', opts),
+  writePty: (id: string, data: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('pty:write', id, data),
+  resizePty: (id: string, cols: number, rows: number): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('pty:resize', id, cols, rows),
+  redrawPty: (id: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('pty:redraw', id),
+  killPty: (id: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('pty:kill', id),
+  /** Met un agent de côté (garde le worktree, n'archive pas côté renderer) :
+   *  peut être appelé avant ou après `parkAgents`. */
+  parkPty: (id: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('pty:park', id),
+  listPtys: (): Promise<Array<{
+    id: string;
+    cwd: string;
+    command: string;
+    pid: number;
+    lastOutputAt: number;
+    hasOutput: boolean;
+  }>> =>
+    ipcRenderer.invoke('pty:list'),
+  /** Resolve a Claude session id to the cwd it originally ran in (Add Agent
+   *  resume auto-fill), or null if the id is invalid/unknown. */
+  resolveSessionCwd: (sessionId: string): Promise<string | null> =>
+    ipcRenderer.invoke('session:resolveCwd', sessionId),
+  onPtyData: (id: string, cb: (data: string) => void): (() => void) => {
+    const channel = `pty:data:${id}`;
+    const listener = (_e: IpcRendererEvent, data: string) => cb(data);
+    ipcRenderer.on(channel, listener);
+    return () => ipcRenderer.removeListener(channel, listener);
+  },
+  onPtyExit: (id: string, cb: (info: PtyExit) => void): (() => void) => {
+    const channel = `pty:exit:${id}`;
+    const listener = (_e: IpcRendererEvent, info: PtyExit) => cb(info);
+    ipcRenderer.on(channel, listener);
+    return () => ipcRenderer.removeListener(channel, listener);
+  },
+  /** Fires when an agent is auto restart-and-continued into this SAME pty after a
+   *  first-time engine-CLI install. The terminal should re-arm in place (clear the
+   *  "process exited" line + re-enable input) so the relaunched CLI paints clean. */
+  onPtyRelaunch: (id: string, cb: () => void): (() => void) => {
+    const channel = `pty:relaunch:${id}`;
+    const listener = () => cb();
+    ipcRenderer.on(channel, listener);
+    return () => ipcRenderer.removeListener(channel, listener);
+  },
+
+  // ─── Dialog ──────────────────────────────────────────────────────────────
+  chooseFolder: (): Promise<{ ok: true; path: string } | { ok: false; error: string }> =>
+    ipcRenderer.invoke('dialog:chooseFolder'),
+
+  // ─── Terminal.app ────────────────────────────────────────────────────────
+  openTerminalAt: (cwd: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('terminal:openAtFolder', cwd),
+
+  // ─── Clipboard ─────────────────────────────────────────────────────────────
+  copyToClipboard: (text: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('app:copyToClipboard', text),
+  /** Read the system clipboard as plain text ('' when empty/unreadable). */
+  readClipboard: (): Promise<string> =>
+    ipcRenderer.invoke('app:readClipboard'),
+  /** Clipboard text, read SYNCHRONOUSLY. Only for the terminal's paste shortcut,
+   *  where an async read loses a race against dictation tools that restore the
+   *  previous clipboard right after sending the paste key.
+   *
+   *  TRADEOFF, stated plainly because sendSync blocks the renderer until main
+   *  answers: this app has a history of main-thread stalls (iCloud-evicted files
+   *  wedging a spawnSync git call), and during such a stall this call freezes the
+   *  paste keystroke rather than merely delaying it. Accepted because a clipboard
+   *  read is a memory lookup with no I/O, and because the async alternative is
+   *  measurably WRONG — it pastes the user's previous clipboard. Do not reach for
+   *  sendSync elsewhere on this reasoning; it is justified by the race, not by
+   *  convenience. */
+  readClipboardSync: (): string => {
+    try { return ipcRenderer.sendSync('app:readClipboardSync') ?? ''; } catch { return ''; }
+  },
+
+  // ─── Config ──────────────────────────────────────────────────────────────
+  getConfig: (): Promise<HarnessConfig> =>
+    ipcRenderer.invoke('config:get'),
+  updateConfig: (patch: Partial<HarnessConfig>): Promise<HarnessConfig> =>
+    ipcRenderer.invoke('config:update', patch),
+  ensureHarnessHome: (path: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('config:ensureHome', path),
+  /** Move THIS floor's hive to another folder (every floor and repo of that
+   *  hive follows; other hives are untouched). 'move' copies the existing hive
+   *  into the new folder (old kept as a safety net); 'fresh' just
+   *  re-points and bootstraps an empty home. On success the hive's floors
+   *  reload (this one included); on failure returns { ok: false, error }. */
+  changeHome: (newHome: string, mode: 'move' | 'fresh'): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('config:changeHome', { newHome, mode }),
+
+  // ─── Filesystem (sandboxed to cwd) ───────────────────────────────────────
+  listDir: (root: string, rel: string): Promise<
+    { ok: true; entries: DirEntry[]; path: string } | { ok: false; error: string }
+  > => ipcRenderer.invoke('fs:listDir', root, rel),
+  readFile: (root: string, rel: string): Promise<
+    { ok: true; content: string; path: string; size: number } | { ok: false; error: string }
+  > => ipcRenderer.invoke('fs:readFile', root, rel),
+  /** Raw bytes for files `readFile` refuses (images). The renderer has no way to
+   *  load them off disk — the CSP allows no `file:` source and no file protocol
+   *  is registered — so images travel as bytes and become a `blob:` URL in the
+   *  renderer, which `img-src` already permits. Root-confined and size-capped in
+   *  the main process; `mime` is derived from the extension. */
+  readBinary: (root: string, rel: string): Promise<
+    // `Uint8Array<ArrayBuffer>`, not the bare alias: structured clone always
+    // hands the renderer a view over a plain ArrayBuffer, and saying so is what
+    // lets the value go straight into `new Blob([...])` — the default
+    // `ArrayBufferLike` admits SharedArrayBuffer, which BlobPart rejects.
+    { ok: true; bytes: Uint8Array<ArrayBuffer>; mime: string; path: string; size: number }
+    | { ok: false; error: string }
+  > => ipcRenderer.invoke('fs:readBinary', root, rel),
+  writeFile: (root: string, rel: string, content: string): Promise<
+    { ok: true; path: string } | { ok: false; error: string }
+  > => ipcRenderer.invoke('fs:writeFile', root, rel, content),
+  /** v0.3.4: existence check for an absolute path (expands ~) — backs the
+   *  terminal ⌘-click markdown flow. Metadata only, never contents. */
+  statAbs: (p: string): Promise<{ exists: boolean; isFile: boolean; path: string }> =>
+    ipcRenderer.invoke('fs:statAbs', p),
+  /** Show a path in the OS file browser (Finder / Explorer / the Linux default).
+   *  Backs ⌘-click on a terminal path we have no viewer for. Reveals only — main
+   *  never launches a file's default application, because the path came from
+   *  agent output. */
+  revealPath: (p: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('fs:revealPath', p),
+
+  // ─── Git ─────────────────────────────────────────────────────────────────
+  gitIsRepo: (cwd: string): Promise<boolean> => ipcRenderer.invoke('git:isRepo', cwd),
+  /** Absolute path of the MAIN working tree `cwd` belongs to — a linked worktree
+   *  resolves to the original repo, not to itself. null when not a git repo. */
+  gitMainRepo: (cwd: string): Promise<string | null> => ipcRenderer.invoke('git:mainRepo', cwd),
+  gitBranch: (cwd: string) =>
+    ipcRenderer.invoke('git:branch', cwd) as Promise<{ current: string | null; detached: boolean } | { error: string }>,
+  gitStatus: (cwd: string) =>
+    ipcRenderer.invoke('git:status', cwd) as Promise<GitStatus | { error: string }>,
+  gitBranches: (cwd: string) =>
+    ipcRenderer.invoke('git:branches', cwd) as Promise<{ local: string[]; remote: string[]; current: string | null } | { error: string }>,
+  /** Diff one repo-root-relative file: its HEAD content vs its working-tree content.
+   *  Path-validated main-side against `cwd`; the renderer only ever gets the two
+   *  text sides. Backs the IDE's git-diff (Monaco DiffEditor) view. */
+  gitDiff: (cwd: string, relPath: string) =>
+    ipcRenderer.invoke('git:diff', cwd, relPath) as Promise<GitDiff | { ok: false; error: string }>,
+  // ── v0.3.4: history / compare / checkout (git visualization) ──
+  gitLogGraph: (cwd: string, n: number, skip?: number) =>
+    ipcRenderer.invoke('git:logGraph', cwd, n, skip ?? 0) as Promise<GitCommitRow[] | { error: string }>,
+  gitCommitFiles: (cwd: string, sha: string) =>
+    ipcRenderer.invoke('git:commitFiles', cwd, sha) as Promise<GitFileChange[] | { error: string }>,
+  gitShowFile: (cwd: string, rev: string, relPath: string) =>
+    ipcRenderer.invoke('git:showFile', cwd, rev, relPath) as Promise<
+      { ok: true; exists: boolean; isBinary: boolean; content: string } | { ok: false; error: string }
+    >,
+  gitCompareRefs: (cwd: string, base: string, head: string, mode?: 'two' | 'three') =>
+    ipcRenderer.invoke('git:compareRefs', cwd, base, head, mode ?? 'three') as Promise<
+      { ahead: number; behind: number; mergeBase: string | null; files: GitFileChange[] } | { error: string }
+    >,
+  /** Settings → Storage: every harness's weight and its worktrees' state. */
+  storageScan: () =>
+    ipcRenderer.invoke('storage:scan') as Promise<StorageScan | { error: string }>,
+  /** Remove worktrees; `confirmed` lists the at-risk ones the user accepted. */
+  storageRemove: (paths: string[], confirmed: string[]) =>
+    ipcRenderer.invoke('storage:remove', paths, confirmed) as Promise<RemoveResult | { error: string }>,
+  /** The last startup purge of this session, or null if none ran. */
+  storageLastAutoPurge: () =>
+    ipcRenderer.invoke('storage:lastAutoPurge') as Promise<{ at: number; count: number; freedBytes: number } | null>,
+  gitCheckout: (cwd: string, ref: string, detach?: boolean) =>
+    ipcRenderer.invoke('git:checkout', cwd, ref, detach === true) as Promise<
+      { ok: true; detached: boolean } | { ok: false; error: string }
+    >,
+
+  // ─── Hive (multi-agent coordination) ─────────────────────────────────────
+  hiveRegistry: (): Promise<HiveRegistry> => ipcRenderer.invoke('hive:registry'),
+  /** Persist a hire/job role to hive registry.json + identity.md (no respawn). */
+  hivePatchAgentRole: (id: string, role: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('hive:patchAgentRole', id, role),
+  /** Rename an agent's display name. Its id, hive directory, and PTY are unchanged. */
+  hiveRenameAgent: (id: string, name: string): Promise<{ ok: boolean; name?: string; error?: string }> =>
+    ipcRenderer.invoke('hive:renameAgent', id, name),
+  /** Put an agent on hold (the human has them 1:1) or take it off. Held agents
+   *  keep running; the orchestrator is told to stop routing work to them. */
+  hiveSetAgentHold: (id: string, hold: boolean): Promise<{ ok: boolean; onHold?: boolean; error?: string }> =>
+    ipcRenderer.invoke('hive:setAgentHold', id, hold),
+  hiveTasks: (): Promise<unknown> => ipcRenderer.invoke('hive:tasks'),
+  hiveMemory: (id: string): Promise<string> => ipcRenderer.invoke('hive:memory', id),
+  hiveInbox: (id: string): Promise<HiveMessage[]> => ipcRenderer.invoke('hive:inbox', id),
+  /** Messages of an agent's inbox by id, pending or already filed under .done. */
+  hiveInboxMessages: (id: string, ids: string[]): Promise<HiveMessage[]> =>
+    ipcRenderer.invoke('hive:inboxMessages', id, ids),
+
+  // ─── Ephemeral workers (P4 — god-triggered isolated workers) ───────────
+  /** Live ephemeral workers + worktrees preserved awaiting integration/GC. */
+  listWorkers: (): Promise<{ live: WorkerSnapshot[]; preserved: PreservedWorktreeSnapshot[]; maxWorkers: number }> =>
+    ipcRenderer.invoke('workers:list'),
+  /** Manually stop a live ephemeral worker (safety-gated teardown; work preserved). */
+  stopWorker: (workerId: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('workers:stop', workerId),
+
+  // ─── Setup + skills ──────────────────────────────────────────────────────
+  /** Which external tools (git, each agent engine) are actually
+   *  present on this machine, with a platform-resolved install command each. */
+  toolsStatus: (): Promise<ToolStatus[]> => ipcRenderer.invoke('tools:status'),
+  /** Skills already installed for the coding agents on this machine. */
+  skillsLocal: (cwd?: string): Promise<LocalSkill[]> => ipcRenderer.invoke('skills:local', cwd),
+  /** The browsable skills catalog (cached; `force` re-fetches). */
+  skillsCatalog: (force?: boolean): Promise<{
+    skills: CatalogSkill[]; fetchedAt: number; stale: boolean; error?: string;
+  }> => ipcRenderer.invoke('skills:catalog', force),
+  /** Install a catalog skill into ~/.claude/skills. `unsupported` distinguishes
+   *  "there is no downloadable source" from "the download failed". */
+  skillsInstall: (url: string, name: string): Promise<
+    { ok: true; path: string } | { ok: false; error: string; unsupported?: boolean }
+  > => ipcRenderer.invoke('skills:install', url, name),
+  /** Delete an installed skill. Main refuses any path outside a skills root. */
+  skillsUninstall: (path: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('skills:uninstall', path),
+  /** Show a skill's folder in the OS file manager. */
+  skillsReveal: (path: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('skills:reveal', path),
+  // ─── Composer attachments (images + files, sent to agents by PATH) ─────────
+  /** Open an OS picker for images/files; returns chosen absolute paths + names. */
+  attachFiles: (): Promise<
+    { ok: true; files: { path: string; name: string }[] } | { ok: false; error: string }
+  > => ipcRenderer.invoke('dialog:attachFiles'),
+  /** Resolve a dropped File's absolute path (Electron 32 removed File.path). */
+  pathForFile: (file: File): string => webUtils.getPathForFile(file),
+  /** Write the current clipboard image to a temp PNG and return its path (paste-to-attach). */
+  saveClipboardImage: (): Promise<
+    { ok: true; file: { path: string; name: string } } | { ok: false; error: string }
+  > => ipcRenderer.invoke('clipboard:saveImage'),
+  hiveSend: (msg: Partial<HiveMessage>, from?: string): Promise<{ ok: boolean; error?: string; message?: HiveMessage }> =>
+    ipcRenderer.invoke('hive:send', msg, from),
+
+  onHiveHookEvent: (
+    cb: (e: HookEvent) => void
+  ): (() => void) => {
+    const listener = (_e: IpcRendererEvent, payload: HookEvent) => cb(payload);
+    ipcRenderer.on('hive:hookEvent', listener);
+    return () => ipcRenderer.removeListener('hive:hookEvent', listener);
+  },
+  /** Push-based context accounting from the status line: live tokens + the
+   *  session's EXACT context-window size. Same pattern as onHiveHookEvent. */
+  onHiveContextUpdate: (
+    cb: (e: { agentId: string; tokens: number; limit: number }) => void
+  ): (() => void) => {
+    const listener = (_e: IpcRendererEvent, payload: { agentId: string; tokens: number; limit: number }) => cb(payload);
+    ipcRenderer.on('hive:contextUpdate', listener);
+    return () => ipcRenderer.removeListener('hive:contextUpdate', listener);
+  },
+  onHiveMessage: (cb: (e: HiveRouteEvent) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, payload: HiveRouteEvent) => cb(payload);
+    ipcRenderer.on('hive:message', listener);
+    return () => ipcRenderer.removeListener('hive:message', listener);
+  },
+  /** A MAIN-initiated agent spawn (e.g. a god-hired worker) — the renderer adds
+   *  the floor card from this descriptor since it didn't initiate the hire itself. */
+  onHiveAgentSpawned: (
+    cb: (rec: {
+      id: string; /** Hive-qualified PTY id (defaults to `id` for older senders). */ ptyId?: string; name: string; provider?: string; cwd: string;
+      command?: string; role?: string; worktreePath?: string;
+      accent?: string;
+      /** A god-hired ephemeral worker (main's liveWorkers). */
+      ephemeral?: boolean;
+    }) => void
+  ): (() => void) => {
+    const listener = (_e: IpcRendererEvent, payload: Parameters<typeof cb>[0]) => cb(payload);
+    ipcRenderer.on('hive:agentSpawned', listener);
+    return () => ipcRenderer.removeListener('hive:agentSpawned', listener);
+  },
+  /** A MAIN-initiated agent kill/archive (e.g. a god-released worker) — the renderer
+   *  archives the floor card since it didn't initiate the kill itself. */
+  onHiveAgentArchived: (cb: (e: { id: string }) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, payload: { id: string }) => cb(payload);
+    ipcRenderer.on('hive:agentArchived', listener);
+    return () => ipcRenderer.removeListener('hive:agentArchived', listener);
+  },
+  /** Register a listener for terminal work-order handoffs (#53) — hive mail to a
+   *  hookless provider that can't drain an inbox; the renderer types it into the
+   *  agent's REPL as a work order. */
+  onHiveTerminalHandoff: (cb: (e: HiveTerminalHandoffEvent) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, payload: HiveTerminalHandoffEvent) => cb(payload);
+    ipcRenderer.on('hive:terminalHandoff', listener);
+    return () => ipcRenderer.removeListener('hive:terminalHandoff', listener);
+  },
+
+  // ─── Config changes ──────────────────────────────────────────────────────
+  /** Fired whenever a setting is saved, with the full updated config. */
+  onConfigChanged: (cb: (config: HarnessConfig) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, config: HarnessConfig) => cb(config);
+    ipcRenderer.on('config:changed', listener);
+    return () => ipcRenderer.removeListener('config:changed', listener);
+  },
+
+  // ─── Quit confirmation ───────────────────────────────────────────────────
+  onCloseRequested: (cb: (info: { ptyCount: number }) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, info: { ptyCount: number }) => cb(info);
+    ipcRenderer.on('app:closeRequested', listener);
+    return () => ipcRenderer.removeListener('app:closeRequested', listener);
+  },
+  confirmClose: (): Promise<void> => ipcRenderer.invoke('app:confirmClose'),
+  cancelClose: (): Promise<void> => ipcRenderer.invoke('app:cancelClose'),
+
+  // ─── Power / wake (auto-revive wedged PTYs after sleep/lock) ────────────────
+  /** Subscribe to the main-process power-resume signal; returns an unsubscribe
+   *  fn. The main process catches up after a sleep/unlock and reports the PTY
+   *  ids that wedged across it in `dead` — the renderer respawns ONLY those
+   *  (empty `dead[]` = no-op). Same main→renderer push pattern as onClosingTime. */
+  onPowerResume: (cb: (e: PowerResumeEvent) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, payload: PowerResumeEvent) => cb(payload);
+    ipcRenderer.on('power:resume', listener);
+    return () => ipcRenderer.removeListener('power:resume', listener);
+  },
+
+  // ─── Multi-window floors ───────────────────────────────────────────────────
+  /** Report this floor's pending « ask me » count (badge on its tab). */
+  reportAskCount: (n: number): void => ipcRenderer.send('floor:askCount', n),
+
+  // ─── Closing time (graceful shutdown via the hive) ─────────────────────────
+  /** Start the closing-time protocol: the god broadcasts shutdown, every worker
+   *  saves its memory and ACKs, the god concludes — then the app quits itself.
+   *  Resolves with ok:false (+ error) when no god agent is running. */
+  startClosingTime: (): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('app:startClosingTime'),
+  /** Abort an in-progress closing time and tell the floor to resume work. */
+  cancelClosingTime: (): Promise<void> => ipcRenderer.invoke('app:cancelClosingTime'),
+  /** Progress events for the quit dialog: started → progress (ACK counts) →
+   *  complete (the app tears down moments later) | timeout | cancelled. */
+  onClosingTime: (cb: (ev: ClosingTimeEvent) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, ev: ClosingTimeEvent) => cb(ev);
+    ipcRenderer.on('app:closingTime', listener);
+    return () => ipcRenderer.removeListener('app:closingTime', listener);
+  },
+
+  // ─── Reset ─────────────────────────────────────────────────────────────────
+  /** Wipe all hive data, reset config, and relaunch the app
+   *  into onboarding. The process exits, so this promise never resolves. */
+  resetAll: (): Promise<void> => ipcRenderer.invoke('app:resetAll'),
+
+  // ─── Context gauge + conversation (from CC transcripts) ────────────────────
+  /** Current context size (tokens) of an agent's live session, read from the
+   *  last assistant message of its transcript. Null until the agent's hooks
+   *  have fired at least once (the transcript path is learned from them). */
+  agentContext: (agentId: string): Promise<number | null> =>
+    ipcRenderer.invoke('hive:agentContext', agentId),
+  /** Incremental read of an agent's Claude transcript for the conversation
+   *  view. Pass back the returned `offset` and `path`; null until a transcript
+   *  is known for the agent. */
+  agentConversation: (agentId: string, offset: number, knownPath: string | null): Promise<{
+    path: string; items: RawConversationItem[]; offset: number; reset: boolean; truncated: boolean;
+  } | null> =>
+    ipcRenderer.invoke('hive:agentConversation', agentId, offset, knownPath),
+
+  // ─── Operator control over agents (#7C.1–7C.3) ──────────────────────────────
+  /** Pause/unpause an agent — paused → its tool calls are denied at PreToolUse. */
+  controlPause: (agentId: string, on: boolean): Promise<AgentControlSnapshot | null> =>
+    ipcRenderer.invoke('control:pause', agentId, on),
+  /** Pause/resume automatic inbox and queued-message delivery for one agent. */
+  controlAutoDelivery: (agentId: string, paused: boolean): Promise<AgentControlSnapshot | null> =>
+    ipcRenderer.invoke('control:autoDelivery', agentId, paused),
+  /** Clear pause + halt so the agent can run again. */
+  controlResume: (agentId: string): Promise<AgentControlSnapshot | null> =>
+    ipcRenderer.invoke('control:resume', agentId),
+  /** Queue a steer note — injected as context on the agent's next hook (#7C.2). */
+  controlSteer: (agentId: string, text: string): Promise<AgentControlSnapshot | null> =>
+    ipcRenderer.invoke('control:steer', agentId, text),
+  /** Request a graceful stop at the next hook boundary (#7C.3). */
+  controlHalt: (agentId: string): Promise<AgentControlSnapshot | null> =>
+    ipcRenderer.invoke('control:halt', agentId),
+  /** Read an agent's current control snapshot. */
+  controlSnapshot: (agentId: string): Promise<AgentControlSnapshot | null> =>
+    ipcRenderer.invoke('control:snapshot', agentId),
+
+  // ─── Task kanban (hive/tasks.json) ───────────────────────────────────────
+  /** Atomically patch one named card without replacing unrelated cards/fields. */
+  hivePatchTask: (
+    id: string,
+    patch: Partial<Omit<HiveTask, 'id'>>
+  ): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('hive:patchTask', id, patch),
+  /** Atomically remove one named card from the latest main-process ledger. */
+  hiveDeleteTask: (id: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('hive:deleteTask', id),
+
+  // ─── Scheduled missions (recurring auto-dispatch) ──────────────────────────
+  listMissions: (): Promise<ScheduledMission[]> => ipcRenderer.invoke('missions:list'),
+  saveMissions: (missions: ScheduledMission[]): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('missions:save', missions),
+  /** Fires when the scheduler stamps a mission's lastFiredAt (a beat/dispatch),
+   *  so the SCHEDULES panel can refresh "last fired" without a reload. */
+  onMissionsUpdated: (cb: () => void): (() => void) => {
+    const listener = (): void => cb();
+    ipcRenderer.on('missions:updated', listener);
+    return () => ipcRenderer.removeListener('missions:updated', listener);
+  },
+  /** Fires when an autoCompact mission ticks — the renderer queues a /compact
+   *  per agent (deduped) and delivers it when each agent is idle. */
+  onAutoCompact: (cb: () => void): (() => void) => {
+    const listener = (): void => cb();
+    ipcRenderer.on('mission:autoCompact', listener);
+    return () => ipcRenderer.removeListener('mission:autoCompact', listener);
+  },
+
+  // ─── Full-text search across hive files (board, tasks, memory) ─────────────
+  textSearch: (q: string): Promise<{ ok: boolean; results: Array<{ source: string; excerpt: string }> }> =>
+    ipcRenderer.invoke('hive:textSearch', q),
+
+  // ─── GitHub issue ingestion (gh CLI) ───────────────────────────────────────
+  /** List up to 30 open issues in the repo at `cwd` via the `gh` CLI. Returns
+   *  `{ ok: false, error }` if `gh` is missing/unauthenticated or `cwd` isn't a repo. */
+  githubIssues: (cwd: string): Promise<{ ok: boolean; issues?: GHIssue[]; error?: string }> =>
+    ipcRenderer.invoke('github:issues', cwd),
+
+  // ─── Desktop notifications ───────────────────────────────────────────────────
+  /** Toggle native desktop notifications for agent lifecycle events. */
+  setNotifications: (v: boolean): Promise<HarnessConfig> =>
+    ipcRenderer.invoke('app:setNotifications', v),
+
+  // ─── Reliability / OS integration (onboarding permissions step) ──────────────
+  /** Open a System Settings deep-link (or https URL) in the OS handler. Main
+   *  restricts the scheme; the renderer just points at the pane. */
+  openExternal: (url: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('app:openExternal', url),
+  /** Toggle macOS "Open at Login". Resolves to the resulting state (no prompt). */
+  setLoginItem: (enabled: boolean): Promise<boolean> =>
+    ipcRenderer.invoke('app:setLoginItem', enabled),
+
+  // ─── Triggers: context (auto-compact / auto-clear) ──────────────────────────
+  /** The two context rules (cadence + pressure gate + message), deep-filled. */
+  getContextTrigger: (): Promise<ContextTriggerConfig> =>
+    ipcRenderer.invoke('triggers:getContext'),
+  /** Persist both rules and RE-ARM main's timers; resolves to what was stored
+   *  (main clamps the cadence/percentages, so the echo is authoritative). */
+  setContextTrigger: (cfg: ContextTriggerConfig): Promise<ContextTriggerConfig> =>
+    ipcRenderer.invoke('triggers:setContext', cfg),
+  /** Fires when a context rule comes due. `rule` rides along because main owns
+   *  only the CADENCE — the renderer applies the per-agent pressure gate and
+   *  queues the command for each agent that qualifies. */
+  onContextTrigger: (cb: (evt: { action: 'compact' | 'clear'; rule: ContextRule }) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, payload: { action: 'compact' | 'clear'; rule: ContextRule }) => cb(payload);
+    ipcRenderer.on('trigger:context', listener);
+    return () => ipcRenderer.removeListener('trigger:context', listener);
+  },
+
+  // ─── Roster mirror (agents + notes + queues, shared dev ↔ packaged) ─────────
+  /** Read the roster file beside the hive. SYNCHRONOUS on purpose: the zustand
+   *  store is created at module load, so an async read would arrive after the
+   *  first render and the floor would flash empty. One blocking round trip at
+   *  boot. `null` = no file (or unreadable) — the caller then uses localStorage. */
+  rosterReadSync: (): RosterSnapshot | null => {
+    try { return ipcRenderer.sendSync('roster:readSync') ?? null; } catch { return null; }
+  },
+  /** Which hive is open, synchronously — same boot-time constraint as
+   *  `rosterReadSync`, and read in the same breath: the store has to know which
+   *  hive its localStorage keys belong to before it decides to trust them. */
+  harnessHomeSync: (): string | null => {
+    try { return ipcRenderer.sendSync('config:homeSync') ?? null; } catch { return null; }
+  },
+  /** Mirror the roster to disk. Debounced by the caller; main keeps the previous
+   *  contents as a backup and refuses a first write that would empty a full file. */
+  rosterWrite: (snap: RosterSnapshot): Promise<{ ok: boolean; skipped?: string; error?: string }> =>
+    ipcRenderer.invoke('roster:write', snap),
+
+  // ─── Floors: one window = one repo ──────────────────────────────────────────
+  /** The repo this window's floor is bound to, synchronously (read at module
+   *  load beside `rosterReadSync`). `null` = unbound: show the repo picker. */
+  floorRepoSync: (): string | null => {
+    try { return ipcRenderer.sendSync('floor:repoSync') ?? null; } catch { return null; }
+  },
+  /** The key (8 hex) of this floor's hive, synchronously — PTY ids are built
+   *  from it at module load. `null` = no hive yet (onboarding). */
+  hiveKeySync: (): string | null => {
+    try { return ipcRenderer.sendSync('floor:hiveKeySync') ?? null; } catch { return null; }
+  },
+  /** Bind THIS window to a repo, then main reloads it. `focused` = that repo is
+   *  already open in another window, which was brought to the front instead. */
+  /** Bind this window to `path` in its hive. An unlinked repo, while hives are
+   *  running, first answers `chooseHive` (the running hives and their repos);
+   *  call again with `{ hive: 'own' }` or `{ hive: <home> }`. */
+  chooseFloorRepo: (
+    path: string,
+    opts?: { hive?: 'own' | string }
+  ): Promise<
+    | { ok: true }
+    | { ok: false; chooseHive: { home: string; repos: string[] }[]; focused?: undefined; error?: undefined }
+    | { ok: false; focused: true; chooseHive?: undefined; error?: undefined }
+    | { ok: false; error: string; chooseHive?: undefined; focused?: undefined }
+  > =>
+    ipcRenderer.invoke('floor:chooseRepo', path, opts),
+  /** The sender floor's hive + how many OTHER floors share it (they follow a move of its folder). */
+  floorHarnessInfo: (): Promise<{ harness: string | null; otherFloors: number; runningHives: string[] }> =>
+    ipcRenderer.invoke('floor:harnessInfo'),
+  /** Why this floor has no hive (its runtime failed to start), else null. */
+  floorHiveError: (): Promise<string | null> => ipcRenderer.invoke('floor:hiveError'),
+  /** Whole-floor zoom (the View menu's): 'in' | 'out' | 'reset'. */
+  zoomFloor: (dir: 'in' | 'out' | 'reset'): void => ipcRenderer.send('floor:zoom', dir),
+  /** This floor's zoom, in percent. */
+  floorZoom: (): Promise<number> => ipcRenderer.invoke('floor:getZoom'),
+  /** Every zoom change of this floor (menu, keys, buttons), in percent. */
+  onFloorZoom(cb: (percent: number) => void): () => void {
+    const handler = (_e: IpcRendererEvent, p: number): void => cb(p);
+    ipcRenderer.on('floor:zoomChanged', handler);
+    return () => { ipcRenderer.removeListener('floor:zoomChanged', handler); };
+  },
+  /** Unbind this window's repo and reload it onto the repo picker (only when
+   *  the floor has no hive). */
+  releaseFloor: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('floor:release'),
+  /** Sub-projects of this floor's monorepo (cached in main; `refresh` rescans). */
+  floorSubprojects: (refresh?: boolean): Promise<{
+    items: Array<{ path: string; label: string; group: string; kinds: string[] }>;
+    truncated: boolean; rootHasManifest: boolean;
+  }> => ipcRenderer.invoke('floor:subprojects', refresh ? { refresh: true } : undefined),
+  /** A floor-relative folder checked by main: `<repo>/<rel>` when it is an
+   *  existing folder whose realpath stays in this floor's repo, else null. */
+  floorResolveWorkdir: (rel: string): Promise<string | null> => ipcRenderer.invoke('floor:resolveWorkdir', rel),
+  /** Monorepo scope of this floor (stored by main). */
+  scopeGet: (): Promise<{ enabled: boolean; scope: string[]; teamId?: string } | null> => ipcRenderer.invoke('scope:get'),
+  scopeSet: (s: { enabled: boolean; scope: string[]; teamId?: string }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('scope:set', s),
+  /** Remembered teams for a scope, most recently used first. */
+  teamsList: (scope: string[]): Promise<SavedTeamInfo[]> => ipcRenderer.invoke('teams:list', scope),
+  teamsSave: (t: { id?: string; scope: string[]; summary: string; agents: unknown[]; queues: Record<string, unknown[]> }):
+    Promise<{ ok: true; team: SavedTeamInfo } | { ok: false; error: string }> => ipcRenderer.invoke('teams:save', t),
+  teamsTouch: (scope: string[], id: string): Promise<void> => ipcRenderer.invoke('teams:touch', scope, id),
+  teamsForget: (scope: string[], id: string): Promise<boolean> => ipcRenderer.invoke('teams:forget', scope, id),
+  /** Compose the team: hidden read-only analysis of the repo (main supplies the model). */
+  teamAnalyze: (input: Omit<TeamPromptInput, 'defaultModel'>): Promise<TeamResponse> =>
+    ipcRenderer.invoke('team:analyze', input),
+  teamCancel: (repoRoot: string): Promise<void> => ipcRenderer.invoke('team:cancel', repoRoot),
+  /** Add Agent: draft ONE hire manifest from a free-text description (hidden read-only Claude). */
+  teamDraftAgent: (input: { request: string; existingAgents: { name: string; description?: string }[]; models?: Record<string, string[]> }): Promise<TeamResponse> =>
+    ipcRenderer.invoke('team:draftAgent', input),
+  teamDraftAgentCancel: (): Promise<void> => ipcRenderer.invoke('team:draftAgentCancel'),
+  teamPrompt: (input: Omit<TeamPromptInput, 'defaultModel'>): Promise<string> =>
+    ipcRenderer.invoke('team:prompt', input),
+  teamWrite: (repoRoot: string, manifests: HireManifest[]): Promise<{ written: string[]; errors: string[]; manifests: HireManifest[] }> =>
+    ipcRenderer.invoke('team:write', repoRoot, manifests),
+  teamOpenFolder: (repoRoot: string): Promise<void> => ipcRenderer.invoke('team:openFolder', repoRoot),
+  /** Known repos: those with a roster plus the registered ones (0 agents). */
+  listFloorRepos: (): Promise<{ repoRoot: string; agentCount: number; open: boolean; harness: string | null }[]> =>
+    ipcRenderer.invoke('floor:listRepos'),
+
+  /** Which OS this window runs on, for platform-specific copy. */
+  platform: platform()
+};
+
+contextBridge.exposeInMainWorld('cth', api);
+installFileDrops();
+
+export type CthApi = typeof api;
+
+installDragRegions();
+
+// The View menu's zoom (whole floor) wins over the terminal's own Cmd +/- zoom, as
+// under Electron. The menu catches Cmd+= but not Cmd++ (Shift+= on AZERTY), which
+// would otherwise reach the terminal: forward it, capture phase, before anyone else.
+const ZOOM_KEYS: Record<string, string> = { '=': 'in', '+': 'in', '-': 'out', '0': 'reset' };
+window.addEventListener('keydown', (e) => {
+  const mod = platform() === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  const dir = ZOOM_KEYS[e.key];
+  if (!mod || e.altKey || !dir) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  ipcRenderer.send('floor:zoom', dir);
+}, true);

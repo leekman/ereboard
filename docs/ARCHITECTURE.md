@@ -4,23 +4,25 @@ _The contributor's map. Start here before your first pull request._
 
 ## Architecture
 
-One window per host, one **floor** per repo. A host is a native `BaseWindow` holding a tab bar
-and one `WebContentsView` per floor (`src/main/hostWindow.ts`); each floor is a React renderer
-bound to one repo and to that repo's hive. Two data planes feed each floor:
+Ereboard is a Tauri 2 app: the core is Rust (`rust/app`), the UI is React (`src/renderer`)
+served to the system webviews. One window per host, one **floor** per repo. A host is a native
+window holding a tab bar webview and one webview per floor (`rust/app/src/main_process/windows.rs`);
+each floor is a React renderer bound to one repo and to that repo's hive. Two data planes feed
+each floor:
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│ Host window (BaseWindow) — tab bar (src/renderer/tabs)            │
+│ Host window (Tauri window) — tab bar (src/renderer/tabs)          │
 │ ┌──────────────────────────────────────────────────────────────┐ │
-│ │ Floor (WebContentsView, React)                               │ │
+│ │ Floor (webview, React)                                       │ │
 │ │  agent column │ agent panel: terminal (xterm.js) + Command   │ │
 │ │  (AgentStrip) │ Center tabs, IDE / git panes, settings       │ │
 │ └───────▲──────────────────────────────▲───────────────────────┘ │
 └─────────┼ hook events / hive state     ┼ pty bytes / fs / git ────┘
-          │ IPC (contextBridge: window.cth)
+          │ IPC (Tauri invoke/events: window.cth)
    ┌──────┴──────────┐            ┌──────┴─────────────┐
    │  Event plane    │            │  Terminal plane    │
-   │  hooks / hive   │            │  node-pty PTYs     │
+   │  hooks / hive   │            │  portable-pty PTYs │
    │  router + god   │            │  + fs + git        │
    └──────▲──────────┘            └──────▲─────────────┘
           │ hook payloads                │ stdin / stdout
@@ -30,16 +32,17 @@ bound to one repo and to that repo's hive. Two data planes feed each floor:
               └───────────────────────────┘
 ```
 
-- **Terminal plane.** The main process owns a `PtyManager` (`pty.ts`) that spawns each agent as a
-  `node-pty` process and streams its output to the floor that owns it. The renderer talks only
-  through the typed `window.cth` bridge ([`src/preload/index.ts`](../src/preload/index.ts)), which
-  also exposes sandboxed filesystem and git helpers.
-- **Event plane.** `hive.ts` is the on-disk multi-agent layer (registry, mailboxes, tasks, memory
-  files, router); `hooks.ts` runs the hook server that provider bridges POST lifecycle payloads to
+- **Terminal plane.** The core owns a `PtyManager` (`pty.rs`) that spawns each agent in a PTY
+  and streams its output to the floor that owns it (`pty_routing.rs`). The renderer talks only
+  through the typed `window.cth` bridge ([`src/renderer/src/bridge/cth.ts`](../src/renderer/src/bridge/cth.ts)),
+  a thin layer over Tauri's IPC, which also exposes sandboxed filesystem and git helpers. IPC
+  channels are routed in `rust/app/src/main_process/mod.rs`.
+- **Event plane.** `hive/` is the on-disk multi-agent layer (registry, mailboxes, tasks, memory
+  files, router); `hooks.rs` runs the hook server that provider bridges POST lifecycle payloads to
   (`cth-hook` for Claude Code and Codex, `gemini-hook` for Gemini CLI, a plugin for OpenCode). The god agent orchestrates the floor;
   idle/inbox wakeups keep workers draining their mail.
-- **Hives in parallel.** `harnessRegistry.ts` / `harnessRuntime.ts` run one runtime per hive home;
-  every hive-bound IPC handler resolves the sending floor's hive (`runtimeForSender`).
+- **Hives in parallel.** `harness_registry.rs` / `harness_runtime.rs` run one runtime per hive home;
+  every hive-bound IPC handler resolves the sending floor's hive.
 - **Providers.** Claude Code, Codex, Gemini CLI, OpenCode, or any command as a `custom`
   provider (`src/shared/agentProvider.ts`). Agents run on the user's own CLI subscriptions.
 - **Local only.** No telemetry, no account, no auto-updater; the UI is English only.
@@ -47,25 +50,26 @@ bound to one repo and to that repo's hive. Two data planes feed each floor:
 ## Project structure
 
 ```
+rust/app/src/                Rust core (Tauri 2)
+  main.rs · lib.rs           entry point, Tauri builder
+  main_process/              boot, IPC routing, windows/tabs, floors, PTY + hive IPC, menus, power
+  pty.rs · pty_routing.rs    PTY manager, PTY → floor routing
+  hive/ · hooks.rs           on-disk multi-agent layer (registry, mailboxes, tasks, router); hook server
+  harness_registry.rs · harness_runtime.rs   one runtime per hive home
+  control.rs                 pause / steer / halt
+  roster.rs · team_store.rs  floor rosters and saved teams
+  team_composer.rs           "Compose the team" and hire manifests
+  worktree_storage.rs        Settings → Storage: disk usage + worktree purge
+  reflect.rs                 memory.md condensation (Haiku)
+  config.rs · db.rs          config.json persistence, SQLite kv store
+  github.rs · git.rs · fs.rs gh issues, git and filesystem bridges
+rust/DECISIONS.md            decisions (ADR) of the port from Electron
 src/
-  main/                      Electron main process (Node)
-    index.ts                 app lifecycle, menus, IPC handlers, quit guard
-    hostWindow.ts · floors.ts · tabModel.ts   host windows, floor ↔ repo binding, tabs
-    harnessRegistry.ts · harnessRuntime.ts    one runtime per hive home
-    pty.ts · ptyRouting.ts   node-pty manager, PTY → floor routing
-    hive.ts                  on-disk multi-agent layer (registry, mailboxes, tasks, router)
-    hooks.ts · control.ts    hook server + provider shims; pause / steer / halt
-    roster.ts · teamStore.ts floor rosters and saved teams
-    teamComposer.ts          "Compose the team" and hire manifests
-    worktreeStorage.ts       Settings → Storage: disk usage + worktree purge
-    reflect.ts               memory.md condensation (Haiku)
-    config.ts · db.ts        config.json persistence, SQLite kv store
-    github.ts · git.ts · fs.ts   gh issues, git and filesystem bridges
-  preload/                   contextBridge → typed window.cth (index.ts), tab bar API (tabs.ts)
-  shared/                    pure modules shared by main, preload and renderer
+  shared/                    pure TypeScript modules shared by the renderer and the tests
   renderer/
     index.html · tabs.html   floor page, tab-bar page
     src/
+      bridge/                window.cth over Tauri IPC (cth.ts), drag regions, tab bar API
       App.tsx                floor layout + wiring
       design/                tokens.css · tokens.ts · global.css · theme.ts
       components/            AgentStrip, AgentDetailPanel, CommandCenterPanel, SettingsModal, …

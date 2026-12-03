@@ -2,7 +2,7 @@
 
 **Compose, fais tourner et parle à des équipes d'agents IA de code, sur ta machine.**
 
-Ereboard est une app desktop locale (Electron) qui pilote les CLI d'agents que tu as déjà
+Ereboard est une app desktop locale (Tauri 2, cœur en Rust) qui pilote les CLI d'agents que tu as déjà
 installés, avec tes propres abonnements : Claude Code, Codex, Gemini CLI et OpenCode (ou
 n'importe quelle commande, en fournisseur « custom »). Tu composes l'équipe, tu répartis les rôles, tu parles à chaque agent et tu vois
 son vrai terminal travailler.
@@ -23,31 +23,37 @@ son vrai terminal travailler.
 
 ## Démarrer
 
-Prérequis : macOS, Windows ou Linux, **Node.js 22** et npm, une toolchain C/C++ pour
-`node-pty` (sur macOS : `xcode-select --install`) et au moins un CLI d'agent dans le `PATH`.
+Prérequis : macOS, Windows ou Linux, **Node.js 22** et npm, une **toolchain Rust** stable
+(`rustup`), les [prérequis système de Tauri](https://v2.tauri.app/start/prerequisites/)
+(sur macOS : `xcode-select --install`) et au moins un CLI d'agent dans le `PATH`.
 
 ```bash
-npm install        # le postinstall recompile node-pty pour l'ABI d'Electron
-npm run dev        # lance l'app avec rechargement à chaud
+npm install
+npm run dev        # lance l'app (Rust + interface avec rechargement à chaud)
 ```
 
 Autres scripts :
 
 ```bash
-npm run typecheck     # main/preload + renderer
-npm run test:focused  # tests node:test
-npm run build         # build de production (electron-vite)
-npm run dist:mac      # paquet macOS (dmg)
+npm run typecheck     # interface (TypeScript)
+npm run test:focused  # tests node:test de l'interface et du code partagé
+npm run test:rust     # tests du cœur Rust
+npm run lint:rust     # clippy, avertissements bloquants
+npm run build         # app de production et paquets de la plateforme (tauri build)
 ```
 
-Si `node-pty` ne se charge plus après une mise à jour d'Electron, relance `npm install`.
+Le code se répartit entre `rust/app` (le cœur : PTY, ruches, git, fenêtres) et
+`src/renderer` (l'interface React, servie dans les webviews de Tauri). `src/shared` est
+partagé par l'interface et les tests. Les choix du portage depuis Electron sont dans
+[`rust/DECISIONS.md`](./rust/DECISIONS.md).
 
 ## Données
 
-Les réglages, équipes et l'historique sont dans le dossier `userData` d'Electron
-(`~/Library/Application Support/Ereboard` sur macOS). Au premier lancement, Ereboard copie
-le dossier d'une installation précédente (Gaffer) s'il en trouve un. L'original
-n'est pas modifié.
+Les réglages, équipes et l'historique sont dans `~/Library/Application Support/Ereboard`
+sur macOS (le dossier de données de l'app selon le système ailleurs), les ruches dans
+`~/ereboard`. Ce sont les mêmes dossiers que l'ancienne version Electron, reprise telle
+quelle. Au premier lancement, Ereboard copie le dossier d'une installation précédente
+(Gaffer) s'il en trouve un. L'original n'est pas modifié.
 
 ## Architecture
 

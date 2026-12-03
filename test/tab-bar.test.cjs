@@ -16,11 +16,10 @@ test('isOutside', () => {
   assert.equal(isOutside({ x: 50, y: 9 }, b), true);
 });
 test('wiring', () => {
-  const cfg = read('electron.vite.config.ts');
-  assert.ok(cfg.includes("tabs: resolve(__dirname, 'src/preload/tabs.ts')"));
+  const cfg = read('vite.web.config.ts');
   assert.ok(cfg.includes("tabs: resolve(__dirname, 'src/renderer/tabs.html')"));
-  const pre = read('src/preload/tabs.ts');
-  assert.ok(pre.includes("contextBridge.exposeInMainWorld('tabBar'"));
+  const bridge = read('src/renderer/src/bridge/tabBar.ts');
+  assert.ok(bridge.includes("contextBridge.exposeInMainWorld('tabBar'"));
   for (const c of ['tabs:state', 'tabs:activate', 'tabs:close', 'tabs:new', 'tabs:contextMenu', 'tabs:dragEnd'])
-    assert.ok(pre.includes(`'${c}'`), c);
+    assert.ok(bridge.includes(`'${c}'`), c);
 });

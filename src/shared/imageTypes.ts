@@ -72,7 +72,7 @@ export function isSvgPath(p: string): boolean {
 }
 
 /** Human byte size for a status line: "864 B", "1.4 MB". */
-export function formatBytes(n: number): string {
+export function formatImageBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return '—';
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;

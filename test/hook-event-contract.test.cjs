@@ -39,12 +39,10 @@ test('rejects malformed optional fields', () => {
   assert.equal(validateHookEvent(null), false);
 });
 
-test('main and preload share the hook event contract', () => {
+test('the renderer bridge shares the hook event contract', () => {
   const root = path.resolve(__dirname, '..');
-  const main = fs.readFileSync(path.join(root, 'src/main/hooks.ts'), 'utf8');
-  const preload = fs.readFileSync(path.join(root, 'src/preload/index.ts'), 'utf8');
+  const bridge = fs.readFileSync(path.join(root, 'src/renderer/src/bridge/cth.ts'), 'utf8');
 
-  assert.match(main, /validateHookEvent.*shared\/hookEvents|shared\/hookEvents.*validateHookEvent/s);
-  assert.match(preload, /HookEvent.*shared\/hookEvents|shared\/hookEvents.*HookEvent/s);
-  assert.match(preload, /payload: HookEvent/);
+  assert.match(bridge, /HookEvent.*shared\/hookEvents|shared\/hookEvents.*HookEvent/s);
+  assert.match(bridge, /payload: HookEvent/);
 });

@@ -149,8 +149,8 @@ const CATALOG: ModelCatalog = BAKED;
 
 declare const __APP_VERSION__: string | undefined;
 
-/** The version of the running build. electron-vite replaces `__APP_VERSION__`
- *  with package.json's version at build time — the same value the update badge
+/** The version of the running build. Vite replaces `__APP_VERSION__` with the
+ *  app's version (rust/app/tauri.conf.json) at build time — the same value the update badge
  *  shows — so the renderer knows it synchronously, with no round trip to main.
  *  Outside a build (unit tests) the define is absent and there is no version to
  *  compare against; see the fail-open note on `offeredAtVersion`. */
@@ -211,25 +211,6 @@ export function modelProvidersForAgent(isGod = false) {
   return AGENT_PROVIDER_PRESETS.filter((preset) =>
     preset.supportsModel && (!isGod || preset.canReceiveInbox)
   );
-}
-
-/** The onboarding engine step's two groups (issue #355). Hiding inbox-less
- *  engines there read as "this engine isn't supported at all", when the truth is
- *  narrower: a print-mode / bridge-less CLI can be HIRED as a worker but cannot
- *  run the orchestrator, because the orchestrator must drain hive mail. So the step now
- *  shows those engines too, as disabled workers-only rows — same god-eligible
- *  set as `modelProvidersForAgent(true)` for the selectable group, and every
- *  other preset except `custom` (bring-your-own command, not an engine) in the
- *  disabled group. */
-export function onboardingEngineChoices(): {
-  eligible: AgentProviderPreset[];
-  workersOnly: AgentProviderPreset[];
-} {
-  const eligible = modelProvidersForAgent(true);
-  const workersOnly = AGENT_PROVIDER_PRESETS.filter(
-    (preset) => preset.id !== 'custom' && !eligible.includes(preset)
-  );
-  return { eligible, workersOnly };
 }
 
 /** Native <select> values must carry both provider and model because each
