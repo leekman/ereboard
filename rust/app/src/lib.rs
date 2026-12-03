@@ -1,61 +1,13 @@
-//! Ereboard on Tauri 2. `main_process` is the port of `src/main/index.ts`; every other
-//! module ports the `src/main/<name>.ts` file of the same name (snake_case).
+//! Ereboard on Tauri 2. `main_process` is the port of `src/main/index.ts`; the logic
+//! without Tauri lives in the `ereboard-core` crate, re-exported here so that
+//! `crate::config`, `crate::hive`… keep resolving.
 
 pub mod events;
 pub mod ipc;
-pub mod js_value;
 pub mod main_process;
-pub mod path_util;
-pub mod platform;
 pub mod sync;
 
-pub mod agent_keys;
-pub mod claude_background;
-pub mod cli_install;
-pub mod closing_time;
-pub mod config;
-pub mod control;
-pub mod conversation;
-pub mod db;
-pub mod fetch_text;
-pub mod floor_close;
-pub mod floor_layout;
-pub mod floor_open;
-pub mod floors;
-pub mod fs;
-pub mod git;
-pub mod github;
-pub mod harness_key;
-pub mod harness_registry;
-pub mod harness_runtime;
-pub mod hidden_claude;
-pub mod hive;
-pub mod hive_move;
-pub mod hooks;
-pub mod legacy_user_data;
-pub mod mission_targets;
-pub mod node_install;
-pub mod proc_kill;
-pub mod project_info;
-pub mod pty;
-pub mod pty_env;
-pub mod pty_routing;
-pub mod pty_teardown;
-pub mod reflect;
-pub mod repo_harness;
-pub mod roster;
-pub mod roster_migration;
-pub mod shell_env;
-pub mod skills;
-pub mod subprojects;
-pub mod tab_model;
-pub mod team_composer;
-pub mod team_store;
-pub mod transcript;
-pub mod worker_launch;
-pub mod worker_wake;
-pub mod worktree_deps;
-pub mod worktree_storage;
+pub use ereboard_core::*;
 
 pub fn run() {
     let mut builder = tauri::Builder::default();

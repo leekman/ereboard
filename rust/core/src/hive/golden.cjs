@@ -4,7 +4,7 @@
  * produces for fixed inputs. `tests/golden.rs` replays the same inputs against the port.
  *
  *   source rust/tools/agent-env.sh
- *   NODE_PATH=<an Ereboard checkout>/node_modules node rust/app/src/hive/golden.cjs
+ *   NODE_PATH=<an Ereboard checkout>/node_modules node rust/core/src/hive/golden.cjs
  *
  * Machine-dependent parts are replaced by placeholders: <BASE> (the temp dir) and
  * <EXEC> (the node binary baked into the launchers). `lastSeen` is zeroed.

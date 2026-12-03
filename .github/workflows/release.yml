@@ -53,7 +53,7 @@ jobs:
       # changes Ereboard's own code rebuilds in minutes instead of a cold build.
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rust/app -> target
+          workspaces: rust -> target
           key: ${{ matrix.platform }}-${{ matrix.args }}
 
       - name: Linux system dependencies

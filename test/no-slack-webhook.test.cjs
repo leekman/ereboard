@@ -35,7 +35,8 @@ function frontendSources() {
  *  a file stops at its top-level `#[cfg(test)]` module. The line that drops
  *  legacy `slack*` / `webhook*` keys from an old config is allowed. */
 function rustSources() {
-  return walk(path.join(root, 'rust/app/src'), ['.rs'])
+  return ['rust/core/src', 'rust/app/src']
+    .flatMap((d) => walk(path.join(root, d), ['.rs']))
     .filter((f) => !f.split(path.sep).includes('tests'))
     .map((f) => {
       const lines = fs.readFileSync(f, 'utf8').split('\n');
@@ -47,7 +48,13 @@ function rustSources() {
 }
 
 function buildConfigs() {
-  return ['rust/app/tauri.conf.json', 'rust/app/Cargo.toml', 'package.json']
+  return [
+    'rust/app/tauri.conf.json',
+    'rust/Cargo.toml',
+    'rust/core/Cargo.toml',
+    'rust/app/Cargo.toml',
+    'package.json'
+  ]
     .filter((f) => fs.existsSync(path.join(root, f)))
     .map((f) => ({ file: f, text: fs.readFileSync(path.join(root, f), 'utf8') }));
 }

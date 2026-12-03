@@ -37,13 +37,14 @@ Autres scripts :
 ```bash
 npm run typecheck     # interface (TypeScript)
 npm run test:focused  # tests node:test de l'interface et du code partagé
-npm run test:rust     # tests du cœur Rust
+npm run test:rust     # tests Rust de tout le workspace
+npm run test:core     # tests du cœur seul, sans compiler Tauri
 npm run lint:rust     # clippy, avertissements bloquants
 npm run build         # app de production et paquets de la plateforme (tauri build)
 ```
 
-Le code se répartit entre `rust/app` (le cœur : PTY, ruches, git, fenêtres) et
-`src/renderer` (l'interface React, servie dans les webviews de Tauri). `src/shared` est
+Le code se répartit entre `rust/core` (le cœur sans Tauri : PTY, ruches, git,
+config), `rust/app` (l'app Tauri : fenêtres, menus, IPC) et `src/renderer` (l'interface React, servie dans les webviews de Tauri). `src/shared` est
 partagé par l'interface et les tests. Les choix du portage depuis Electron sont dans
 [`rust/DECISIONS.md`](./rust/DECISIONS.md).
 

@@ -4,7 +4,8 @@ _The contributor's map. Start here before your first pull request._
 
 ## Architecture
 
-Ereboard is a Tauri 2 app: the core is Rust (`rust/app`), the UI is React (`src/renderer`)
+Ereboard is a Tauri 2 app: the core is Rust (a Cargo workspace in `rust/`: `rust/core` without Tauri,
+`rust/app` for the Tauri layer), the UI is React (`src/renderer`)
 served to the system webviews. One window per host, one **floor** per repo. A host is a native
 window holding a tab bar webview and one webview per floor (`rust/app/src/main_process/windows.rs`);
 each floor is a React renderer bound to one repo and to that repo's hive. Two data planes feed
@@ -50,9 +51,13 @@ each floor:
 ## Project structure
 
 ```
-rust/app/src/                Rust core (Tauri 2)
-  main.rs · lib.rs           entry point, Tauri builder
+rust/Cargo.toml              Cargo workspace: core, app, shared-core
+rust/app/src/                Tauri 2 layer (crate `ereboard`)
+  main.rs · lib.rs           entry point, Tauri builder; re-exports ereboard-core
   main_process/              boot, IPC routing, windows/tabs, floors, PTY + hive IPC, menus, power
+  events.rs · ipc.rs · sync.rs   webview sink, invoke commands, sync URI scheme
+rust/core/src/               core logic without Tauri (crate `ereboard-core`)
+  platform.rs                seams the app plugs into: Sink (to a webview), notifier, data dirs
   pty.rs · pty_routing.rs    PTY manager, PTY → floor routing
   hive/ · hooks.rs           on-disk multi-agent layer (registry, mailboxes, tasks, router); hook server
   harness_registry.rs · harness_runtime.rs   one runtime per hive home

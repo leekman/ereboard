@@ -1,0 +1,14 @@
+# Workspace Cargo d'Ereboard : le cœur sans Tauri (core), l'app Tauri (app) et le
+# portage de src/shared (shared-core). shared-rs reste à part (addon napi, son propre lock).
+[workspace]
+resolver = "3"
+members = ["core", "app", "shared-core"]
+exclude = ["shared-rs"]
+
+[workspace.package]
+version = "0.5.0"
+edition = "2024"
+publish = false
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

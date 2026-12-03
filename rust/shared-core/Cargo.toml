@@ -11,3 +11,6 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "
 regex = "1"
 sha2 = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[lints]
+workspace = true

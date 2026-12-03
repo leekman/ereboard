@@ -66,3 +66,9 @@ Status: accepted (2026-12-03)
 Context: recette manuelle de l'app Tauri terminée ; l'utilisateur juge le portage réussi et demande de retirer Electron.
 Decision: le code Electron (`src/main`, `src/preload`, electron-vite, electron-builder, node-pty, better-sqlite3) est supprimé. L'app Rust reprend `~/Library/Application Support/Ereboard` et `~/ereboard` (choix de l'utilisateur), dont le format est celui du code porté ; une config Electron réelle relue puis réécrite par l'app Rust ressort identique.
 Consequences: une seule app ; `Ereboard-rs` et `~/ereboard-rs` ne servent plus (données de recette, à supprimer à la main). Les commentaires « port of src/main/… » renvoient à l'historique git.
+
+## ADR-015: Workspace Cargo — le cœur sort de l'app Tauri
+Status: accepted (2026-12-03)
+Context: `rust/app` était un seul crate ; tester de la logique pure demandait d'avoir compilé Tauri, et rien n'empêchait un module du cœur d'importer `tauri`. L'étude (sans code) a montré que le cœur ne touchait déjà Tauri que via `platform` (trait `Sink`, `Notifier` injecté).
+Decision: `rust/Cargo.toml` devient un workspace (`core`, `app`, `shared-core` ; `shared-rs` exclu, il garde son lock). `ereboard-core` (`rust/core`) reçoit tous les modules sauf `main_process`, `events`, `ipc`, `sync`, `lib.rs` (`run`) et `main.rs`, qui restent dans `ereboard` (`rust/app`). L'app ré-exporte le cœur (`pub use ereboard_core::*`), donc `crate::config` etc. résolvent comme avant dans `main_process`.
+Consequences: le compilateur interdit Tauri dans le cœur (il n'en dépend pas). `npm run test:core` teste le cœur sans compiler Tauri ; `test:rust` et `lint:rust` couvrent tout le workspace (les 14 tests de `shared-core` tournent désormais). Gain mesuré au quotidien modeste (la recompilation incrémentale était déjà ~3 s) ; le gain net est sur un build à froid du cœur. Un `Cargo.lock` unique à la racine de `rust/`.

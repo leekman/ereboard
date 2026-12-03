@@ -1,7 +1,7 @@
 'use strict';
 // Conversation view of the Terminal tab: transcript parsing (shared/conversation)
 // and menu detection (shared/terminalMenu). The incremental tail reader moved to
-// the Rust backend (rust/app/src/conversation.rs).
+// the Rust backend (rust/core/src/conversation.rs).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

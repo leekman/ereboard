@@ -16,7 +16,7 @@
  *   - patchTaskInLedger: the writer never emits a coerced value in the first place
  *
  * The end-to-end leg through hive.writeTasks moved to the Rust backend
- * (rust/app/src/hive/tests/task_ledger.rs).
+ * (rust/core/src/hive/tests/task_ledger.rs).
  */
 
 const test = require('node:test');
