@@ -6,50 +6,12 @@ import { PixelBadge } from './PixelBadge';
 import { Icon } from './Icon';
 import { useStore } from '@/store/store';
 import { MarkdownPreview } from '@/markdown/MarkdownPreview';
+import { PoPlanViewer } from './PoPlanViewer';
 
-/** A card on the task kanban. Mirrors HiveTask in the main/preload process —
- *  re-declared locally so the renderer doesn't reach into the preload package
- *  (same convention as store/config.ts). */
-export interface HumanQA {
-  q: string;
-  a?: string;
-  askedAt?: string;
-  answeredAt?: string;
-  /** Set when the human dismisses the ask from the ASK ME board WITHOUT
-   *  answering — the question stays on the card (history is preserved) but
-   *  openQuestion() stops returning it, so the card leaves ASK ME. */
-  dismissedAt?: string;
-}
-
-export interface HiveTask {
-  id: string;
-  title: string;
-  description?: string;
-  assignee?: string;
-  status: 'todo' | 'doing' | 'blocked' | 'done';
-  dependsOn: string[];
-  priority: number;
-  createdAt: string;
-  /** First-class human feedback: the god appends {q} when a card needs the
-   *  human; the ASK ME view fills in {a}. Full history stays on the card. */
-  humanQA?: HumanQA[];
-}
-
-/** The card's currently open question for the human, if any. An entry the human
- *  dismissed (dismissedAt) counts as resolved, same as an answered one. */
-export function openQuestion(t: HiveTask): HumanQA | undefined {
-  if (!Array.isArray(t.humanQA)) return undefined;
-  for (let i = t.humanQA.length - 1; i >= 0; i--) {
-    const e = t.humanQA[i];
-    if (e && typeof e.q === 'string' && !e.a && !e.dismissedAt) return e;
-  }
-  return undefined;
-}
-
-/** Waiting on the human = blocked with an unanswered question on the card. */
-export function waitsOnHuman(t: HiveTask): boolean {
-  return t.status === 'blocked' && !!openQuestion(t);
-}
+import { parseTasks, waitingOn, openQuestion, waitsOnHuman } from './taskLedgerView';
+import type { HumanQA, HiveTask } from './taskLedgerView';
+export { parseTasks, waitingOn, openQuestion, waitsOnHuman };
+export type { HumanQA, HiveTask };
 
 type Status = HiveTask['status'];
 
@@ -62,53 +24,6 @@ const COLUMNS: { key: Status; labelKey: string; accent: string }[] = [
 
 const POLL_MS = 5000;
 
-/** Deterministic fallback id derived from a task's content (djb2 → base36).
- *  Used for tasks lacking a valid string id so re-parsing tasks.json on every
- *  5s poll yields the SAME id — no React key churn / card remount. Unlike
- *  shortId() (random, for brand-new tasks), this never changes across polls. */
-function stableId(seed: string): string {
-  let h = 5381;
-  for (let i = 0; i < seed.length; i++) h = (((h << 5) + h) ^ seed.charCodeAt(i)) | 0;
-  return `t-${(h >>> 0).toString(36)}`;
-}
-
-/** Normalize whatever hive:tasks returns into a typed task array. The god
- *  writes this file by hand — every field except the shape itself is optional
- *  in practice, so EVERY consumer must go through this (exported for the
- *  detail overlay; a raw card without dependsOn once crashed it). */
-export function parseTasks(raw: unknown): HiveTask[] {
-  const list = (raw && typeof raw === 'object' && Array.isArray((raw as { tasks?: unknown }).tasks))
-    ? (raw as { tasks: unknown[] }).tasks
-    : [];
-  return list
-    .filter((t): t is Record<string, unknown> => !!t && typeof t === 'object')
-    .map((t, i) => ({
-      id: typeof t.id === 'string' && t.id
-        ? t.id
-        : stableId(`${typeof t.title === 'string' ? t.title : ''}|${typeof t.createdAt === 'string' ? t.createdAt : ''}|${i}`),
-      title: typeof t.title === 'string' ? t.title : '(untitled)',
-      description: typeof t.description === 'string' ? t.description : undefined,
-      assignee: typeof t.assignee === 'string' ? t.assignee : undefined,
-      status: (['todo', 'doing', 'blocked', 'done'] as const).includes(t.status as Status)
-        ? (t.status as Status) : 'todo',
-      dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn.filter((d): d is string => typeof d === 'string') : [],
-      priority: typeof t.priority === 'number' ? t.priority : 3,
-      createdAt: typeof t.createdAt === 'string' ? t.createdAt : new Date().toISOString(),
-      humanQA: Array.isArray(t.humanQA)
-        ? (t.humanQA as unknown[])
-          .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object' && typeof (e as { q?: unknown }).q === 'string')
-          .map((e) => ({
-            q: e.q as string,
-            a: typeof e.a === 'string' ? e.a : undefined,
-            askedAt: typeof e.askedAt === 'string' ? e.askedAt : undefined,
-            answeredAt: typeof e.answeredAt === 'string' ? e.answeredAt : undefined,
-            // Preserve a dismissal across the 5s re-parse, else the card would
-            // resurface on the next poll (openQuestion would see it as open).
-            dismissedAt: typeof e.dismissedAt === 'string' ? e.dismissedAt : undefined
-          }))
-        : undefined
-    }));
-}
 
 /**
  * Task kanban over hive/tasks.json — a READ surface. Polls every 5s; cards
@@ -206,6 +121,7 @@ export function TasksKanban() {
                     task={t}
                     accent={col.accent}
                     assigneeName={nameFor(t.assignee)}
+                    waiting={waitingOn(t, tasks)}
                     onOpen={() => openTaskDetail(t.id)}
                     onDismiss={() => dismissTask(t.id)}
                   />
@@ -225,8 +141,9 @@ export function TasksKanban() {
 // lives in the detail view a click away: a kanban card can carry little more
 // than a title.
 
-function TaskCard({ task, accent, assigneeName, onOpen, onDismiss }: {
+function TaskCard({ task, accent, assigneeName, waiting, onOpen, onDismiss }: {
   task: HiveTask;
+  waiting: string[];
   accent: string;
   assigneeName?: string;
   onOpen: () => void;
@@ -243,6 +160,7 @@ function TaskCard({ task, accent, assigneeName, onOpen, onDismiss }: {
           display: 'flex', alignItems: 'stretch', gap: 0, padding: 0,
           border: 'none', cursor: 'pointer', textAlign: 'left',
           background: 'var(--cth-paper-100)',
+          opacity: waiting.length > 0 ? 0.6 : 1,
           boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)'
         }}
       >
@@ -263,6 +181,11 @@ function TaskCard({ task, accent, assigneeName, onOpen, onDismiss }: {
             color: 'var(--cth-ink-900)',
             display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden'
           }}>{task.title}</span>
+          {waiting.length > 0 && (
+            <span style={{ fontSize: 11, color: 'var(--cth-ink-500)', fontFamily: 'var(--cth-font-ui)' }}>
+              {t('kanban.waitingOn', { ids: waiting.join(', ') })}
+            </span>
+          )}
           {assigneeName && (
             <span style={{ fontSize: 11, color: 'var(--cth-ink-500)', fontFamily: 'var(--cth-font-display)' }}>
               {assigneeName}
@@ -317,9 +240,11 @@ export function TaskDetail({ task, all, assigneeName, onMove, onAssign, onClose 
   const col = COLUMNS.find((c) => c.key === task.status) ?? COLUMNS[0];
   // Belt + suspenders: parseTasks normalizes these, but the ledger is a
   // hand-written file — never trust a card's shape at the point of use.
+  const [planOpen, setPlanOpen] = useState(false);
+  // Unknown ids stay listed (raw, marked missing): a dependency that vanished
+  // is exactly what keeps this card waiting, so hiding it would be misleading.
   const deps = (task.dependsOn ?? [])
-    .map((id) => all.find((t) => t.id === id))
-    .filter((t): t is HiveTask => !!t);
+    .map((id) => ({ id, card: all.find((c) => c.id === id) }));
   const created = new Date(task.createdAt);
   return (
     <div
@@ -420,20 +345,42 @@ export function TaskDetail({ task, all, assigneeName, onMove, onAssign, onClose 
                 <div style={{ fontFamily: 'var(--cth-font-display)', fontSize: 11, color: 'var(--cth-ink-500)' }}>
                   {t('kanban.dependsOn')}
                 </div>
-                {deps.map((d) => {
-                  const dc = COLUMNS.find((c) => c.key === d.status) ?? COLUMNS[0];
+                {deps.map(({ id, card: d }) => {
+                  const dc = COLUMNS.find((c) => c.key === d?.status) ?? COLUMNS[0];
                   return (
-                    <div key={d.id} style={{
+                    <div key={id} style={{
                       display: 'flex', alignItems: 'center', gap: 6, padding: '3px 6px',
                       background: 'var(--cth-cream-200)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
                       fontSize: 12, color: 'var(--cth-ink-700)'
                     }}>
                       <span style={{ width: 8, height: 8, background: dc.accent, boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)', flexShrink: 0 }} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.title}</span>
+                      {d
+                        ? <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.title}</span>
+                        : <span style={{ fontFamily: 'var(--cth-font-mono)', color: 'var(--cth-coral)' }}>{id} · {t('kanban.depMissing')}</span>}
                     </div>
                   );
                 })}
               </div>
+            )}
+
+            {task.planRef && (
+              <button
+                onClick={() => setPlanOpen(true)}
+                style={{
+                  alignSelf: 'flex-start', padding: '3px 6px', border: 'none', cursor: 'pointer',
+                  background: 'var(--cth-cream-200)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
+                  fontFamily: 'var(--cth-font-ui)', fontSize: 12, color: 'var(--cth-ink-700)'
+                }}
+              >{t('kanban.fromPlan', { taskId: task.planRef.taskId })}</button>
+            )}
+            {planOpen && task.planRef && (
+              <PoPlanViewer
+                poId={task.planRef.poId}
+                slug={task.planRef.slug}
+                which="plan"
+                title={task.planRef.taskId}
+                onClose={() => setPlanOpen(false)}
+              />
             )}
 
             {/* Controls */}

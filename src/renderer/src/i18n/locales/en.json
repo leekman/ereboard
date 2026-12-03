@@ -769,6 +769,9 @@
     "humanQA": "Human Q&A",
     "awaitingAnswer": "Awaiting your answer — Ask Me tab",
     "dependsOn": "Depends on",
+    "waitingOn": "waiting on {{ids}}",
+    "depMissing": "missing",
+    "fromPlan": "From plan · {{taskId}}",
     "assign": "assign",
     "priority": "Priority {{level}}/5"
   },

@@ -116,6 +116,8 @@ export interface HiveTask {
   humanQA?: HumanQA[];
   /** Outcome summary of the card. */
   result?: string;
+  /** The PO plan task this card was created from. */
+  planRef?: { poId: string; slug: string; taskId: string };
 }
 
 /** A message the router just delivered, with its resolved recipient ids.
