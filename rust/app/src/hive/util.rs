@@ -345,8 +345,8 @@ mod sock_path_tests {
     #[test]
     fn a_short_root_keeps_its_socket_beside_the_hive() {
         assert_eq!(
-            unix_sock_path("/Users/me/ereboard-rs/harness/hive", "/tmp"),
-            "/Users/me/ereboard-rs/harness/hive/hooks.sock"
+            unix_sock_path("/Users/me/ereboard/harness/hive", "/tmp"),
+            "/Users/me/ereboard/harness/hive/hooks.sock"
         );
     }
 

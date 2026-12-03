@@ -16,7 +16,7 @@ Objectif : app Tauri 2 en Rust (`rust/app`), renderer React conservé (ADR-001).
 | `index.ts` 1/2 : état, fenêtres/onglets, IPC hors runtime | `rust/app/src/main_process/` | done |
 | `index.ts` 2/2 : ptys, hive IPC, runtimes, missions, heartbeat, triggers, workers, closing time, reset, power | `rust/app/src/main_process/` | done — 111/111 canaux du bridge routés, 16/16 événements émis |
 | Lancement réel + recette manuelle | — | en cours (2026-12-02), liste dans ECARTS.md |
-| Packaging (`tauri build`), retrait Electron | — | open (décision utilisateur, ADR-007) |
+| Packaging (`tauri build`), retrait Electron | — | done (ADR-014) |
 
 ## Hors périmètre
 `tools/` (patchs node-pty), `resources/skills/temporal/when.mjs` (reste JS), fonctions shared propres au renderer.

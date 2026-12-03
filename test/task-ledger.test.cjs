@@ -14,17 +14,16 @@
  * write, because a coerced value is a real value and wins the merge:
  *   - mergeTaskLedger  : a field the writer never mentioned keeps its disk value
  *   - patchTaskInLedger: the writer never emits a coerced value in the first place
+ *
+ * The end-to-end leg through hive.writeTasks moved to the Rust backend
+ * (rust/app/src/hive/tests/task_ledger.rs).
  */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const loadTs = require('./load-ts.cjs');
 
 const { mergeTaskLedger, patchTaskInLedger } = loadTs('src/shared/taskLedger.ts');
-const { HiveManager } = loadTs('src/main/hive.ts');
 
 /** A card as the god actually writes one — most of it outside any UI model. */
 const richCard = () => ({
@@ -119,54 +118,4 @@ test('patching one card leaves its neighbours byte-identical', () => {
   neighbour.id = 'neighbour';
   const out = patchTaskInLedger([richCard(), neighbour], 'vxr-onboarding-review', { status: 'done' });
   assert.deepEqual(out[1], neighbour);
-});
-
-// ── end to end through the real persistence path ─────────────────────────────
-
-test('answering a question through hive.writeTasks preserves the whole board', (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'md-task-ledger-'));
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  const hive = new HiveManager(() => home);
-  const ledger = () => JSON.parse(fs.readFileSync(path.join(home, 'hive', 'tasks.json'), 'utf8')).tasks;
-
-  const second = richCard();
-  second.id = 'hive-delivery-pump-down';
-  second.result = 'Root-caused and fixed; replied in thread.';
-  hive.writeTasks([richCard(), second]);
-
-  // The ASK ME view answers the question on the first card, sending the partial
-  // model it holds. The second card is sent as the view last read it.
-  hive.writeTasks([
-    {
-      id: 'vxr-onboarding-review',
-      title: 'Review the onboarding doc',
-      status: 'blocked',
-      humanQA: [{ q: 'Which branch should I read?', a: 'main', answeredAt: '2026-08-16T10:00:00.000Z' }]
-    },
-    { id: 'hive-delivery-pump-down', title: second.title, status: 'blocked' }
-  ]);
-
-  const [answered, untouched] = ledger();
-  assert.equal(answered.humanQA[0].a, 'main', 'the answer is recorded');
-  assert.equal(answered.result, 'Reviewed. Three gaps found — posted verbatim to the Slack thread.',
-    'the Slack reply text must survive an answer — this is what was destroyed live');
-  assert.equal(answered.commit, 'a1b2c3d');
-  assert.equal(answered.priority, 'high');
-  assert.equal(untouched.result, 'Root-caused and fixed; replied in thread.',
-    'a card nobody edited must not be collateral damage');
-  assert.deepEqual(untouched.deps, ['vxr-intake']);
-});
-
-test('hive.writeTasks can still empty the ledger', (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'md-task-ledger-del-'));
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-  const hive = new HiveManager(() => home);
-  const ledger = () => JSON.parse(fs.readFileSync(path.join(home, 'hive', 'tasks.json'), 'utf8')).tasks;
-
-  hive.writeTasks([richCard(), { id: 'other', title: 'Other', status: 'todo' }]);
-  hive.writeTasks([{ id: 'other', title: 'Other', status: 'todo' }]);
-  assert.deepEqual(ledger().map((t) => t.id), ['other']);
-
-  hive.writeTasks([]);
-  assert.deepEqual(ledger(), []);
 });

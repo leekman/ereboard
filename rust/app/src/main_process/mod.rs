@@ -210,9 +210,17 @@ pub fn boot(app: &AppHandle) -> anyhow::Result<()> {
         log::set_max_level(log::LevelFilter::Info);
     }
     state::set_app(app);
-    // Electron creates userData before `ready`; Tauri does not. The pre-rename
-    // userData migration stays with the Electron app: the Rust app has its own
-    // folder and starts fresh (ADR-013), so `legacy_user_data` is not run here.
+    // The pre-rename carry-over (Gaffer → Ereboard) runs before anything reads
+    // userData, as the Electron app did; a profile dir (manual tests) skips it.
+    if crate::platform::profile_dir().is_none()
+        && let Some(app_data) = dirs::data_dir()
+    {
+        crate::legacy_user_data::migrate_legacy_user_data(
+            &app_data.to_string_lossy(),
+            &crate::platform::user_data_dir().to_string_lossy(),
+        );
+    }
+    // Electron creates userData before `ready`; Tauri does not.
     if let Err(e) = std::fs::create_dir_all(crate::platform::user_data_dir()) {
         log::error!("[userData] create failed: {e}");
     }
@@ -474,7 +482,7 @@ mod tests {
 }
 
 /// No onboarding wizard (Ereboard is for developers): the first launch writes the
-/// defaults the wizard used to ask for. The hive home is `~/ereboard-rs/hive`;
+/// defaults the wizard used to ask for. The hive home is `~/ereboard/hive`;
 /// the god's engine stays the config default (claude); repos are picked per floor.
 fn ensure_default_setup() {
     let cfg = crate::config::read_config();
@@ -510,7 +518,7 @@ fn default_harness_home() -> String {
 #[cfg(test)]
 mod setup_tests {
     #[test]
-    fn default_home_sits_in_the_rust_parent() {
-        assert!(super::default_harness_home().ends_with("/ereboard-rs/hive"));
+    fn default_home_sits_in_the_harness_parent() {
+        assert!(super::default_harness_home().ends_with("/ereboard/hive"));
     }
 }

@@ -161,7 +161,7 @@ test('an unknown provider falls back to the Claude list, custom to nothing', () 
 });
 
 test('the filter reads the version the app was built with', () => {
-  // electron-vite defines __APP_VERSION__ from package.json at build time; the
+  // vite.web.config.ts defines __APP_VERSION__ from tauri.conf.json at build time; the
   // renderer already reads it that way for the update badge.
   globalThis.__APP_VERSION__ = '1.2.3';
   try {

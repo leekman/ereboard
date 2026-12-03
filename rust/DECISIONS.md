@@ -56,7 +56,13 @@ Decision: ces cas vont dans `known-diffs.jsonl` avec cette raison, au lieu d'aff
 Consequences: un appelant Rust ne peut pas produire ces entrées ; le renderer garde son TS.
 
 ## ADR-013: Données séparées de l'app Electron pendant la cohabitation
-Status: accepted (2026-12-02)
+Status: superseded by ADR-014 (2026-12-03)
 Context: l'app Tauri utilisait le même userData (`~/Library/Application Support/Ereboard`) et le même dossier de hives (`~/ereboard`) que l'app Electron, que l'utilisateur garde comme référence (ADR-007).
 Decision: la version Rust utilise `…/Ereboard-rs` et `~/ereboard-rs`. Elle repart d'un onboarding vierge.
 Consequences: aucune des deux apps ne peut abîmer les données de l'autre. À la bascule, on revient aux noms d'origine (ou on migre), au choix de l'utilisateur.
+
+## ADR-014: Bascule — Electron retiré, l'app Rust reprend ses données
+Status: accepted (2026-12-03)
+Context: recette manuelle de l'app Tauri terminée ; l'utilisateur juge le portage réussi et demande de retirer Electron.
+Decision: le code Electron (`src/main`, `src/preload`, electron-vite, electron-builder, node-pty, better-sqlite3) est supprimé. L'app Rust reprend `~/Library/Application Support/Ereboard` et `~/ereboard` (choix de l'utilisateur), dont le format est celui du code porté ; une config Electron réelle relue puis réécrite par l'app Rust ressort identique.
+Consequences: une seule app ; `Ereboard-rs` et `~/ereboard-rs` ne servent plus (données de recette, à supprimer à la main). Les commentaires « port of src/main/… » renvoient à l'historique git.

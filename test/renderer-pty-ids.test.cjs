@@ -49,14 +49,7 @@ test('floorPtyId: null without a hive (not cached), qualified once bound', () =>
   } finally { delete global.window; }
 });
 
-test('main spawns ephemeral workers on a hive-qualified PTY id', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'index.ts'), 'utf8');
-  assert.match(src, /const workerPtyId = ptyIdFor\(rt\.key, workerId\)/);
-  assert.match(src, /id: workerPtyId, cwd, command: bin/);
-  assert.match(src, /ptyId: workerPtyId,\n/);
-  assert.match(src, /ptyManager\.kill\(rec\.ptyId\)/);
-  assert.doesNotMatch(src, /ptyManager\.(kill|idleFor)\(workerId\)/);
-  assert.doesNotMatch(src, /teardownPty\(rt, workerId\)/);
+test('the renderer keys an ephemeral worker by the PTY id main gave it', () => {
   const hive = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'src', 'hooks', 'useHive.ts'), 'utf8');
   assert.match(hive, /ptyId: rec\.ptyId \?\? rec\.id/);
 });
@@ -70,17 +63,4 @@ test('isPtyIdOfHive: only `pty-<key>-<agent>` of that hive', () => {
   assert.equal(isPtyIdOfHive('pty-alice', 'abcd1234'), false);
   assert.equal(isPtyIdOfHive('pty-god', 'abcd1234'), false);
   assert.equal(isPtyIdOfHive('pty-abcd1234-', 'abcd1234'), false);
-});
-
-test("pty:spawn refuses another hive's id; the core never re-records another hive's live PTY", () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'index.ts'), 'utf8');
-  const start = src.indexOf("ipcMain.handle('pty:spawn'");
-  const handler = src.slice(start, src.indexOf('\n});', start));
-  assert.match(handler, /if \(!isPtyIdOfHive\(opts\.id, rt\.key\)\) return \{ ok: false/);
-  assert.ok(handler.indexOf('isPtyIdOfHive') < handler.indexOf('spawnAgentCore('), 'checked before the core');
-  const core = src.slice(src.indexOf('async function spawnAgentCore('));
-  const guard = core.indexOf("error: 'pty id in use by another hive'");
-  const record = core.indexOf('ptyHive.set(opts.id, rt.home)');
-  assert.ok(guard > 0 && guard < record, 'collision refused before ptyHive.set');
-  assert.match(core.slice(0, record), /recorded && recorded !== rt\.home && ptyManager\.list\(\)\.some\(\(p\) => p\.id === opts\.id\)/);
 });

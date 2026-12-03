@@ -1,4 +1,4 @@
-import type { CthApi } from '../renderer/src/bridge/cth';
+import type { CthApi } from './bridge/cth';
 
 declare global {
   interface Window {

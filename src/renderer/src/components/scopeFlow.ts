@@ -4,7 +4,7 @@
  * Every I/O goes through the injected `SwitchDeps`.
  */
 import type { Agent } from '@/store/store';
-import type { CthApi, SavedTeamInfo } from '../../../preload';
+import type { CthApi, SavedTeamInfo } from '../bridge/cth';
 
 export type SavedTeam = SavedTeamInfo;
 export type Subproject = Awaited<ReturnType<CthApi['floorSubprojects']>>['items'][number];

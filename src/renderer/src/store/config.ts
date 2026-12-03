@@ -149,8 +149,8 @@ const CATALOG: ModelCatalog = BAKED;
 
 declare const __APP_VERSION__: string | undefined;
 
-/** The version of the running build. electron-vite replaces `__APP_VERSION__`
- *  with package.json's version at build time — the same value the update badge
+/** The version of the running build. Vite replaces `__APP_VERSION__` with the
+ *  app's version (rust/app/tauri.conf.json) at build time — the same value the update badge
  *  shows — so the renderer knows it synchronously, with no round trip to main.
  *  Outside a build (unit tests) the define is absent and there is no version to
  *  compare against; see the fail-open note on `offeredAtVersion`. */

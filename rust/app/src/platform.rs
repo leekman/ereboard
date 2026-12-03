@@ -20,7 +20,8 @@ pub fn profile_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// `app.getPath('userData')`, kept apart from the Electron app (ADR-013). Tests set a temp dir.
+/// `app.getPath('userData')`: the folder the Electron app used, taken over (ADR-014).
+/// Tests set a temp dir.
 pub fn user_data_dir() -> PathBuf {
     if let Some(p) = USER_DATA.read().clone() {
         return p;
@@ -30,7 +31,7 @@ pub fn user_data_dir() -> PathBuf {
     }
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("Ereboard-rs")
+        .join("Ereboard")
 }
 
 pub fn set_user_data_dir(p: PathBuf) {

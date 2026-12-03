@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, installFileDrops, platform, type 
 import { installDragRegions } from './dragRegion';
 import type { AgentProvider } from '@shared/agentProvider';
 import type { HireManifest } from '@shared/hire';
-import type { StorageScan, RemoveResult } from '../../../main/worktreeStorage';
+import type { StorageScan, RemoveResult } from '@shared/worktreeStorage';
 import type { TeamPromptInput, TeamResponse } from '@shared/teamPrompt';
 export type { TeamPromptInput, TeamResponse } from '@shared/teamPrompt';
 export type { HireManifest } from '@shared/hire';
@@ -17,8 +17,8 @@ export type { ModelCatalog, CatalogModel } from '@shared/modelCatalogPayload';
 import type { HookEvent } from '@shared/hookEvents';
 import type { RawConversationItem } from '@shared/conversation';
 export type { HookEvent } from '@shared/hookEvents';
-import type { LocalSkill, CatalogSkill } from '../../../main/skills';
-export type { LocalSkill, CatalogSkill } from '../../../main/skills';
+import type { LocalSkill, CatalogSkill } from '@shared/skills';
+export type { LocalSkill, CatalogSkill } from '@shared/skills';
 import type {
   ContextRule, ContextTriggerConfig
 } from '@shared/triggers';

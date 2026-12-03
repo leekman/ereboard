@@ -1,5 +1,7 @@
 # Guide de portage de `src/main` (modules feuilles)
 
+> Historique : le portage est terminé et `src/main` a été supprimé (ADR-014). Le code d'origine reste dans l'historique git.
+
 À lire par chaque agent avant de porter un module de `src/main/*.ts` vers `rust/app/src/*.rs`.
 
 ## Règles
