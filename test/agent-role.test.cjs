@@ -36,3 +36,8 @@ test('roleForHiveSpawn omits a transient roster caption', () => {
     'orchestrator (god)'
   );
 });
+
+test('roleForHiveSpawn: le PO garde son rôle par défaut', () => {
+  const { roleForHiveSpawn } = loadTs('src/shared/agentRole.ts');
+  assert.equal(roleForHiveSpawn({ isPo: true }), 'product owner (PO)');
+});

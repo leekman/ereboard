@@ -415,7 +415,7 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
         cwd: a.cwd,
         provider,
         isGod: a.isGod,
-        isAssistant: a.isAssistant,
+        isPo: a.isPo,
         role: roleForHiveSpawn(a)
       };
       const res = await window.cth.spawnPty({

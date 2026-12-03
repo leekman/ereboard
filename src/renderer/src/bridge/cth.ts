@@ -52,8 +52,6 @@ export interface HiveAgentMeta {
   capabilities?: string[];
   cwd: string;
   isGod?: boolean;
-  /** The orchestrator's prep assistant — send-only; enriches prompts and forwards them. */
-  isAssistant?: boolean;
   /** The product-owner agent — writes specs/plans and hands them off to the lead. */
   isPo?: boolean;
 }

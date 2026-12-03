@@ -17,12 +17,12 @@ export function nextStep(_step: ComposeStep, res: TeamResponse): ComposeStep {
   }
 }
 
-type FloorAgent = { name: string; description?: string; isGod?: boolean; isAssistant?: boolean };
+type FloorAgent = { name: string; description?: string; isGod?: boolean; isPo?: boolean };
 
 /** The floor's current team as the prompt sees it: every worker agent
  *  (god and system assistants excluded). */
 export function existingAgentsOf(agents: readonly FloorAgent[]): { name: string; description?: string }[] {
-  return agents.filter((a) => !a.isGod && !a.isAssistant).map((a) => ({ name: a.name, description: a.description }));
+  return agents.filter((a) => !a.isGod && !a.isPo).map((a) => ({ name: a.name, description: a.description }));
 }
 
 /** "Compose the team" is the primary call to action while the floor has no worker yet. */

@@ -1512,11 +1512,11 @@ pub fn role_for_hive_spawn(agent: serde_json::Value) -> Result<Option<String>, S
         let d = trimmable(get(a, "description")?)?;
         return Ok(Some(preferred_role(&d, "orchestrator (god)", true)));
     }
-    if truthy(get(a, "isAssistant")?) {
+    if truthy(get(a, "isPo")?) {
         let d = trimmable(get(a, "description")?)?;
         return Ok(Some(preferred_role(
             &d,
-            "the orchestrator's prep assistant",
+            "product owner (PO)",
             false,
         )));
     }

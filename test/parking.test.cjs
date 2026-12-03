@@ -46,7 +46,7 @@ test('parkEntries: un id inconnu seul ne change rien', () => {
 });
 
 test('parkEntries: ne met jamais de côté un god ni un assistant', () => {
-  const agents = [agent('god', { isGod: true }), agent('sys', { isAssistant: true }), agent('a')];
+  const agents = [agent('god', { isGod: true }), agent('sys', { isPo: true }), agent('a')];
   const r = parkEntries(agents, { god: [{ id: 'q' }], sys: [{ id: 'q' }] }, ['god', 'sys', 'a']);
   assert.deepEqual(r.parked.map((p) => p.id), ['a']);
   assert.deepEqual(r.remaining.map((x) => x.id), ['god', 'sys']);

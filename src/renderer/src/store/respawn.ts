@@ -186,7 +186,7 @@ export async function respawnAgent(
       reuseWorktree: isolate,
       // Reprend la session CLI précédente si elle est enregistrée ; sans effet sinon.
       resume: true,
-      hive: { id: a.id, name: a.name, provider, cwd, role: roleForHiveSpawn(a) }
+      hive: { id: a.id, name: a.name, provider, cwd, isPo: a.isPo, role: roleForHiveSpawn(a) }
     });
     if (!res.ok) {
       if (!(res.error ?? '').includes('already exists')) console.error('[restore] spawn failed for', a.id, res.error);

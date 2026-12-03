@@ -45,7 +45,7 @@ export function splitMissing(scope: readonly string[], items: readonly Subprojec
 const BUSY = new Set<string>(['working', 'thinking', 'compacting', 'blocked']);
 
 type FloorAgent = Pick<Agent, 'id' | 'name' | 'status'> & {
-  ptyId?: string; description?: string; isGod?: boolean; isAssistant?: boolean; ephemeral?: boolean;
+  ptyId?: string; description?: string; isGod?: boolean; isPo?: boolean; ephemeral?: boolean;
 };
 
 /** `staying`: the god's ephemeral workers, which keep running on the floor. */
@@ -54,7 +54,7 @@ export interface SwitchPlan<A extends FloorAgent = Agent> { toPark: A[]; busy: A
 /** Who leaves the floor on a scope switch: every worker, never god, assistants
  *  nor the god's ephemeral workers (main reaps those on its own). */
 export function planScopeSwitch<A extends FloorAgent>(agents: readonly A[]): SwitchPlan<A> {
-  const workers = agents.filter((a) => !a.isGod && !a.isAssistant);
+  const workers = agents.filter((a) => !a.isGod && !a.isPo);
   const toPark = workers.filter((a) => !a.ephemeral);
   const staying = workers.filter((a) => a.ephemeral);
   const busy = toPark.filter((a) => BUSY.has(a.status));

@@ -74,9 +74,10 @@ export interface Agent {
   lastPrompt?: string;
   /** The orchestrator ("god") agent — runs the floor */
   isGod?: boolean;
-  /** The orchestrator's prep assistant — send-only; enriches prompts and forwards them to
-   *  the god. Excluded from broadcast fan-out and from the restorable-dead sweep. */
-  isAssistant?: boolean;
+  /** The floor's product owner (PO) — designs specs/plans with the human and hands them
+   *  to the lead. Excluded from broadcast fan-out, parking, team composition and the
+   *  restorable-dead sweep. */
+  isPo?: boolean;
   /** A worker the god hired for one job (main's `liveWorkers`): it stays on the
    *  floor across a scope switch. In memory only — `slimAgents` drops it, so a
    *  worker restored after a restart is a regular agent (as main sees it). */
@@ -998,7 +999,7 @@ export const useStore = create<State>((set, get) => ({
       // (full spawn recipe retained) instead of silently vanishing. God and the
       // prep assistant are excluded — they auto-respawn at boot.
       const dead = s.agents.filter(
-        (a) => a.ptyId && !live.has(a.ptyId) && !a.isGod && !a.isAssistant
+        (a) => a.ptyId && !live.has(a.ptyId) && !a.isGod && !a.isPo
       );
       const restorableAgents = [
         ...s.restorableAgents.filter((r) => !dead.some((d) => d.id === r.id)),

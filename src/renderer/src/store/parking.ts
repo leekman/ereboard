@@ -16,7 +16,7 @@ export function parkEntries(
 } {
   const wanted = new Set(ids);
   // Jamais le god ni un assistant système, même si leur id est demandé.
-  const picked = agents.filter((a) => wanted.has(a.id) && !a.isGod && !a.isAssistant);
+  const picked = agents.filter((a) => wanted.has(a.id) && !a.isGod && !a.isPo);
   const pickedIds = new Set(picked.map((a) => a.id));
   const remaining = agents.filter((a) => !pickedIds.has(a.id));
   // Le PTY est tué : on efface tout l'état live, comme archiveAgent.

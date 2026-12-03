@@ -51,7 +51,7 @@ const agent = (id, extra = {}) => ({ id, name: id, description: `desc ${id}`, st
 test('planScopeSwitch excludes god and assistants, lists busy agents', () => {
   const plan = planScopeSwitch([
     agent('god', { isGod: true, status: 'working' }),
-    agent('helper', { isAssistant: true }),
+    agent('helper', { isPo: true }),
     agent('balin'),
     agent('dwalin', { status: 'working' }),
     agent('fili', { status: 'thinking' })

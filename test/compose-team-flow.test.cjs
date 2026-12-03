@@ -24,7 +24,7 @@ test('nextStep: error → error', () => {
 test('existing agents exclude god and system assistants', () => {
   const agents = [
     { name: 'Durin', description: 'boss', isGod: true },
-    { name: 'Helper', description: 'system', isAssistant: true },
+    { name: 'Helper', description: 'system', isPo: true },
     { name: 'Balin', description: 'sales' },
     { name: 'Dwalin', description: '' }
   ];
@@ -71,7 +71,7 @@ test('prepareWrite revalidates checked cards and drops the failing ones', () => 
 test('compose is highlighted on a god-only floor', () => {
   assert.equal(shouldHighlightCompose([{ name: 'Durin', isGod: true }]), true);
   assert.equal(shouldHighlightCompose([]), true);
-  assert.equal(shouldHighlightCompose([{ name: 'Durin', isGod: true }, { name: 'Helper', isAssistant: true }]), true);
+  assert.equal(shouldHighlightCompose([{ name: 'Durin', isGod: true }, { name: 'Helper', isPo: true }]), true);
 });
 
 test('compose is not highlighted once a worker exists', () => {
