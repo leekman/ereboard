@@ -6,9 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-### Portage en Rust (0.5.0, non publié)
+## [0.5.0] - 2026-12-03
 
-- **Ereboard tourne sur Tauri 2 avec un cœur en Rust** (`rust/app`) ; Electron est retiré
+Première version publiée d'Ereboard. Paquets non signés : voir « Installer » dans le README.
+
+### Portage en Rust
+
+- **Ereboard tourne sur Tauri 2 avec un cœur en Rust** (workspace `rust/` : `rust/core` sans
+  Tauri, `rust/app` pour la couche Tauri) ; Electron est retiré
   (processus principal, preload, electron-vite, electron-builder, node-pty, better-sqlite3).
   L'interface React est inchangée.
 - Les données restent au même endroit (`~/Library/Application Support/Ereboard`, `~/ereboard`)
@@ -17,9 +22,10 @@ All notable changes to this project are documented here. The format is based on
   étages d'une ruche se restaurent, et son terminal s'affiche dans les deux ; un étage qui
   rejoint un agent en cours voit tout de suite son écran ; socket des hooks valide sur un chemin
   de ruche long.
-- Scripts : `npm run dev`, `npm run build`, `npm run test:rust`, `npm run lint:rust`.
+- Scripts : `npm run dev`, `npm run build`, `npm run test:rust`, `npm run test:core`,
+  `npm run lint:rust`.
 
-### Nettoyage du fork (non publié, version inchangée)
+### Nettoyage du fork
 
 - Code mort, dépendances et restes du fork supprimés ; MemPalace, knowledge graph,
   intégrations REST, clés BYOK, deep link hire, suivi des coûts, télémétrie et circuit

@@ -73,6 +73,9 @@ jobs:
           args: --config rust/app/tauri.conf.json ${{ matrix.args }}
           tagName: v__VERSION__
           releaseName: Ereboard v__VERSION__
-          releaseBody: Download the bundle for your platform below.
+          releaseBody: |
+            Télécharge le paquet de ta plateforme ci-dessous (Mac Apple Silicon `aarch64`, Mac Intel `x64`, Windows, Linux).
+
+            L'app n'est pas signée : sur Mac, au premier lancement, Réglages Système → Confidentialité et sécurité → **Ouvrir quand même**, ou `xattr -dr com.apple.quarantine /Applications/Ereboard.app`. Sous Windows : **Informations complémentaires** → **Exécuter quand même**. Détails dans la section « Installer » du [README](https://github.com/leekman/ereboard#installer) ; nouveautés dans le [CHANGELOG](https://github.com/leekman/ereboard/blob/main/CHANGELOG.md).
           releaseDraft: true
           prerelease: false
