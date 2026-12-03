@@ -88,6 +88,20 @@ pub struct HiveMessage {
     pub requires_reply: bool,
     pub needs_human: bool,
     pub created_at: String,
+    /// Machine-readable tag (e.g. `plan-handoff`); absent on ordinary mail.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+}
+
+/// One plan topic of a PO (`agents/<po>/plans/<slug>/`).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PoPlan {
+    pub slug: String,
+    pub title: String,
+    pub spec_path: Option<String>,
+    pub plan_path: Option<String>,
+    pub sent_at: Option<String>,
 }
 
 /// One unread request/query filed by `settle_inbox`.

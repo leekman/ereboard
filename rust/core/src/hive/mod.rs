@@ -166,6 +166,11 @@ fn agent_of<'a>(reg: &'a Value, id: &str) -> Option<&'a Map<String, Value>> {
         .and_then(Value::as_object)
 }
 
+/// A plan topic folder name: no separators, no `..`, no leading dot.
+fn valid_plan_slug(s: &str) -> bool {
+    !s.is_empty() && !s.contains(['/', '\\']) && !s.contains("..") && !s.starts_with('.')
+}
+
 fn agent_flag(reg: &Value, id: &str, key: &str) -> bool {
     truthy(agent_of(reg, id).and_then(|a| a.get(key)))
 }
@@ -1244,6 +1249,7 @@ impl HiveManager {
             requires_reply,
             needs_human: get("needs_human").is_some_and(|v| truthy(Some(v))),
             created_at: s_or(get("created_at"), iso_now),
+            kind: get("kind").and_then(Value::as_str).map(str::to_string),
         }
     }
 
@@ -1287,6 +1293,103 @@ impl HiveManager {
         let msg = Self::normalize(partial, from);
         self.route_message(&msg)?;
         self.commit(&format!("hive: msg {}→{} ({})", msg.from, msg.to, msg.act));
+        Ok(msg)
+    }
+
+    /// Plan topics of a PO, newest slug first.
+    pub fn po_plans(&self, po_id: &str) -> Vec<PoPlan> {
+        let Some(root) = self.root() else {
+            return vec![];
+        };
+        let dir = join(&[Self::agent_dir_in(&root, po_id).as_str(), "plans"]);
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            return vec![];
+        };
+        let mut slugs: Vec<String> = rd
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|s| valid_plan_slug(s))
+            .collect();
+        slugs.sort_by(|a, b| b.cmp(a));
+        slugs
+            .into_iter()
+            .map(|slug| {
+                let d = join(&[dir.as_str(), slug.as_str()]);
+                let spec = join(&[d.as_str(), "spec.md"]);
+                let plan = join(&[d.as_str(), "plan.md"]);
+                let title_of = |p: &str| {
+                    std::fs::read_to_string(p).ok().and_then(|t| {
+                        t.lines()
+                            .find_map(|l| l.strip_prefix("# "))
+                            .map(|l| l.trim().to_string())
+                    })
+                };
+                let title = title_of(&plan)
+                    .or_else(|| title_of(&spec))
+                    .unwrap_or_else(|| slug.clone());
+                let sent_at = read_json(&join(&[d.as_str(), "handoff.json"]))
+                    .and_then(|v| v.get("sentAt").and_then(Value::as_str).map(str::to_string));
+                PoPlan {
+                    title,
+                    spec_path: exists(&spec).then_some(spec),
+                    plan_path: exists(&plan).then_some(plan),
+                    sent_at,
+                    slug,
+                }
+            })
+            .collect()
+    }
+
+    /// Content of a plan topic's `spec.md` / `plan.md`; `None` on a forged slug or name.
+    pub fn po_plan_file(&self, po_id: &str, slug: &str, which: &str) -> Option<String> {
+        if !valid_plan_slug(slug) || !matches!(which, "spec" | "plan") {
+            return None;
+        }
+        let root = self.root()?;
+        let p = join(&[
+            Self::agent_dir_in(&root, po_id).as_str(),
+            "plans",
+            slug,
+            &format!("{which}.md"),
+        ]);
+        std::fs::read_to_string(p).ok()
+    }
+
+    /// Send the approved plan to god, then record the handoff next to the plan.
+    pub fn send_plan_handoff(&self, po_id: &str, slug: &str) -> Result<HiveMessage, String> {
+        let root = self.root().ok_or_else(|| "hive disabled".to_string())?;
+        if !agent_flag(&self.read_registry(), po_id, "isPo") {
+            return Err("not a PO".into());
+        }
+        if !valid_plan_slug(slug) {
+            return Err("invalid plan slug".into());
+        }
+        let d = join(&[Self::agent_dir_in(&root, po_id).as_str(), "plans", slug]);
+        let plan = join(&[d.as_str(), "plan.md"]);
+        let spec = join(&[d.as_str(), "spec.md"]);
+        if !exists(&plan) {
+            return Err("no plan.md for this topic".into());
+        }
+        let title = self
+            .po_plans(po_id)
+            .into_iter()
+            .find(|p| p.slug == slug)
+            .map(|p| p.title)
+            .unwrap_or_else(|| slug.to_string());
+        let spec_line = if exists(&spec) { spec } else { "none".into() };
+        let body = format!(
+            "PLAN HANDOFF from the PO, approved by the human.\nPlan: {plan}\nSpec: {spec_line}\nApply your plan-handoff rule: review it against the live floor, keep its split by default, then create the cards and dispatch."
+        );
+        let msg = self.send(
+            &json!({"to": "god", "act": "request", "requires_reply": false,
+                "kind": "plan-handoff", "subject": format!("Plan: {title}"), "body": body}),
+            po_id,
+        )?;
+        write_json(
+            &join(&[d.as_str(), "handoff.json"]),
+            &json!({"sentAt": iso_now(), "messageId": msg.id}),
+        )?;
         Ok(msg)
     }
 
