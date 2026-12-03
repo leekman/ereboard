@@ -25,3 +25,6 @@ build/AuthKey_*.p8
 
 # superpowers brainstorm / SDD scratch (local only)
 .superpowers/
+
+# rust-anything recordings: generated (rust-anything record), too big for git
+rust/shared-rs/cases.jsonl
