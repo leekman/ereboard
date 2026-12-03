@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgentCard } from './AgentCard';
+import { PoCard } from './PoCard';
 import { PixelButton } from './PixelButton';
 import { Icon } from './Icon';
 import { useStore, type Agent } from '@/store/store';
@@ -31,7 +32,9 @@ const RESTORE_MENU_MIN_W = 240;
 
 export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: AgentStripProps) {
   const { t } = useTranslation();
-  const agents = useStore(s => s.agents);
+  const allAgents = useStore(s => s.agents);
+  // The PO has its own card (PoCard) above the list; it is not a sortable roster entry.
+  const agents = allAgents.filter(a => !a.isPo);
   const restorableAgents = useStore(s => s.restorableAgents);
   const selectedId = useStore(s => s.selectedId);
   const select = useStore(s => s.select);
@@ -160,6 +163,7 @@ export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: Age
         display: 'flex', flexDirection: 'column', gap: 2,
         padding: collapsed ? '4px 6px 12px' : '4px 8px 12px'
       }}>
+      {!collapsed && <PoCard />}
       {agents.map(a => (
         // Draggable wrapper: reorder the roster by dragging one card onto another.
         // Native HTML5 DnD (no dep). A plain click still selects — a drag only
