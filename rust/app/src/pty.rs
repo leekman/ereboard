@@ -64,6 +64,10 @@ pub fn with_hive_runtime_fallback(path: &str, hive_root: Option<&str>) -> String
 
 /// Trailing PTY output kept per session for crash diagnostics (UTF-16 units, as JS).
 const TAIL_MAX: usize = 8192;
+/// Delay between `redraw`'s one-row shrink and its restore: long enough for the
+/// program to read the shrunk size (measured: Node needs a few ms), short enough
+/// that the shrunk frame barely shows.
+const REDRAW_RESTORE_MS: u64 = 40;
 
 /// What the exit handler is told about a process that just died (by value: the session
 /// is already gone from the map).
@@ -1024,16 +1028,51 @@ impl PtyManager {
         }
     }
 
-    /// Ask the foreground TUI for a fresh frame without changing its geometry.
+    /// Ask the foreground TUI for a fresh frame, ending at its current geometry.
+    ///
+    /// A same-size resize is a no-op: the kernel only raises SIGWINCH when the
+    /// size changes, and Node TUIs (Claude Code's Ink) only emit `resize` when
+    /// the size they read differs. The original's same-size `resize` therefore
+    /// never repainted, and a floor joining a running shared PTY (the god of a
+    /// hive) stayed blank until new output. So: shrink one row, then restore it
+    /// a beat later, once the program has read the shrunk size (back-to-back
+    /// signals coalesce and it would see no change). The restore is skipped if
+    /// a real resize landed in between.
     pub fn redraw(&self, id: &str) -> PtyResult {
         let Some(s) = self.get(id) else {
             return PtyResult::err(format!("no pty: {id}"));
         };
-        let m = s.master.lock();
-        match m.get_size().and_then(|sz| m.resize(sz)) {
-            Ok(()) => PtyResult::ok(),
-            Err(e) => PtyResult::err(e.to_string()),
-        }
+        let size = {
+            let m = s.master.lock();
+            let size = match m.get_size() {
+                Ok(sz) => sz,
+                Err(e) => return PtyResult::err(e.to_string()),
+            };
+            if size.rows < 2 {
+                return match m.resize(size) {
+                    Ok(()) => PtyResult::ok(),
+                    Err(e) => PtyResult::err(e.to_string()),
+                };
+            }
+            let shrunk = PtySize {
+                rows: size.rows - 1,
+                ..size
+            };
+            if let Err(e) = m.resize(shrunk) {
+                return PtyResult::err(e.to_string());
+            }
+            size
+        };
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(REDRAW_RESTORE_MS));
+            let m = s.master.lock();
+            if m.get_size()
+                .is_ok_and(|cur| cur.rows == size.rows - 1 && cur.cols == size.cols)
+            {
+                let _ = m.resize(size);
+            }
+        });
+        PtyResult::ok()
     }
 
     pub fn kill(&self, id: &str) -> PtyResult {
@@ -1550,6 +1589,50 @@ mod tests {
         assert!(m.kill("e2e-race").ok);
         // The reservation is released: the id can be spawned again.
         assert!(m.spawn(sh("e2e-race", "true"), None, false).ok);
+    }
+
+    #[test]
+    fn redraw_makes_the_program_see_a_size_change_and_ends_at_its_size() {
+        let m = PtyManager::new();
+        let sink = Arc::new(RecordingSink {
+            sink_id: 1,
+            ..Default::default()
+        });
+        let sref: SinkRef = sink.clone();
+        let script = "trap 'echo WINCH:$(stty size)' WINCH; echo READY; \
+                      while :; do sleep 0.02; done";
+        assert!(m.spawn(sh("e2e-redraw", script), Some(sref), false).ok);
+        let output = || -> String {
+            sink.sent
+                .lock()
+                .iter()
+                .filter_map(|(_, v)| v.as_str().map(String::from))
+                .collect()
+        };
+        let wait_for = |needle: &str| {
+            let start = std::time::Instant::now();
+            while !output().contains(needle) {
+                assert!(start.elapsed() < T, "no {needle:?} in {:?}", output());
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        wait_for("READY");
+        assert!(m.resize("e2e-redraw", 120, 40).ok);
+        wait_for("WINCH:40 120");
+        sink.sent.lock().clear();
+        // A same-size resize raises nothing; redraw must still reach the program.
+        assert!(m.redraw("e2e-redraw").ok);
+        wait_for("WINCH:39 120");
+        wait_for("WINCH:40 120");
+        let size = m
+            .get("e2e-redraw")
+            .unwrap()
+            .master
+            .lock()
+            .get_size()
+            .unwrap();
+        assert_eq!((size.cols, size.rows), (120, 40));
+        assert!(m.kill("e2e-redraw").ok);
     }
 
     #[test]
