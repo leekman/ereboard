@@ -28,3 +28,6 @@ build/AuthKey_*.p8
 
 # rust-anything recordings: generated (rust-anything record), too big for git
 rust/shared-rs/cases.jsonl
+
+# Rust build output
+target/
