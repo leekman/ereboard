@@ -1088,6 +1088,13 @@ impl PtyManager {
         PtyResult::ok()
     }
 
+    /// Whether `id` has a live PTY or one being spawned right now. A spawn refused
+    /// as a duplicate must not take the in-flight one for dead.
+    pub fn is_live_or_spawning(&self, id: &str) -> bool {
+        let sessions = self.inner.sessions.lock();
+        sessions.contains_key(id) || self.inner.spawning.lock().contains(id)
+    }
+
     pub fn list(&self) -> Vec<PtyListEntry> {
         self.inner
             .sessions
@@ -1589,6 +1596,25 @@ mod tests {
         assert!(m.kill("e2e-race").ok);
         // The reservation is released: the id can be spawned again.
         assert!(m.spawn(sh("e2e-race", "true"), None, false).ok);
+    }
+
+    #[test]
+    fn a_pty_being_spawned_counts_as_live() {
+        let m = PtyManager::new();
+        assert!(!m.is_live_or_spawning("e2e-inflight"));
+        m.inner.spawning.lock().insert("e2e-inflight".into());
+        assert!(m.is_live_or_spawning("e2e-inflight"));
+        let dup = m.spawn(sh("e2e-inflight", "true"), None, false);
+        assert!(!dup.ok, "a spawn in flight refuses a duplicate");
+        assert!(
+            m.is_live_or_spawning("e2e-inflight"),
+            "the refusal keeps the reservation"
+        );
+        m.inner.spawning.lock().remove("e2e-inflight");
+        assert!(m.spawn(sh("e2e-inflight", "sleep 5"), None, false).ok);
+        assert!(m.is_live_or_spawning("e2e-inflight"));
+        assert!(m.kill("e2e-inflight").ok);
+        assert!(!m.is_live_or_spawning("e2e-inflight"));
     }
 
     #[test]

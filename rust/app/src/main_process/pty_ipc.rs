@@ -429,7 +429,10 @@ async fn roll_back_stopped_hive_spawn(id: &str, rt: &Arc<HarnessRuntime>) {
 
 /// A spawn that started no PTY leaves no hive record (unless an earlier PTY lives on).
 fn forget_dead_pty_hive(id: &str, home: &str) {
-    if !PTY.list().iter().any(|p| p.id == id) {
+    // A PTY still being spawned is alive too: when two floors of a hive start its
+    // god at once, the refused one must not unlink the PTY the other is starting
+    // (its output would then reach no floor and its input be refused).
+    if !PTY.is_live_or_spawning(id) {
         forget_pty_hive(id, home);
     }
 }
