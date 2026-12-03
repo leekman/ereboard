@@ -40,7 +40,7 @@ const metas = {
     project: { repoRoot: '/r/mono', isGit: true, isolated: false, subdir: 'packages/x' }
   },
   plain: { id: 'x', name: 'X', cwd: '/w' },
-  assistant: { id: 'prep', name: 'Prep', role: 'prep', cwd: '/home/u', isAssistant: true }
+  po: { id: 'po-web', name: 'PO', role: 'product owner (PO)', cwd: '/w/repo', isPo: true }
 };
 
 async function main() {
@@ -66,7 +66,7 @@ out.runtimeBody = read(root, 'bin', 'runtime', 'node');
 await hive.ensureAgent({ id: 'god-1', name: 'Durin', provider: 'claude', cwd: harness, isGod: true });
 const dirOf = (id) => path.join(root, 'agents', id);
 out.prompt = {};
-for (const k of ['god', 'worker', 'subdir', 'plain', 'assistant']) out.prompt[k] = hive.injectedPrompt(metas[k], dirOf(metas[k].id), root);
+for (const k of ['god', 'worker', 'subdir', 'plain', 'po']) out.prompt[k] = hive.injectedPrompt(metas[k], dirOf(metas[k].id), root);
 hive.setOrchestratorMaySpawn(true);
 hive.setRuntimeInfo({ version: '0.5.0', packaged: true, appPath: '/Applications/Ereboard.app' });
 out.prompt.godSpawnRuntime = hive.injectedPrompt(metas.god, dirOf('god-1'), root);
@@ -128,9 +128,9 @@ hive.setArchived('gone', true);
 hive.send({ to: 'gone', act: 'query', subject: 'still?', body: '' }, 'w-1');
 const archived = hive.inbox('w-1').find((m) => m.subject.includes('is archived'));
 out.archivedNotice = { subject: archived.subject, body: archived.body };
-await hive.ensureAgent({ id: 'prep', name: 'Prep', provider: 'claude', cwd: harness, isAssistant: true });
+await hive.ensureAgent({ id: 'po-web', name: 'PO', provider: 'claude', cwd: harness, isPo: true });
 await hive.ensureAgent({ id: 'cust', name: 'Cust', provider: 'custom', cwd: harness });
-hive.send({ to: 'prep', act: 'request', subject: 'to prep', body: '' }, 'w-1');
+hive.send({ to: 'po-web', act: 'request', subject: 'to po-web', body: '' }, 'w-1');
 hive.send({ to: 'cust', act: 'request', subject: 'to cust', body: '' }, 'w-1');
 hive.send({ to: 'nobody', act: 'request', subject: 'to nobody', body: '' }, 'w-1');
 out.bounces = hive.inbox('god-1').filter((m) => m.subject.startsWith('[')).map((m) => m.subject).sort();

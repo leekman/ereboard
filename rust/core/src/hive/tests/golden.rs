@@ -5,9 +5,13 @@
 //! Known, accepted difference: the KEY ORDER of a registry entry follows the struct
 //! (`AgentMeta`) instead of the caller's object literal, so the registry is compared as
 //! JSON values, not as text (ADR-003; the order carries no meaning).
+//!
+//! The TypeScript original is gone, so the Rust is now the source of truth for the prompts:
+//! `EREBOARD_GOLDEN_UPDATE=1` makes `identity_md` and the injected-prompt checks write the
+//! current output into `golden.json` instead of comparing (review the diff before committing).
 
 use super::*;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex};
 
 static GOLDEN: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(include_str!("../golden.json")).expect("golden.json"));
@@ -25,6 +29,39 @@ fn g(path: &[&str]) -> Value {
 
 fn gs(path: &[&str]) -> String {
     g(path).as_str().expect("string").to_string()
+}
+
+fn updating() -> bool {
+    std::env::var("EREBOARD_GOLDEN_UPDATE").as_deref() == Ok("1")
+}
+
+/// Serializes the read-modify-write of `golden.json` across parallel tests.
+static GOLDEN_WRITE: Mutex<()> = Mutex::new(());
+
+/// Writes `value` at `path` in the golden.json on disk, keeping the file's layout
+/// (`JSON.stringify(_, null, 2)` + newline, key order preserved).
+fn record(path: &[&str], value: &str) {
+    let _guard = GOLDEN_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/src/hive/golden.json");
+    let mut root: Value =
+        serde_json::from_str(&std::fs::read_to_string(file).expect("read golden.json"))
+            .expect("golden.json");
+    let mut v = &mut root;
+    for k in path {
+        v = &mut v[*k];
+    }
+    *v = Value::String(value.to_string());
+    let text = serde_json::to_string_pretty(&root).expect("ser") + "\n";
+    std::fs::write(file, text).expect("write golden.json");
+}
+
+/// Compares with golden.json, or records into it under `EREBOARD_GOLDEN_UPDATE=1`.
+fn check_text(actual: &str, path: &[&str], what: &str) {
+    if updating() {
+        record(path, actual);
+    } else {
+        assert_text(actual, &gs(path), what);
+    }
 }
 
 struct Env {
@@ -90,9 +127,9 @@ fn metas() -> Vec<(&'static str, AgentMeta)> {
         "subdir": {"id": "ori-1", "name": "Ori", "cwd": "/r/mono/packages/x",
                    "project": {"repoRoot": "/r/mono", "isGit": true, "isolated": false, "subdir": "packages/x"}},
         "plain": {"id": "x", "name": "X", "cwd": "/w"},
-        "assistant": {"id": "prep", "name": "Prep", "role": "prep", "cwd": "/home/u", "isAssistant": true}
+        "po": {"id": "po-web", "name": "PO", "role": "product owner (PO)", "cwd": "/w/repo", "isPo": true}
     });
-    ["god", "worker", "subdir", "plain", "assistant"]
+    ["god", "worker", "subdir", "plain", "po"]
         .into_iter()
         .map(|k| (k, serde_json::from_value(raw[k].clone()).expect("meta")))
         .collect()
@@ -122,9 +159,9 @@ fn assert_text(actual: &str, expected: &str, what: &str) {
 #[test]
 fn identity_md() {
     for (k, m) in metas() {
-        assert_text(
+        check_text(
             &texts::identity_text(&m),
-            &gs(&["identity", k]),
+            &["identity", k],
             &format!("identity.{k}"),
         );
     }
@@ -182,11 +219,7 @@ fn hive_lifecycle_matches_the_original() {
         let p = hive
             .injected_prompt_for(m, &e.dir_of(&m.id), &root)
             .expect("prompt");
-        assert_text(
-            &e.scrub_str(&p),
-            &gs(&["prompt", k]),
-            &format!("prompt.{k}"),
-        );
+        check_text(&e.scrub_str(&p), &["prompt", k], &format!("prompt.{k}"));
     }
     let meta = |k: &str| {
         ms.iter()
@@ -203,9 +236,9 @@ fn hive_lifecycle_matches_the_original() {
     let p = hive
         .injected_prompt_for(&meta("god"), &e.dir_of("god-1"), &root)
         .expect("prompt");
-    assert_text(
+    check_text(
         &e.scrub_str(&p),
-        &gs(&["prompt", "godSpawnRuntime"]),
+        &["prompt", "godSpawnRuntime"],
         "prompt.godSpawnRuntime",
     );
     hive.set_runtime_info(Some(RuntimeInfo {
@@ -216,9 +249,9 @@ fn hive_lifecycle_matches_the_original() {
     let p = hive
         .injected_prompt_for(&meta("worker"), &e.dir_of("balin-1"), &root)
         .expect("prompt");
-    assert_text(
+    check_text(
         &e.scrub_str(&p),
-        &gs(&["prompt", "workerRuntime"]),
+        &["prompt", "workerRuntime"],
         "prompt.workerRuntime",
     );
     hive.set_orchestrator_may_spawn(false);
@@ -426,13 +459,16 @@ fn hive_lifecycle_matches_the_original() {
         &gs(&["archivedNotice", "body"]),
         "archivedNotice.body",
     );
-    e.ensure(json!({"id": "prep", "name": "Prep", "provider": "claude", "cwd": e.harness, "isAssistant": true}), EnsureAgentOpts::default());
+    e.ensure(
+        json!({"id": "po-web", "name": "PO", "provider": "claude", "cwd": e.harness, "isPo": true}),
+        EnsureAgentOpts::default(),
+    );
     e.ensure(
         json!({"id": "cust", "name": "Cust", "provider": "custom", "cwd": e.harness}),
         EnsureAgentOpts::default(),
     );
     for (to, subject) in [
-        ("prep", "to prep"),
+        ("po-web", "to po-web"),
         ("cust", "to cust"),
         ("nobody", "to nobody"),
     ] {

@@ -78,26 +78,40 @@ fn po_plans_lists_topics_newest_first_with_titles() {
 fn po_plan_file_refuses_forged_paths() {
     let f = plan_floor();
     assert_eq!(
-        f.hive.po_plan_file("po-web", "2026-12-01-a", "plan").as_deref(),
+        f.hive
+            .po_plan_file("po-web", "2026-12-01-a", "plan")
+            .as_deref(),
         Some("# Plan : Alpha\nbody\n")
     );
     for slug in ["../god-1", "a/b", ".git", ""] {
         assert_eq!(f.hive.po_plan_file("po-web", slug, "plan"), None, "{slug}");
     }
-    assert_eq!(f.hive.po_plan_file("po-web", "2026-12-01-a", "memory"), None);
+    assert_eq!(
+        f.hive.po_plan_file("po-web", "2026-12-01-a", "memory"),
+        None
+    );
 }
 
 #[test]
 fn send_plan_handoff_reaches_god_with_kind_and_paths() {
     let f = plan_floor();
-    let msg = f.hive.send_plan_handoff("po-web", "2026-12-01-a").expect("ok");
+    let msg = f
+        .hive
+        .send_plan_handoff("po-web", "2026-12-01-a")
+        .expect("ok");
     assert_eq!(msg.from, "po-web");
     assert_eq!(msg.kind.as_deref(), Some("plan-handoff"));
     assert_eq!(msg.subject, "Plan: Plan : Alpha");
     assert!(!msg.requires_reply);
     let plans = f.hive.po_plans("po-web");
-    assert!(msg.body.contains(plans[1].plan_path.as_deref().expect("plan")));
-    assert!(msg.body.contains(plans[1].spec_path.as_deref().expect("spec")));
+    assert!(
+        msg.body
+            .contains(plans[1].plan_path.as_deref().expect("plan"))
+    );
+    assert!(
+        msg.body
+            .contains(plans[1].spec_path.as_deref().expect("spec"))
+    );
     assert_eq!(f.hive.inbox("god-1").len(), 1);
     assert!(plans[1].sent_at.is_some());
 }
@@ -116,4 +130,62 @@ fn send_plan_handoff_without_plan_or_from_a_non_po_fails() {
         off.send_plan_handoff("po-web", "x"),
         Err("hive disabled".into())
     );
+}
+
+fn prompt_vars<'a>(m: &'a AgentMeta, dir: &'a str, root: &'a str) -> [(&'a str, &'a str); 5] {
+    [
+        ("/@DIR@", dir),
+        ("/@ROOT@", root),
+        ("@NAME@", m.name.as_str()),
+        ("@ID@", m.id.as_str()),
+        ("@GOD@", "Durin"),
+    ]
+}
+
+#[test]
+fn po_prompt_carries_the_method_and_none_of_the_mail_protocol() {
+    let (dir, root) = ("/h/hive/agents/po-web", "/h/hive");
+    let mut po = meta("po-web", "PO", "claude", "/w/repo");
+    po.is_po = Some(true);
+    let p = texts::injected_prompt(&po, dir, root, "Durin", None, true);
+    for needle in [
+        "/h/hive/agents/po-web/plans/",
+        "Send plan to lead",
+        "Depends on",
+        "temporary",
+        "never edit",
+        "Durin",
+        "/h/hive/registry.json",
+    ] {
+        assert!(p.contains(needle), "missing {needle:?} in:\n{p}");
+    }
+    let vars = prompt_vars(&po, dir, root);
+    for absent in [
+        INBOX_NUDGE_PROTOCOL.to_string(),
+        texts::fill(texts::L_SPAWN_QUEUE, &vars),
+        texts::L_PROTOCOL_HEAD.to_string(),
+        texts::fill(texts::L_STEP1, &vars),
+    ] {
+        assert!(!p.contains(&absent), "unexpected {absent:?}");
+    }
+    assert!(!p.contains("@GOD@") && !p.contains("@DIR@") && !p.contains("@ROOT@"));
+}
+
+#[test]
+fn god_prompt_has_the_plan_handoff_rule() {
+    let mut god = meta("god-1", "Durin", "claude", "/w/repo");
+    god.is_god = Some(true);
+    let p = texts::injected_prompt(&god, "/h/hive/agents/god-1", "/h/hive", "", None, true);
+    for needle in [
+        "plan-handoff",
+        "board.md",
+        "never message the PO",
+        "planRef",
+        "dependsOn",
+    ] {
+        assert!(p.contains(needle), "missing {needle:?}");
+    }
+    let worker = meta("a", "A", "claude", "/w/repo");
+    let w = texts::injected_prompt(&worker, "/h/hive/agents/a", "/h/hive", "", None, true);
+    assert!(!w.contains("plan-handoff"));
 }
