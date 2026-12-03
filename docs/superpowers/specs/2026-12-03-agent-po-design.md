@@ -90,8 +90,8 @@ conséquence, puis remet le plan au lead, qui reste l'unique orchestrateur.
   constructeur »). Id stable dérivé de l'étage, par ex. `po-<floorKey>`.
 - `cwd` : la racine du repo de l'étage, **sans worktree** (il ne modifie pas le code).
 - **Démarrage paresseux** (mon choix) : la carte du PO est toujours là, mais son terminal
-  n'est lancé qu'au premier clic ou au premier « Nouveau sujet ». Au redémarrage de l'app,
-  s'il tournait, il reprend sa session (`resume`, comme le god).
+  n'est lancé qu'au premier clic ou au premier « Nouveau sujet ». Après un redémarrage
+  de l'app, la carte du PO affiche Start, et Start reprend la dernière session (`resume`).
 - Provider et modèle : ceux par défaut de l'app, modifiables comme pour un autre agent.
 - Affichage : toujours en tête de la liste des agents, au-dessus du lead, avec un libellé
   « PO » distinct.
@@ -194,7 +194,8 @@ disponible (le prompt le dit ; le routeur le garantit).
 ### Kanban : dépendances
 
 - Carte : champs optionnels `dependsOn: string[]` (ids de cartes) et
-  `planRef: { path: string, taskId: string }`.
+  `planRef: { poId: string, slug: string, taskId: string }` (lu via `hive:poPlanFile`, qui
+  refuse les chemins arbitraires).
 - `merge_task_ledger` conserve ces champs comme les autres (vérifier qu'ils passent).
 - `TasksKanban` : une carte `todo` dont une dépendance n'est pas `done` affiche « waiting
   on T1, T2 » (et se distingue visuellement) ; le détail de carte liste les dépendances

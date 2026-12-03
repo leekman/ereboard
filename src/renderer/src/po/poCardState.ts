@@ -1,4 +1,7 @@
-/** État de la carte PO : indisponible (pas de repo / hive pas prête), arrêtée, ou en cours. */
+/**
+ * État de la carte PO : en cours (un terminal vivant reste joignable même si la hive n'est
+ * plus prête), indisponible (pas de repo / hive pas prête), ou arrêtée.
+ */
 export type PoCardState = 'unavailable' | 'stopped' | 'running';
 
 export function poCardState(input: {
@@ -6,6 +9,7 @@ export function poCardState(input: {
   hiveReady: boolean;
   agent?: { ptyId?: string };
 }): PoCardState {
+  if (input.agent?.ptyId) return 'running';
   if (input.floorRepo === null || !input.hiveReady) return 'unavailable';
-  return input.agent?.ptyId ? 'running' : 'stopped';
+  return 'stopped';
 }

@@ -913,6 +913,8 @@ export function useHive(config: HarnessConfig | null): void {
       const { agents, messageQueues, enqueueMessage } = useStore.getState();
       for (const a of agents) {
         if (!a.ptyId) continue;
+        // A PO's design conversation must never be wiped by an automatic /clear.
+        if (action === 'clear' && a.isPo) continue;
         // Gate #109-2: don't enqueue a context command for an agent that cannot
         // currently receive one (e.g. god 'blocked' on a human prompt). Enqueuing
         // anyway left a stuck /compact at the head of the queue that dedupe then

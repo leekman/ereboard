@@ -204,7 +204,11 @@ impl ClosingTimeController {
         let workers: Vec<String> = live
             .into_iter()
             .filter(|id| {
-                *id != god_id && reg.agents.get(id).is_some_and(|a| a.is_god != Some(true))
+                *id != god_id
+                    && reg
+                        .agents
+                        .get(id)
+                        .is_some_and(|a| a.is_god != Some(true) && a.is_po != Some(true))
             })
             .collect();
         {
@@ -240,7 +244,7 @@ impl ClosingTimeController {
             if workers.is_empty() {
                 "There are no workers on the floor right now — do steps 3 and 4 immediately.".to_string()
             } else {
-                "The prep assistant saves its own memory separately — do NOT wait for it and do not message it.".to_string()
+                String::new()
             },
             "This is a shutdown: do not start new work and do not accept new tasks.".to_string(),
         ]
@@ -554,6 +558,31 @@ mod tests {
 
     fn god_targets() -> Vec<String> {
         vec!["god-1".to_string()]
+    }
+
+    #[tokio::test]
+    async fn a_live_po_is_not_waited_on() {
+        let f = floor(60_000, 50);
+        let home = f._tmp.path().to_string_lossy().into_owned();
+        let mut po = meta("po-1", "Gimli", &home, false);
+        po.is_po = Some(true);
+        f.hive
+            .ensure_agent(po, EnsureAgentOpts::default())
+            .expect("ensure po");
+        f.live.lock().push("po-1".to_string());
+        f.ct.start().expect("start");
+        f.ct.on_routed(&msg("balin-1", "CLOSING-TIME-ACK"), &god_targets());
+        f.ct.on_routed(&msg("dwalin-1", "CLOSING-TIME-ACK"), &god_targets());
+        f.ct.on_routed(
+            &msg("god-1", "closing time complete"),
+            &["human".to_string()],
+        );
+        assert_eq!(
+            events(&f).last(),
+            Some(&json!({ "phase": "complete", "acked": 2, "total": 2 }))
+        );
+        let inbox = f.hive.inbox("god-1");
+        assert!(inbox.iter().all(|m| !m.body.contains("po-1")));
     }
 
     #[test]

@@ -166,7 +166,6 @@ fn agent_of<'a>(reg: &'a Value, id: &str) -> Option<&'a Map<String, Value>> {
         .and_then(Value::as_object)
 }
 
-/// A plan topic folder name: no separators, no `..`, no leading dot.
 /// A plan's H1 without its leading `Plan:` (any case, spaces allowed before the colon),
 /// so the handoff subject reads `Plan: <title>` and not `Plan: Plan: <title>`.
 fn strip_plan_prefix(h1: &str) -> String {
@@ -178,6 +177,7 @@ fn strip_plan_prefix(h1: &str) -> String {
     rest.unwrap_or(t).trim().to_string()
 }
 
+/// A plan topic folder name (or agent id): one path segment, no `..`, no leading dot.
 fn valid_plan_slug(s: &str) -> bool {
     !s.is_empty() && !s.contains(['/', '\\']) && !s.contains("..") && !s.starts_with('.')
 }
@@ -1309,6 +1309,9 @@ impl HiveManager {
 
     /// Plan topics of a PO, newest slug first.
     pub fn po_plans(&self, po_id: &str) -> Vec<PoPlan> {
+        if !valid_plan_slug(po_id) {
+            return vec![];
+        }
         let Some(root) = self.root() else {
             return vec![];
         };
@@ -1355,7 +1358,7 @@ impl HiveManager {
 
     /// Content of a plan topic's `spec.md` / `plan.md`; `None` on a forged slug or name.
     pub fn po_plan_file(&self, po_id: &str, slug: &str, which: &str) -> Option<String> {
-        if !valid_plan_slug(slug) || !matches!(which, "spec" | "plan") {
+        if !valid_plan_slug(po_id) || !valid_plan_slug(slug) || !matches!(which, "spec" | "plan") {
             return None;
         }
         let root = self.root()?;
@@ -1398,10 +1401,16 @@ impl HiveManager {
                 "kind": "plan-handoff", "subject": format!("Plan: {title}"), "body": body}),
             po_id,
         )?;
-        write_json(
+        // The message is already out: a failed record must not look like a failed send.
+        match write_json(
             &join(&[d.as_str(), "handoff.json"]),
             &json!({"sentAt": iso_now(), "messageId": msg.id}),
-        )?;
+        ) {
+            Ok(()) => self.commit(&format!("hive: plan handoff {po_id}/{slug}")),
+            Err(e) => self.append_log(
+                json!({ "kind": "handoff-record-failed", "agentId": po_id, "slug": slug, "error": e }),
+            ),
+        }
         Ok(msg)
     }
 

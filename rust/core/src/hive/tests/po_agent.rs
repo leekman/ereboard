@@ -75,6 +75,15 @@ fn po_plans_lists_topics_newest_first_with_titles() {
 }
 
 #[test]
+fn po_plans_refuse_a_forged_po_id() {
+    let f = plan_floor();
+    for id in ["../po-web", "a/b", ".hidden", ""] {
+        assert!(f.hive.po_plans(id).is_empty(), "{id}");
+        assert_eq!(f.hive.po_plan_file(id, "2026-12-01-a", "plan"), None, "{id}");
+    }
+}
+
+#[test]
 fn po_plan_file_refuses_forged_paths() {
     let f = plan_floor();
     assert_eq!(

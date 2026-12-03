@@ -923,7 +923,6 @@
     "newTopicConfirm": "The current conversation will end. Specs and plans already written are kept.",
     "confirm": "Confirm",
     "cancel": "Cancel",
-    "topics": "Topics",
     "showTopics": "Show topics",
     "hideTopics": "Hide topics",
     "noTopics": "No spec or plan yet.",
@@ -941,6 +940,6 @@
     "viewerTitle": "{{which}} — {{title}}",
     "viewerLoading": "Loading…",
     "viewerEmpty": "This file is empty or missing.",
-    "close": "Close"
+    "leadFallback": "the orchestrator"
   }
 }

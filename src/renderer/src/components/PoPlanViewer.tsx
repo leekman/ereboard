@@ -26,6 +26,8 @@ export function PoPlanViewer({ poId, slug, which, title, onClose }: PoPlanViewer
     return () => { cancelled = true; };
   }, [poId, slug, which]);
 
+  const heading = content ? content.match(/^# (.+)$/m)?.[1]?.trim() : undefined;
+
   return (
     <div
       onClick={onClose}
@@ -38,7 +40,7 @@ export function PoPlanViewer({ poId, slug, which, title, onClose }: PoPlanViewer
       <div onClick={(e) => e.stopPropagation()} style={{ width: 900, maxWidth: '96vw', height: '92vh', display: 'flex' }}>
         <PixelPanel
           variant="dialog"
-          title={t('po.viewerTitle', { which: t(which === 'spec' ? 'po.spec' : 'po.plan'), title: title ?? slug })}
+          title={t('po.viewerTitle', { which: t(which === 'spec' ? 'po.spec' : 'po.plan'), title: title ?? heading ?? slug })}
           noPadding
           style={{ display: 'flex', flexDirection: 'column', width: '100%', minHeight: 0 }}
         >

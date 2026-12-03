@@ -18,14 +18,15 @@ type Pending = { kind: 'newTopic' } | { kind: 'send'; plan: PoPlan } | null;
 export function PoCard() {
   const { t } = useTranslation();
   const godStatus = useStore((s) => s.godStatus);
-  const leadName = useStore((s) => s.agents.find((a) => a.isGod)?.name) ?? 'the orchestrator';
+  const leadName = useStore((s) => s.agents.find((a) => a.isGod)?.name) ?? t('po.leadFallback');
   const poId = floorRepo ? poAgentId(floorRepo) : null;
   const agent = useStore((s) => s.agents.find((a) => a.id === poId));
   const selectedId = useStore((s) => s.selectedId);
   const select = useStore((s) => s.select);
 
   // The hive is available once the lead (god) has clocked in.
-  const state = poCardState({ floorRepo, hiveReady: godStatus === 'ready', agent });
+  const hiveReady = godStatus === 'ready';
+  const state = poCardState({ floorRepo, hiveReady, agent });
 
   const [open, setOpen] = useState(false);
   const [plans, setPlans] = useState<PoPlan[]>([]);
@@ -56,6 +57,8 @@ export function PoCard() {
       const res = await startPo({ fresh });
       if (!res.ok) setError(t('po.startFailed', { error: res.error ?? 'unknown' }));
       else select(poId);
+    } catch (e) {
+      setError(t('po.startFailed', { error: e instanceof Error ? e.message : String(e) }));
     } finally {
       setBusy(false);
     }
@@ -77,6 +80,8 @@ export function PoCard() {
 
   const unavailable = state === 'unavailable';
   const running = state === 'running';
+  // Starting / sending need the hive; reaching a live PO terminal does not.
+  const canAct = hiveReady && !busy;
   const fmt = (iso: string) => { const d = new Date(iso); return isNaN(d.getTime()) ? iso : d.toLocaleString(); };
   const link = (plan: PoPlan, which: 'spec' | 'plan') => {
     const has = which === 'spec' ? !!plan.specPath : !!plan.planPath;
@@ -116,12 +121,12 @@ export function PoCard() {
       {!unavailable && (
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           {!running && (
-            <PixelButton size="sm" disabled={busy} onClick={() => { void start(false); }}>
+            <PixelButton size="sm" disabled={!canAct} onClick={() => { void start(false); }}>
               {busy ? t('po.starting') : t('po.start')}
             </PixelButton>
           )}
           {running && (
-            <PixelButton variant="secondary" size="sm" disabled={busy} onClick={() => setPending({ kind: 'newTopic' })}>
+            <PixelButton variant="secondary" size="sm" disabled={!canAct} onClick={() => setPending({ kind: 'newTopic' })}>
               {t('po.newTopic')}
             </PixelButton>
           )}
@@ -141,7 +146,7 @@ export function PoCard() {
                 : t('po.sendConfirm', { title: pending.plan.title, lead: leadName }))}
           </span>
           <div style={{ display: 'flex', gap: 4 }}>
-            <PixelButton size="sm" disabled={busy} onClick={() => {
+            <PixelButton size="sm" disabled={!canAct} onClick={() => {
               const p = pending;
               setPending(null);
               if (p.kind === 'newTopic') void start(true); else void send(p.plan);
@@ -164,7 +169,7 @@ export function PoCard() {
                 {link(p, 'spec')}
                 {link(p, 'plan')}
                 <PixelButton
-                  variant="secondary" size="sm" disabled={!p.planPath || busy}
+                  variant="secondary" size="sm" disabled={!p.planPath || !canAct}
                   title={p.planPath ? undefined : t('po.noPlanYet')}
                   onClick={() => setPending({ kind: 'send', plan: p })}
                 >{t('po.sendPlan')}</PixelButton>

@@ -238,9 +238,9 @@ export function TaskDetail({ task, all, assigneeName, onMove, onAssign, onClose 
 }) {
   const { t } = useTranslation();
   const col = COLUMNS.find((c) => c.key === task.status) ?? COLUMNS[0];
+  const [planOpen, setPlanOpen] = useState(false);
   // Belt + suspenders: parseTasks normalizes these, but the ledger is a
   // hand-written file — never trust a card's shape at the point of use.
-  const [planOpen, setPlanOpen] = useState(false);
   // Unknown ids stay listed (raw, marked missing): a dependency that vanished
   // is exactly what keeps this card waiting, so hiding it would be misleading.
   const deps = (task.dependsOn ?? [])
@@ -378,7 +378,6 @@ export function TaskDetail({ task, all, assigneeName, onMove, onAssign, onClose 
                 poId={task.planRef.poId}
                 slug={task.planRef.slug}
                 which="plan"
-                title={task.planRef.taskId}
                 onClose={() => setPlanOpen(false)}
               />
             )}

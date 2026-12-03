@@ -478,7 +478,10 @@ fn looks_stuck(rt: &HarnessRuntime, window_ms: f64) -> bool {
     let reg = rt.hive.registry();
     let now = now_ms() as f64;
     reg.agents.iter().any(|(id, a)| {
-        if a.archived == Some(true) || reg.god_id.as_deref() == Some(id.as_str()) {
+        if a.archived == Some(true)
+            || a.is_po == Some(true)
+            || reg.god_id.as_deref() == Some(id.as_str())
+        {
             return false;
         }
         let Some(pty) = pty_for_agent(rt, id) else {
@@ -495,7 +498,11 @@ fn build_heartbeat_digest(rt: &HarnessRuntime, quiet_ms: f64, actionable: usize)
     let active: Vec<_> = reg
         .agents
         .iter()
-        .filter(|(id, a)| a.archived != Some(true) && reg.god_id.as_deref() != Some(id.as_str()))
+        .filter(|(id, a)| {
+            a.archived != Some(true)
+                && a.is_po != Some(true)
+                && reg.god_id.as_deref() != Some(id.as_str())
+        })
         .collect();
     let names = active
         .iter()

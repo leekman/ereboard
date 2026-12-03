@@ -44,7 +44,6 @@ export function waitsOnHuman(t: HiveTask): boolean {
   return t.status === 'blocked' && !!openQuestion(t);
 }
 
-
 /** Deterministic fallback id derived from a task's content (djb2 → base36).
  *  Used for tasks lacking a valid string id so re-parsing tasks.json on every
  *  5s poll yields the SAME id — no React key churn / card remount. Unlike

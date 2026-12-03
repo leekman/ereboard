@@ -997,7 +997,8 @@ export const useStore = create<State>((set, get) => ({
       if (agents.length === s.agents.length) return s;
       // Workers whose terminal died with the previous session become restorable
       // (full spawn recipe retained) instead of silently vanishing. God and the
-      // prep assistant are excluded — they auto-respawn at boot.
+      // PO are excluded: the god respawns at boot, the PO shows Start and resumes
+      // its session on click.
       const dead = s.agents.filter(
         (a) => a.ptyId && !live.has(a.ptyId) && !a.isGod && !a.isPo
       );
