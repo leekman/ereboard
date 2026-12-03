@@ -67,7 +67,7 @@ fn po_plans_lists_topics_newest_first_with_titles() {
     let plans = f.hive.po_plans("po-web");
     let slugs: Vec<&str> = plans.iter().map(|p| p.slug.as_str()).collect();
     assert_eq!(slugs, ["2026-12-03-b", "2026-12-01-a"]);
-    assert_eq!(plans[1].title, "Plan : Alpha");
+    assert_eq!(plans[1].title, "Alpha");
     assert!(plans[1].plan_path.is_some());
     assert_eq!(plans[0].plan_path, None);
     assert_eq!(plans[0].title, "Beta");
@@ -101,7 +101,7 @@ fn send_plan_handoff_reaches_god_with_kind_and_paths() {
         .expect("ok");
     assert_eq!(msg.from, "po-web");
     assert_eq!(msg.kind.as_deref(), Some("plan-handoff"));
-    assert_eq!(msg.subject, "Plan: Plan : Alpha");
+    assert_eq!(msg.subject, "Plan: Alpha");
     assert!(!msg.requires_reply);
     let plans = f.hive.po_plans("po-web");
     assert!(
@@ -182,10 +182,27 @@ fn god_prompt_has_the_plan_handoff_rule() {
         "never message the PO",
         "planRef",
         "dependsOn",
+        "If you can spawn workers",
+        "worker-<id>",
+        "Agent field overrides",
     ] {
         assert!(p.contains(needle), "missing {needle:?}");
     }
     let worker = meta("a", "A", "claude", "/w/repo");
     let w = texts::injected_prompt(&worker, "/h/hive/agents/a", "/h/hive", "", None, true);
     assert!(!w.contains("plan-handoff"));
+}
+
+#[test]
+fn plan_titles_drop_a_leading_plan_prefix() {
+    for (h1, want) in [
+        ("Plan : Alpha", "Alpha"),
+        ("plan:Beta", "Beta"),
+        ("PLAN  :  Gamma ", "Gamma"),
+        ("Planning poker", "Planning poker"),
+        ("Plans: x", "Plans: x"),
+        ("Délai", "Délai"),
+    ] {
+        assert_eq!(strip_plan_prefix(h1), want, "{h1:?}");
+    }
 }

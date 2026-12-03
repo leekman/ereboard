@@ -167,6 +167,17 @@ fn agent_of<'a>(reg: &'a Value, id: &str) -> Option<&'a Map<String, Value>> {
 }
 
 /// A plan topic folder name: no separators, no `..`, no leading dot.
+/// A plan's H1 without its leading `Plan:` (any case, spaces allowed before the colon),
+/// so the handoff subject reads `Plan: <title>` and not `Plan: Plan: <title>`.
+fn strip_plan_prefix(h1: &str) -> String {
+    let t = h1.trim();
+    let rest = t
+        .get(..4)
+        .filter(|p| p.eq_ignore_ascii_case("plan"))
+        .and_then(|_| t[4..].trim_start().strip_prefix(':'));
+    rest.unwrap_or(t).trim().to_string()
+}
+
 fn valid_plan_slug(s: &str) -> bool {
     !s.is_empty() && !s.contains(['/', '\\']) && !s.contains("..") && !s.starts_with('.')
 }
@@ -1322,7 +1333,8 @@ impl HiveManager {
                     std::fs::read_to_string(p).ok().and_then(|t| {
                         t.lines()
                             .find_map(|l| l.strip_prefix("# "))
-                            .map(|l| l.trim().to_string())
+                            .map(strip_plan_prefix)
+                            .filter(|l| !l.is_empty())
                     })
                 };
                 let title = title_of(&plan)
