@@ -151,6 +151,9 @@ pub fn route(channel: &str) -> Option<Section> {
         | "hive:inbox"
         | "hive:inboxMessages"
         | "hive:send"
+        | "hive:poPlans"
+        | "hive:poPlanFile"
+        | "hive:sendPlanHandoff"
         | "hive:patchTask"
         | "hive:deleteTask"
         | "hive:patchAgentRole"
@@ -427,6 +430,9 @@ mod tests {
         "hive:inbox",
         "hive:inboxMessages",
         "hive:send",
+        "hive:poPlans",
+        "hive:poPlanFile",
+        "hive:sendPlanHandoff",
         "hive:patchTask",
         "hive:deleteTask",
         "hive:patchAgentRole",

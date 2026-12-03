@@ -54,9 +54,20 @@ export interface HiveAgentMeta {
   isGod?: boolean;
   /** The orchestrator's prep assistant — send-only; enriches prompts and forwards them. */
   isAssistant?: boolean;
+  /** The product-owner agent — writes specs/plans and hands them off to the lead. */
+  isPo?: boolean;
+}
+
+export interface PoPlan {
+  slug: string;
+  title: string;
+  specPath?: string;
+  planPath?: string;
+  sentAt?: string;
 }
 
 export interface HiveMessage {
+  kind?: string;
   id: string;
   conversation: string;
   in_reply_to: string | null;
@@ -511,6 +522,11 @@ const api = {
     ipcRenderer.invoke('hive:setAgentHold', id, hold),
   hiveTasks: (): Promise<unknown> => ipcRenderer.invoke('hive:tasks'),
   hiveMemory: (id: string): Promise<string> => ipcRenderer.invoke('hive:memory', id),
+  hivePoPlans: (poId: string): Promise<PoPlan[]> => ipcRenderer.invoke('hive:poPlans', poId),
+  hivePoPlanFile: (poId: string, slug: string, which: 'spec' | 'plan'): Promise<string | null> =>
+    ipcRenderer.invoke('hive:poPlanFile', poId, slug, which),
+  hiveSendPlanHandoff: (poId: string, slug: string): Promise<{ ok: boolean; error?: string; message?: HiveMessage }> =>
+    ipcRenderer.invoke('hive:sendPlanHandoff', poId, slug),
   hiveInbox: (id: string): Promise<HiveMessage[]> => ipcRenderer.invoke('hive:inbox', id),
   /** Messages of an agent's inbox by id, pending or already filed under .done. */
   hiveInboxMessages: (id: string, ids: string[]): Promise<HiveMessage[]> =>

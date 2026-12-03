@@ -20,6 +20,13 @@ fn no_hive() -> Value {
     json!({ "ok": false, "error": "no hive" })
 }
 
+/// `(poId, slug)` of `hive:sendPlanHandoff`: both must be non-empty strings.
+fn parse_handoff_args(args: &[Value]) -> Option<(String, String)> {
+    let po = arg(args, 0).as_str().filter(|s| !s.is_empty())?.to_string();
+    let slug = arg(args, 1).as_str().filter(|s| !s.is_empty())?.to_string();
+    Some((po, slug))
+}
+
 /// One `hive:textSearch` hit.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct SearchHit {
@@ -207,6 +214,30 @@ pub async fn handle(ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResul
                 Err(e) => Err(e),
             }
         }
+        "hive:poPlans" => match (id, ready(ctx).await) {
+            (Some(id), Some(h)) => to_ipc(h.hive.po_plans(&id)),
+            _ => Ok(json!([])),
+        },
+        "hive:poPlanFile" => {
+            let which = arg(args, 2).as_str().unwrap_or("").to_string();
+            let slug = arg(args, 1).as_str().unwrap_or("").to_string();
+            match (id, ready(ctx).await) {
+                (Some(id), Some(h)) => Ok(json!(h.hive.po_plan_file(&id, &slug, &which))),
+                _ => Ok(Value::Null),
+            }
+        }
+        "hive:sendPlanHandoff" => {
+            let Some((po, slug)) = parse_handoff_args(args) else {
+                return Some(Ok(json!({ "ok": false, "error": "invalid plan handoff" })));
+            };
+            let Some(h) = ready(ctx).await.filter(|h| h.hive.enabled()) else {
+                return Some(Ok(no_hive()));
+            };
+            match h.hive.send_plan_handoff(&po, &slug) {
+                Ok(msg) => Ok(json!({ "ok": true, "message": msg })),
+                Err(e) => Ok(json!({ "ok": false, "error": e })),
+            }
+        }
         "hive:patchTask" => {
             let patch = arg(args, 1);
             let Some(id) = id.filter(|i| !i.is_empty()).filter(|_| patch.is_object()) else {
@@ -356,6 +387,19 @@ pub async fn handle(ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_handoff_args_requires_two_non_empty_strings() {
+        let ok = [json!("po-1"), json!("my-plan")];
+        assert_eq!(
+            parse_handoff_args(&ok),
+            Some(("po-1".to_string(), "my-plan".to_string()))
+        );
+        assert_eq!(parse_handoff_args(&[json!("po-1")]), None);
+        assert_eq!(parse_handoff_args(&[json!("po-1"), json!("")]), None);
+        assert_eq!(parse_handoff_args(&[json!(""), json!("x")]), None);
+        assert_eq!(parse_handoff_args(&[json!(1), json!("x")]), None);
+    }
 
     #[test]
     fn text_search_limits_and_context() {
