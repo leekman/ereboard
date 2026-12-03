@@ -48,3 +48,22 @@ jobs:
         run: npm run test:rust
       - name: Clippy
         run: npm run lint:rust
+
+  # Windows ships in the release matrix: catch code that only compiles on Unix
+  # here rather than at tag time. The tests assume a Unix shell, so check only.
+  windows:
+    name: Rust (check Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build:web
+      - name: Check
+        run: cargo check --manifest-path rust/Cargo.toml --workspace

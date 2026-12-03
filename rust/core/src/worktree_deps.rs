@@ -50,7 +50,7 @@ fn link_one(base_dir: &str, worktree_dir: &str) -> DepLink {
     if std::fs::symlink_metadata(&wt_nm).is_ok() {
         return linked(true);
     }
-    match std::os::unix::fs::symlink(&base_nm, &wt_nm) {
+    match link_dir(&base_nm, &wt_nm) {
         Ok(()) => linked(false),
         Err(e) => DepLink::Err {
             ok: false,
@@ -137,6 +137,27 @@ pub fn unlink_worktree_deps(base_dir: &str, worktree_dir: &str, subdir: Option<&
     match unlink_one(&join(&[base_dir, sub]), &join(&[worktree_dir, sub])) {
         DepUnlink::Ok { removed, .. } => unlinked(*root_removed || removed),
         err => err,
+    }
+}
+
+/// Links `link` to the directory `target`: a symlink on Unix, a junction on Windows
+/// (`symlink(base, wt, 'junction')` in the original), which needs no privilege.
+#[cfg(unix)]
+fn link_dir(target: &str, link: &str) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+#[cfg(windows)]
+fn link_dir(target: &str, link: &str) -> std::io::Result<()> {
+    let out = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J", link, target])
+        .output()?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(
+            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        ))
     }
 }
 

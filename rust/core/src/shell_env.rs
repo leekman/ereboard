@@ -55,6 +55,8 @@ pub(crate) fn run_with_timeout(
     if own_group {
         std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     }
+    #[cfg(not(unix))]
+    let _ = own_group;
     let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
