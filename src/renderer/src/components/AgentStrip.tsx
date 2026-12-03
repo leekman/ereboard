@@ -46,7 +46,7 @@ export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: Age
   // Agents that just routed a hive message → a short "sent" pulse on their row.
   const sendPulses = useAgentSendPulses();
   const recipientLabel = (targets: string[]): string => targets
-    .map((id) => id === 'human' ? t('agentCard.toHuman') : (agents.find((x) => x.id === id)?.name ?? id))
+    .map((id) => id === 'human' ? t('agentCard.toHuman') : (allAgents.find((x) => x.id === id)?.name ?? id))
     .join(', ');
   // Shared with the fullscreen roster so both show one restore in progress.
   const { restoring, autoRestoring, restoreProgress, restoreTeam } = useRestoreTeam(config);
