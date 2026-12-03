@@ -177,7 +177,7 @@ pub struct AgentMeta {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_god: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_assistant: Option<bool>,
+    pub is_po: Option<bool>,
     pub cwd: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
@@ -191,8 +191,8 @@ impl AgentMeta {
     pub fn is_god(&self) -> bool {
         self.is_god.unwrap_or(false)
     }
-    pub fn is_assistant(&self) -> bool {
-        self.is_assistant.unwrap_or(false)
+    pub fn is_po(&self) -> bool {
+        self.is_po.unwrap_or(false)
     }
 }
 
@@ -228,7 +228,7 @@ pub struct RegistryAgent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_god: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_assistant: Option<bool>,
+    pub is_po: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<AgentStatus>,
     #[serde(skip_serializing_if = "Option::is_none")]

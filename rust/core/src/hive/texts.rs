@@ -761,7 +761,7 @@ pub(super) fn injected_prompt(
     };
     let god_line = if meta.is_god() {
         f(L_GOD)
-    } else if meta.is_assistant() {
+    } else if meta.is_po() {
         f(L_ASSISTANT)
     } else {
         L_WORKER_GOD.to_string()

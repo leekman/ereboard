@@ -1559,7 +1559,7 @@ pub fn select_broadcast_targets(
             let a = Some(agent);
             truthy(a)
                 && *id != from_id
-                && !truthy(prop(a, "isAssistant"))
+                && !truthy(prop(a, "isPo"))
                 && !truthy(prop(a, "archived"))
         })
         .map(|(id, _)| id)

@@ -11,7 +11,7 @@ const roster = {
   dev1: {},
   // A worker on a hookless provider (`custom`): no hook bridge, no proxy.
   oin: {},
-  prep: { isAssistant: true },
+  prep: { isPo: true },
   thrain: { archived: true }
 };
 
@@ -20,7 +20,7 @@ test('a broadcast reaches every live agent except the sender', () => {
   assert.deepEqual(targets.sort(), ['dev1', 'oin']);
 });
 
-test('the send-only prep assistant is never a broadcast target', () => {
+test('the PO is never a broadcast target', () => {
   assert.ok(!selectBroadcastTargets(roster, 'durin').includes('prep'));
 });
 

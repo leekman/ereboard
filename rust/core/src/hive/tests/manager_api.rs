@@ -132,13 +132,13 @@ fn a_hookless_agent_gets_a_terminal_handoff_when_the_renderer_takes_it() {
 }
 
 #[test]
-fn broadcast_skips_the_sender_the_prep_assistant_and_archived_agents() {
+fn broadcast_skips_the_sender_the_po_and_archived_agents() {
     let f = Floor::new("md-api-");
     f.god("god-1", "Durin");
     f.agent("a", "A", "claude");
     f.agent("b", "B", "claude");
     let mut prep = meta("prep", "Prep", "claude", &f.home);
-    prep.is_assistant = Some(true);
+    prep.is_po = Some(true);
     f.spawn(prep, EnsureAgentOpts::default());
     f.hive.set_archived("b", true);
     f.send(json!({"to": "broadcast", "subject": "all hands"}), "a");
@@ -146,13 +146,13 @@ fn broadcast_skips_the_sender_the_prep_assistant_and_archived_agents() {
     assert!(f.hive.inbox("a").is_empty());
     assert!(f.hive.inbox("b").is_empty());
     assert!(f.hive.inbox("prep").is_empty());
-    // Direct mail to the prep assistant bounces to god.
+    // Direct mail to the PO bounces to god.
     f.send(json!({"to": "prep", "subject": "brief"}), "a");
     assert!(
         f.hive
             .inbox("god-1")
             .iter()
-            .any(|m| m.subject.starts_with("[bounced — \"prep\""))
+            .any(|m| m.subject.starts_with("[bounced — \"prep\" is the PO"))
     );
     // Never to self: god → human does not loop back to god.
     f.send(json!({"to": "human", "subject": "fyi"}), "god-1");

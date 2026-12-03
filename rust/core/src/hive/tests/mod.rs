@@ -26,6 +26,7 @@ mod hive_task_mutation;
 mod hive_unknown_recipient;
 mod hive_windows_prompt;
 mod manager_api;
+mod po_agent;
 mod project_info;
 mod task_ledger;
 mod tui_theme_hint;

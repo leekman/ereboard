@@ -43,7 +43,7 @@
 {"fn":"withCodexRemoteArgs","args":[["--model","gpt-5.6-sol","hello"],"unix:///tmp/ereboard-codex/a/app-server-control/app-server-control.sock"]}
 {"fn":"withCodexRemoteArgs","args":[["resume","session-id","--model","gpt-5.6-sol"],"unix:///tmp/ereboard-codex/a/app-server-control/app-server-control.sock"]}
 {"fn":"withCodexRemoteArgs","args":[["--remote","unix:///tmp/ereboard-codex/a/app-server-control/app-server-control.sock","resume"],"unix:///tmp/ereboard-codex/a/app-server-control/app-server-control.sock"]}
-{"fn":"selectBroadcastTargets","args":[{"durin":{},"dev1":{},"oin":{},"prep":{"isAssistant":true},"thrain":{"archived":true}},"durin"]}
+{"fn":"selectBroadcastTargets","args":[{"durin":{},"dev1":{},"oin":{},"prep":{"isPo":true},"thrain":{"archived":true}},"durin"]}
 {"fn":"selectBroadcastTargets","args":[{"solo":{}},"solo"]}
 {"fn":"selectBroadcastTargets","args":[{"dev1":{},"ghost":{"$undefined":true}},"durin"]}
 {"fn":"preferredAgentRole","args":[{"$undefined":true},{"$undefined":true},false]}

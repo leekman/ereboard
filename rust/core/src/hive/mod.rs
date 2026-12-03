@@ -190,7 +190,7 @@ fn meta_from_value(a: &Map<String, Value>) -> AgentMeta {
             .and_then(Value::as_array)
             .map(|c| c.iter().map(|x| js_string(Some(x))).collect()),
         is_god: a.get("isGod").map(|v| truthy(Some(v))),
-        is_assistant: a.get("isAssistant").map(|v| truthy(Some(v))),
+        is_po: a.get("isPo").map(|v| truthy(Some(v))),
         cwd: s("cwd").unwrap_or_else(|| js_string(a.get("cwd"))),
         provider: s("provider"),
         project: a
@@ -1189,7 +1189,7 @@ impl HiveManager {
         dir: &str,
         root: &str,
     ) -> Result<String, String> {
-        let god_name = if meta.is_assistant() {
+        let god_name = if meta.is_po() {
             let reg = self.read_registry();
             let god_id = reg
                 .get("godId")
@@ -1319,9 +1319,9 @@ impl HiveManager {
         };
         let mut delivered: Vec<String> = Vec::new();
         for t in &targets {
-            if agent_flag(&reg, t, "isAssistant") {
+            if agent_flag(&reg, t, "isPo") {
                 let subject = format!(
-                    "[bounced — \"{t}\" is the send-only prep assistant; route work to a real agent] {}",
+                    "[bounced — \"{t}\" is the PO (design partner, not a worker); route work to a real agent] {}",
                     msg.subject
                 );
                 self.bounce_to_god(&root, msg, &god_id, subject)?;
@@ -1462,17 +1462,25 @@ impl HiveManager {
             return Ok(0);
         }
         let mut routed = 0;
+        let reg = self.read_registry();
         for id in read_dir_names(&agents_dir).map_err(|e| e.to_string())? {
             let outbox = join(&[agents_dir.as_str(), id.as_str(), "outbox"]);
             if !exists(&outbox) {
                 continue;
             }
+            let is_po = agent_flag(&reg, &id, "isPo");
             for f in read_dir_names(&outbox).map_err(|e| e.to_string())? {
                 if !f.ends_with(".json") {
                     continue;
                 }
                 let full = join(&[outbox.as_str(), f.as_str()]);
                 let sent = |name: &str| join(&[outbox.as_str(), ".sent", name]);
+                if is_po {
+                    // The PO is a design partner: its mail is never delivered.
+                    let _ = std::fs::rename(&full, sent(&format!("refused-{f}")));
+                    self.append_log(json!({ "kind": "po-outbox-refused", "from": id, "file": f }));
+                    continue;
+                }
                 let quarantine = || {
                     let _ = std::fs::rename(&full, sent(&format!("bad-{f}")));
                 };

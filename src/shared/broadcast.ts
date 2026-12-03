@@ -7,8 +7,8 @@
 
 /** The subset of a registry agent that fan-out actually looks at. */
 export interface BroadcastCandidate {
-  /** The orchestrator's prep assistant — send-only, drains no inbox. */
-  isAssistant?: boolean;
+  /** The PO — design partner, receives no hive mail. */
+  isPo?: boolean;
   /** PTY tab closed; the record is retained but the agent is not live. */
   archived?: boolean;
 }
@@ -16,8 +16,7 @@ export interface BroadcastCandidate {
 /**
  * The agents a `to: 'broadcast'` message fans out to.
  *
- * Excluded: the sender itself, the send-only prep assistant (direct mail to it
- * would rot unread), and archived agents (no live PTY).
+ * Excluded: the sender itself, the PO (design partner, receives no hive mail), and archived agents (no live PTY).
  *
  * NOT excluded: providers without a hook bridge. Fan-out used to gate on
  * `canReceiveInbox`, which meant an agent on a hookless provider — `custom`,
@@ -41,7 +40,7 @@ export function selectBroadcastTargets(
     const agent = agents[id];
     if (!agent) return false;
     if (id === fromId) return false;
-    if (agent.isAssistant) return false;
+    if (agent.isPo) return false;
     if (agent.archived) return false;
     return true;
   });

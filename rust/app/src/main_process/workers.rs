@@ -553,7 +553,7 @@ pub fn write_fleet_snapshot(rt: &HarnessRuntime) {
     let agents: Vec<Value> = reg
         .agents
         .iter()
-        .filter(|(_, a)| a.archived != Some(true))
+        .filter(|(_, a)| a.archived != Some(true) && a.is_po != Some(true))
         .map(|(id, a)| {
             let last = pty_for_agent(rt, id)
                 .and_then(|p| PTY.last_output_at(&p))
