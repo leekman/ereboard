@@ -21,11 +21,79 @@ son vrai terminal travailler.
   agents envoient à leurs propres fournisseurs.
 - **Interface en anglais.** Une seule langue, les textes restent dans `en.json`.
 
-## Démarrer
+## Installer
 
-Prérequis : macOS, Windows ou Linux, **Node.js 22** et npm, une **toolchain Rust** stable
-(`rustup`), les [prérequis système de Tauri](https://v2.tauri.app/start/prerequisites/)
-(sur macOS : `xcode-select --install`) et au moins un CLI d'agent dans le `PATH`.
+L'app n'est pas signée par un compte développeur Apple ni notarisée (ni signée sous
+Windows). Deux façons de l'installer : la compiler toi-même, ou télécharger un paquet et
+lever l'alerte du système au premier lancement.
+
+Dans les deux cas, il faut au moins un CLI d'agent dans le `PATH` (Claude Code, Codex,
+Gemini CLI, OpenCode…).
+
+### Option 1 : compiler (recommandé sur Mac)
+
+Une app compilée sur ta machine s'ouvre directement : macOS ne met en quarantaine que ce
+qui est téléchargé.
+
+Prérequis : **Node.js 22** et npm, une **toolchain Rust** stable
+([`rustup`](https://rustup.rs) ; sur Mac `brew install rustup` puis `rustup default stable`)
+et les [prérequis système de Tauri](https://v2.tauri.app/start/prerequisites/) (sur macOS :
+`xcode-select --install`).
+
+```bash
+git clone https://github.com/leekman/ereboard.git
+cd ereboard
+npm install
+npm run build
+```
+
+Le premier build prend quelques minutes. Les paquets sortent dans
+`rust/target/release/bundle/` (ou `$CARGO_TARGET_DIR/release/bundle/` si cette variable est
+définie) :
+
+- **macOS** : `macos/Ereboard.app` et `dmg/Ereboard_<version>_<arch>.dmg`. Copie l'app dans
+  Applications :
+
+  ```bash
+  cp -R rust/target/release/bundle/macos/Ereboard.app /Applications/
+  ```
+
+- **Windows** : un installateur `.msi` (dans `msi/`) et un `.exe` (dans `nsis/`).
+- **Linux** : un `.deb`, un `.rpm` et un `.AppImage`.
+
+Pour mettre à jour : `git pull`, `npm install`, `npm run build`, puis recopie l'app.
+
+### Option 2 : télécharger un paquet
+
+Les paquets de chaque version (Mac Apple Silicon et Intel, Windows, Linux) sont publiés sur
+la page [Releases](https://github.com/leekman/ereboard/releases) du dépôt, quand une version
+y est publiée.
+
+**macOS.** Ouvre le `.dmg` et glisse Ereboard dans Applications. Au premier lancement,
+macOS bloque l'app (« Apple n'a pas pu vérifier… » ou « Ereboard est endommagé »). Deux
+façons de la débloquer, une seule fois :
+
+- **Réglages Système** → **Confidentialité et sécurité** : en bas, à côté du message sur
+  Ereboard, clique **Ouvrir quand même**, puis confirme. Depuis macOS 15, le clic droit →
+  Ouvrir ne suffit plus.
+- **Ou dans le Terminal**, qui retire l'attribut de quarantaine posé par le téléchargement
+  (c'est aussi la seule solution au message « endommagé ») :
+
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/Ereboard.app
+  ```
+
+À refaire à chaque nouvelle version téléchargée.
+
+**Windows.** SmartScreen affiche « Windows a protégé votre ordinateur » : clique
+**Informations complémentaires**, puis **Exécuter quand même**.
+
+**Linux.** Installe le `.deb` ou le `.rpm`, ou rends l'AppImage exécutable
+(`chmod +x Ereboard_*.AppImage`) et lance-la.
+
+## Développer
+
+Mêmes prérequis que pour compiler (option 1).
 
 ```bash
 npm install
