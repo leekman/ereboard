@@ -8,7 +8,7 @@ import { PixelPanel } from '@/components/PixelPanel';
 import { PixelButton } from '@/components/PixelButton';
 import { Icon } from '@/components/Icon';
 import type { SavedTeam } from '@/components/scopeFlow';
-import { visibleKnownTeams } from '@/components/missionFlow';
+import { missionBlocks, visibleKnownTeams } from '@/components/missionFlow';
 
 type TeamAgent = { name?: string; description?: string };
 
@@ -32,6 +32,7 @@ export function KnownTeamCard({ scopeName, config }: { scopeName: string; config
   const known = useStore((s) => s.knownTeams);
   const mission = useStore((s) => s.mission);
   const teams = visibleKnownTeams(known, mission);
+  const composeBlocked = missionBlocks(mission);
   const setComposeTeamOpen = useStore((s) => s.setComposeTeamOpen);
   const [showOlder, setShowOlder] = useState(false);
   const [resuming, setResuming] = useState(false);
@@ -80,7 +81,7 @@ export function KnownTeamCard({ scopeName, config }: { scopeName: string; config
         <PixelButton variant="primary" size="sm" disabled={resuming} onClick={() => void resume(lead)}>
           {resuming ? t('knownTeam.resuming') : t('knownTeam.resumeThis')}
         </PixelButton>
-        <PixelButton variant="secondary" size="sm" disabled={resuming} onClick={() => setComposeTeamOpen(true, 'scratch')}>
+        <PixelButton variant="secondary" size="sm" disabled={resuming || !!composeBlocked} title={composeBlocked ?? undefined} onClick={() => setComposeTeamOpen(true, 'scratch')}>
           {t('knownTeam.startOver')}
         </PixelButton>
       </div>
