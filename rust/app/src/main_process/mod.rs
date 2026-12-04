@@ -112,13 +112,17 @@ pub fn route(channel: &str) -> Option<Section> {
         | "git:checkout"
         | "storage:lastAutoPurge"
         | "storage:scan"
-        | "storage:remove" => Section::Fs,
+        | "storage:remove"
+        | "mission:worktrees" => Section::Fs,
         "roster:write" | "floor:chooseRepo" | "floor:harnessInfo" | "floor:listRepos"
         | "floor:hiveError" | "floor:release" => Section::Floors,
         "floor:subprojects"
         | "floor:resolveWorkdir"
         | "scope:get"
         | "scope:set"
+        | "mission:get"
+        | "mission:set"
+        | "mission:clear"
         | "teams:list"
         | "teams:save"
         | "teams:touch"
@@ -363,6 +367,7 @@ mod tests {
         "git:checkout",
         "storage:scan",
         "storage:remove",
+        "mission:worktrees",
         "storage:lastAutoPurge",
         "skills:local",
         "skills:catalog",
@@ -391,6 +396,9 @@ mod tests {
         "floor:resolveWorkdir",
         "scope:get",
         "scope:set",
+        "mission:get",
+        "mission:set",
+        "mission:clear",
         "teams:list",
         "teams:save",
         "teams:touch",

@@ -147,6 +147,33 @@ test('buildTeamPrompt without scope is unchanged (apart from the teamSummary for
   }
 });
 
+test('mission prompt quotes the need and drops existing agents', () => {
+  const p = buildTeamPrompt({ ...base, round: 1, mission: 'Monter PHP 7.4 → 8.3' });
+  assert.ok(p.includes("MISSION DE L'UTILISATEUR"));
+  assert.ok(p.includes('Monter PHP 7.4 → 8.3'));
+  assert.ok(p.includes('RÉALISER CETTE MISSION'));
+  assert.ok(!p.includes('Fili'));
+  assert.ok(!p.includes('taillée pour CE projet'));
+});
+
+test('mission is capped at MAX_MISSION', () => {
+  const p = buildTeamPrompt({ ...base, round: 1, mission: 'x'.repeat(2500) });
+  assert.ok(p.includes('x'.repeat(2000)));
+  assert.ok(!p.includes('x'.repeat(2001)));
+});
+
+test('blank mission is no mission', () => {
+  assert.equal(buildTeamPrompt({ ...base, round: 1, mission: '   ' }), buildTeamPrompt({ ...base, round: 1 }));
+});
+
+test('mission prompt matches the fixtures', () => {
+  const input = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'team-prompt-mission-input.json'), 'utf8'));
+  for (const round of [1, 2]) {
+    const snap = fs.readFileSync(path.join(__dirname, 'fixtures', `team-prompt-mission-r${round}.txt`), 'utf8');
+    assert.equal(buildTeamPrompt({ ...input, round }), snap);
+  }
+});
+
 test('the prompt asks for teamSummary in round 1 (agents form) and round 2', () => {
   for (const round of [1, 2]) {
     const p = buildTeamPrompt({ ...base, round });

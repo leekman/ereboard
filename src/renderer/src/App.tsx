@@ -11,6 +11,8 @@ import { ComposeTeamModal } from '@/components/ComposeTeamModal';
 import { shouldHighlightCompose } from '@/components/composeTeamFlow';
 import { ScopePanel } from '@/components/ScopePanel';
 import { KnownTeamCard } from '@/components/KnownTeamCard';
+import { MissionBanner } from '@/components/MissionBanner';
+import { missionBlocks } from '@/components/missionFlow';
 import { scopeLabel, showsKnownTeams, type Subproject } from '@/components/scopeFlow';
 import { loadFloorScope } from '@/store/scopeActions';
 import { GodBooting } from '@/components/GodBooting';
@@ -75,6 +77,8 @@ export function App() {
   const composeTeamOpen = useStore(s => s.composeTeamOpen);
   const setComposeTeamOpen = useStore(s => s.setComposeTeamOpen);
   const { t } = useTranslation();
+  // A quest under way: composing a company is blocked until it ends.
+  const composeBlocked = missionBlocks(useStore(s => s.mission));
   const highlightCompose = shouldHighlightCompose(agents);
   const clearPendingHires = useStore(s => s.clearPendingHires);
   const godStatus = useStore(s => s.godStatus);
@@ -370,12 +374,15 @@ export function App() {
         <button
           className={highlightCompose ? 'cth-titlebar-nodrag' : 'cth-titlebar-nodrag cth-settings-btn'}
           onClick={() => setComposeTeamOpen(true)}
+          disabled={!!composeBlocked}
+          title={composeBlocked ?? undefined}
           style={{
             display: 'inline-flex', alignItems: 'center', gap: 6,
             height: 24, padding: '0 8px',
             background: highlightCompose ? 'var(--cth-ink-900)' : 'var(--cth-paper-100)',
             boxShadow: `inset 0 0 0 1px ${highlightCompose ? 'var(--cth-ink-900)' : 'var(--cth-ink-300)'}`,
-            border: 'none', borderRadius: 2, cursor: 'pointer',
+            border: 'none', borderRadius: 2, cursor: composeBlocked ? 'not-allowed' : 'pointer',
+            opacity: composeBlocked ? 0.5 : 1,
             fontFamily: 'var(--cth-font-ui)', fontSize: 12,
             fontWeight: highlightCompose ? 600 : 400,
             color: highlightCompose ? 'var(--cth-cream-50)' : 'var(--cth-ink-900)'
@@ -472,6 +479,8 @@ export function App() {
 
       </div>
 
+      <MissionBanner config={config} />
+
       <div style={{
         flex: 1, minHeight: 0,
         display: 'flex',
@@ -539,7 +548,7 @@ export function App() {
                         <Icon name="plus" /> {t('floor.addAgent')}
                       </span>
                     </PixelButton>
-                    <PixelButton variant="primary" size="sm" onClick={() => setComposeTeamOpen(true)}>
+                    <PixelButton variant="primary" size="sm" disabled={!!composeBlocked} title={composeBlocked ?? undefined} onClick={() => setComposeTeamOpen(true)}>
                       <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                         <Icon name="sparkle" /> {t('team.button')}
                       </span>
@@ -564,7 +573,7 @@ export function App() {
                     <p style={{ margin: 0, fontSize: 13, lineHeight: '20px' }}>
                       {t('floor.emptyBody')}
                     </p>
-                    <PixelButton variant="primary" size="md" onClick={() => setComposeTeamOpen(true)}>
+                    <PixelButton variant="primary" size="md" disabled={!!composeBlocked} title={composeBlocked ?? undefined} onClick={() => setComposeTeamOpen(true)}>
                       <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                         <Icon name="sparkle" /> {t('team.button')}
                       </span>
@@ -611,7 +620,7 @@ export function App() {
       )}
 
       {composeTeamOpen && (
-        <ComposeTeamModal onClose={() => setComposeTeamOpen(false)} />
+        <ComposeTeamModal onClose={() => setComposeTeamOpen(false)} config={config} />
       )}
 
       {scopePanelOpen && <ScopePanel onClose={() => setScopePanelOpen(false)} />}

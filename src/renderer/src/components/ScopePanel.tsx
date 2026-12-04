@@ -9,7 +9,7 @@ import {
   countOpenTasks, planScopeSwitch, sameScope, splitMissing, type Subproject
 } from '@/components/scopeFlow';
 
-type Confirm = { ids: string[]; names: { name: string; busy: boolean }[]; openTasks: number | null; staying: number };
+export type Confirm = { ids: string[]; names: { name: string; busy: boolean }[]; openTasks: number | null; staying: number };
 
 /** Scope panel: monorepo toggle + sub-project selection of the floor. */
 export function ScopePanel({ onClose }: { onClose: () => void }) {
@@ -187,7 +187,7 @@ export function ScopePanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-function ConfirmPark({ confirm }: { confirm: Confirm }) {
+export function ConfirmPark({ confirm }: { confirm: Confirm }) {
   const { t } = useTranslation();
   const n = confirm.names.length;
   return (

@@ -16,6 +16,7 @@ import { isInboxNudge } from '@shared/hiveNudge';
 import { parkEntries } from './parking';
 import { refocusAfterRemoval, focusOnLoad, restoreFocus } from './focusMode';
 import { chooseRosterSource } from './rosterSource';
+import type { MissionState } from '@shared/mission';
 import type { FloorScope, SavedTeam } from '@/components/scopeFlow';
 
 export interface BlockReason {
@@ -192,6 +193,9 @@ interface State {
   /** Équipes mémorisées du périmètre courant (plus récemment utilisée d'abord). */
   knownTeams: SavedTeam[];
   setKnownTeams: (teams: SavedTeam[]) => void;
+  /** Mission (« Quest ») en cours, ou null. */
+  mission: MissionState | null;
+  setMission: (mission: MissionState | null) => void;
   /** Bilan de la dernière reprise d'équipe (« 1 agent repart sans historique »…), ou null. */
   scopeNotice: string | null;
   setScopeNotice: (notice: string | null) => void;
@@ -704,6 +708,8 @@ export const useStore = create<State>((set, get) => ({
   },
   knownTeams: [],
   setKnownTeams: (knownTeams) => set({ knownTeams }),
+  mission: null,
+  setMission: (mission) => set({ mission }),
   scopeNotice: null,
   setScopeNotice: (scopeNotice) => set({ scopeNotice }),
   scopePanelOpen: false,

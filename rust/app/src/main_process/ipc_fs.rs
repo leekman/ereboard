@@ -14,7 +14,7 @@ use crate::git::{
 };
 use crate::ipc::{Ctx, IpcResult, arg};
 use crate::worktree_storage::{
-    RemoveOpts, auto_purge, harness_homes, remove_worktrees, scan_storage,
+    RemoveOpts, auto_purge, classify_paths, harness_homes, remove_worktrees, scan_storage,
 };
 use serde_json::{Value, json};
 
@@ -246,6 +246,19 @@ pub async fn handle(_ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResu
             match r {
                 Some(v) => to_ipc(v),
                 None => Ok(json!({ "error": "remove failed" })),
+            }
+        }
+        "mission:worktrees" => {
+            let Some(paths) = arg(args, 0).as_array().and_then(|a| {
+                a.iter()
+                    .map(|x| x.as_str().map(str::to_string))
+                    .collect::<Option<Vec<_>>>()
+            }) else {
+                return Some(Ok(json!({ "error": "invalid args" })));
+            };
+            match blocking(move || classify_paths(&paths, &storage_homes())).await {
+                Some(v) => to_ipc(v),
+                None => Ok(json!({ "error": "classify failed" })),
             }
         }
         _ => return None,

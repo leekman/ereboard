@@ -5,9 +5,10 @@ import { PixelPanel } from '@/components/PixelPanel';
 import { PixelButton } from '@/components/PixelButton';
 import { Icon } from '@/components/Icon';
 import { HIRE_LIMITS, HIRE_PROVIDERS, type HireManifest, type HireProvider } from '@shared/hire';
-import { parseTeamResponse, TEAM_SIZE, type TeamResponse } from '@shared/teamPrompt';
+import { MAX_MISSION, parseTeamResponse, TEAM_SIZE, type TeamResponse } from '@shared/teamPrompt';
 import { effortFor, effortLevelsFor, type EffortLevel } from '@shared/effort';
-import { modelsForProvider } from '@/store/config';
+import { modelsForProvider, type HarnessConfig } from '@/store/config';
+import { launchMission } from '@/store/missionActions';
 import type { AgentProvider } from '@shared/agentProvider';
 import {
   analysisScope,
@@ -20,9 +21,11 @@ import {
   type ComposeCard,
   type ComposeStep
 } from '@/components/composeTeamFlow';
-import { localSummary, remembersTeams, type Subproject } from '@/components/scopeFlow';
+import { localSummary, planScopeSwitch, remembersTeams, type Subproject } from '@/components/scopeFlow';
+import { ConfirmPark, type Confirm } from '@/components/ScopePanel';
 
 type Tab = 'auto' | 'manual';
+type Kind = 'company' | 'quest';
 type WriteResult = { written: string[]; errors: string[]; manifests: HireManifest[] };
 
 /**
@@ -38,7 +41,7 @@ type WriteResult = { written: string[]; errors: string[]; manifests: HireManifes
  * Opened in 'scratch' mode (« Repartir de zéro »), the current agents are not
  * shown to the analysis and a new team is always remembered.
  */
-export function ComposeTeamModal({ onClose }: { onClose: () => void }) {
+export function ComposeTeamModal({ onClose, config }: { onClose: () => void; config: HarnessConfig }) {
   const { t } = useTranslation();
   const agents = useStore((s) => s.agents);
   const enqueuePendingHires = useStore((s) => s.enqueuePendingHires);
@@ -46,6 +49,12 @@ export function ComposeTeamModal({ onClose }: { onClose: () => void }) {
   const floorScope = useStore((s) => s.floorScope);
   const mode = useStore((s) => s.composeTeamMode);
 
+  const [kind, setKind] = useState<Kind>('company');
+  const [need, setNeed] = useState('');
+  // Quest launch: names to confirm before setting the usual company aside, and the outcome.
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [launching, setLaunching] = useState(false);
+  const [questResult, setQuestResult] = useState<{ failures: string[]; notParked: string[] } | null>(null);
   const [tab, setTab] = useState<Tab>('auto');
   const [step, setStep] = useState<ComposeStep>('idle');
   const [analysis, setAnalysis] = useState('');
@@ -77,6 +86,8 @@ export function ComposeTeamModal({ onClose }: { onClose: () => void }) {
   }, [scoped]);
 
   const repo = floorRepo ?? '';
+  const quest = kind === 'quest';
+  const needMissing = quest && need.trim() === '';
   // Step to return to when an analysis is cancelled (idle or questions).
   const beforeAnalyzeRef = useRef<ComposeStep>('idle');
   const cancelledRef = useRef(false);
@@ -106,7 +117,8 @@ export function ComposeTeamModal({ onClose }: { onClose: () => void }) {
   const promptInput = (round: 1 | 2, scope: string[]) => ({
     repoRoot: repo,
     // « Repartir de zéro » : the new team is designed without the current one.
-    existingAgents: mode === 'scratch' ? [] : existingAgentsOf(agents),
+    existingAgents: mode === 'scratch' || quest ? [] : existingAgentsOf(agents),
+    ...(quest ? { mission: need.trim() } : {}),
     models: modelIdsByProvider((p) => modelsForProvider(p as AgentProvider)),
     round,
     ...(scope.length > 0 ? { scope } : {}),
@@ -177,6 +189,7 @@ export function ComposeTeamModal({ onClose }: { onClose: () => void }) {
     setStep('idle'); setAnalysis(''); setQuestions([]); setAnswers([]);
     setCards([]); setError(''); setPasted(''); setResult(null);
     setTeamSummary(undefined); setSaveNotice('');
+    setConfirm(null); setQuestResult(null);
   };
 
   const switchTab = (next: Tab) => {
@@ -222,11 +235,79 @@ export function ComposeTeamModal({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const write = async () => {
+  const switchKind = (next: Kind) => {
+    if (next === kind) return;
+    setKind(next);
+    restart();
+  };
+
+  const confirmFor = (plan: ReturnType<typeof planScopeSwitch>): Confirm => {
+    const busyIds = new Set(plan.busy.map((a) => a.id));
+    return {
+      ids: plan.toPark.map((a) => a.id),
+      names: [...plan.busy, ...plan.toPark.filter((a) => !busyIds.has(a.id))]
+        .map((a) => ({ name: a.name, busy: busyIds.has(a.id) })),
+      openTasks: null,
+      staying: plan.staying.length
+    };
+  };
+
+  const runQuest = async (manifests: HireManifest[], ids: string[]) => {
+    setLaunching(true);
+    setError('');
+    let r: Awaited<ReturnType<typeof launchMission>>;
+    try {
+      r = await launchMission({ need: need.trim(), manifests, confirmedIds: ids }, config);
+    } catch (e) {
+      r = { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+    setLaunching(false);
+    if (!r.ok) {
+      if (r.stale) {
+        // The floor changed under the confirmation: show the new team, never auto-run.
+        setConfirm(confirmFor(planScopeSwitch(useStore.getState().agents)));
+        setError(t('mission.teamChanged'));
+      } else {
+        setConfirm(null);
+        setError(r.error);
+      }
+      return;
+    }
+    setConfirm(null);
+    if (r.failures.length === 0 && r.notParked.length === 0) { onClose(); return; }
+    setQuestResult({ failures: r.failures, notParked: r.notParked });
+  };
+
+  /** Validate the cards (shows their errors); null when the team cannot be used. */
+  const checkedManifests = (): HireManifest[] | null => {
     const { manifests, cardErrors } = prepareWrite(cards, cardScope);
     setCards((cs) => cs.map((c, i) => ({ ...c, errors: cardErrors[i] })));
     const blocked = cards.some((c, i) => c.checked && !c.invalid && cardErrors[i].length > 0);
-    if (blocked || manifests.length === 0 || manifests.length > TEAM_SIZE.max) return;
+    if (blocked || manifests.length === 0 || manifests.length > TEAM_SIZE.max) return null;
+    return manifests;
+  };
+
+  const launch = async () => {
+    const manifests = checkedManifests();
+    if (!manifests) return;
+    const plan = planScopeSwitch(useStore.getState().agents);
+    if (plan.busy.length > 0) {
+      setConfirm(confirmFor(plan));
+      return;
+    }
+    await runQuest(manifests, plan.toPark.map((a) => a.id));
+  };
+
+  const confirmLaunch = () => {
+    if (!confirm) return;
+    const manifests = checkedManifests();
+    if (!manifests) { setConfirm(null); return; }
+    void runQuest(manifests, confirm.ids);
+  };
+
+  const write = async () => {
+    const manifests = checkedManifests();
+    if (!manifests) return;
     setWriting(true);
     setSaveNotice('');
     let res: WriteResult;
@@ -293,6 +374,42 @@ export function ComposeTeamModal({ onClose }: { onClose: () => void }) {
             padding: 16, maxHeight: '86vh', overflowY: 'auto'
           }}>
             <div style={{ display: 'flex', gap: 6 }}>
+              {(['company', 'quest'] as const).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  disabled={tabsLocked && id !== kind}
+                  onClick={() => switchKind(id)}
+                  style={{
+                    ...chipStyle,
+                    background: id === kind ? 'var(--cth-cream-200)' : 'var(--cth-paper-100)',
+                    boxShadow: id === kind ? 'inset 0 0 0 1px var(--cth-ink-500)' : 'inset 0 0 0 1px var(--cth-ink-100)',
+                    opacity: tabsLocked && id !== kind ? 0.5 : 1
+                  }}
+                >
+                  {id === 'company' ? t('mission.kindCompany') : t('mission.kindQuest')}
+                </button>
+              ))}
+            </div>
+
+            {quest && step === 'idle' && (
+              <Column>
+                <p style={hintStyle}>{t('mission.questHint')}</p>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span style={labelStyle}>{t('mission.needLabel')}</span>
+                  <textarea
+                    value={need}
+                    maxLength={MAX_MISSION}
+                    onChange={(e) => setNeed(e.target.value)}
+                    placeholder={t('mission.needPlaceholder')}
+                    rows={4}
+                    style={{ ...inputStyle, fontSize: 13, resize: 'vertical' }}
+                  />
+                </label>
+              </Column>
+            )}
+
+            <div style={{ display: 'flex', gap: 6 }}>
               {(['auto', 'manual'] as const).map((id) => (
                 <button
                   key={id}
@@ -314,7 +431,7 @@ export function ComposeTeamModal({ onClose }: { onClose: () => void }) {
             {step === 'idle' && tab === 'auto' && (
               <Row>
                 <p style={hintStyle}>{t('team.autoHint')}</p>
-                <PixelButton variant="primary" onClick={() => void analyze(1)} disabled={!repo}>
+                <PixelButton variant="primary" onClick={() => void analyze(1)} disabled={!repo || needMissing}>
                   {t('team.analyze')}
                 </PixelButton>
               </Row>
@@ -324,7 +441,7 @@ export function ComposeTeamModal({ onClose }: { onClose: () => void }) {
               <Column>
                 <p style={hintStyle}>{t('team.manualHint')}</p>
                 <div>
-                  <PixelButton variant="secondary" onClick={() => void copyPrompt(1)} disabled={!repo}>
+                  <PixelButton variant="secondary" onClick={() => void copyPrompt(1)} disabled={!repo || needMissing}>
                     {copied ? t('team.copied') : t('team.copyPrompt')}
                   </PixelButton>
                 </div>
@@ -407,12 +524,43 @@ export function ComposeTeamModal({ onClose }: { onClose: () => void }) {
                   />
                 ))}
                 {tooMany && <p style={hintStyle}>{t('team.tooMany', { n: checkedCount, max: TEAM_SIZE.max })}</p>}
-                <Row>
-                  <PixelButton variant="ghost" onClick={restart}>{t('team.restart')}</PixelButton>
-                  <PixelButton variant="primary" onClick={() => void write()} disabled={writing || checkedCount === 0 || tooMany}>
-                    {t('team.write')}
-                  </PixelButton>
-                </Row>
+                {quest && questResult ? (
+                  <Column>
+                    <p style={hintStyle}>{t('mission.launchedWithProblems')}</p>
+                    <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+                      {questResult.failures.map((f, i) => (
+                        <li key={`f${i}`} style={{ fontSize: 12, color: 'var(--cth-danger)' }}>{f}</li>
+                      ))}
+                      {questResult.notParked.length > 0 && (
+                        <li style={{ fontSize: 12, color: 'var(--cth-danger)' }}>
+                          {t('mission.notParked', { names: questResult.notParked.join(', ') })}
+                        </li>
+                      )}
+                    </ul>
+                    <div><PixelButton variant="primary" onClick={onClose}>{t('mission.close')}</PixelButton></div>
+                  </Column>
+                ) : quest && confirm ? (
+                  <Column>
+                    <ConfirmPark confirm={confirm} />
+                    <Row>
+                      <PixelButton variant="ghost" disabled={launching} onClick={() => setConfirm(null)}>{t('mission.cancel')}</PixelButton>
+                      <PixelButton variant="primary" disabled={launching} onClick={confirmLaunch}>
+                        {launching ? t('mission.launching') : t('mission.confirmLaunch')}
+                      </PixelButton>
+                    </Row>
+                  </Column>
+                ) : (
+                  <Row>
+                    <PixelButton variant="ghost" onClick={restart}>{t('team.restart')}</PixelButton>
+                    <PixelButton
+                      variant="primary"
+                      onClick={() => void (quest ? launch() : write())}
+                      disabled={(quest ? launching : writing) || checkedCount === 0 || tooMany}
+                    >
+                      {quest ? (launching ? t('mission.launching') : t('mission.launch')) : t('team.write')}
+                    </PixelButton>
+                  </Row>
+                )}
               </Column>
             )}
 

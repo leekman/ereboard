@@ -7,6 +7,8 @@ import { useStore, type Agent, type PersistedAgent } from './store';
 import type { HarnessConfig } from './config';
 import { respawnAgent } from './respawn';
 import { parkEntries } from './parking';
+import { missionBlocks } from '@/components/missionFlow';
+import { loadMission } from './missionActions';
 import {
   knownTeamsScope, resumeSavedTeam, sameScope, shouldPreEnable, switchScope, type FloorScope, type SavedTeam
 } from '@/components/scopeFlow';
@@ -30,11 +32,24 @@ export async function loadFloorScope(): Promise<void> {
     console.warn('[scope] load failed', e);
     st.setFloorScope({ enabled: false, scope: [] });
   }
+  // Even when the scope load failed: the mission guards must be on after a restart.
+  await loadMission();
 }
 
 function notParkedNotice(names: string[]): string {
   const n = names.length;
   return `${n} agent${n > 1 ? 's' : ''} could not be set aside: ${names.join(', ')}`;
+}
+
+/** The current team as saved: its entries not on the floor are kept, and it is
+ *  never forgotten unless known to be empty. Not in the store → ask main. */
+export async function resolveCurrentTeam(scope: readonly string[]): Promise<SavedTeam | undefined> {
+  const st = useStore.getState();
+  const id = st.currentTeamId;
+  if (!id) return undefined;
+  const known = st.knownTeams.find((t) => t.id === id);
+  if (known) return known;
+  return (await window.cth.teamsList([...scope].sort()).catch(() => [] as SavedTeam[])).find((t) => t.id === id);
 }
 
 export type ApplyResult = { ok: true } | { ok: false; error: string; stale?: true };
@@ -44,6 +59,8 @@ export type ApplyResult = { ok: true } | { ok: false; error: string; stale?: tru
  *  with no known team for an enabled scope, « Composer l'équipe » opens directly. */
 export async function applyFloorScope(to: FloorScope, confirmedIds: readonly string[]): Promise<ApplyResult> {
   const st = useStore.getState();
+  const blocked = missionBlocks(st.mission);
+  if (blocked) return { ok: false, error: blocked };
   const from = st.floorScope ?? { enabled: false, scope: [] };
   if (sameScope(from.scope, to.scope)) {
     if (from.enabled === to.enabled) return { ok: true };
@@ -54,13 +71,7 @@ export async function applyFloorScope(to: FloorScope, confirmedIds: readonly str
     return { ok: true };
   }
   const currentTeamId = st.currentTeamId ?? undefined;
-  // The current team as saved: its entries not on the floor are kept, and it is
-  // never forgotten unless known to be empty. Not in the store → ask main.
-  let currentTeam = currentTeamId ? st.knownTeams.find((t) => t.id === currentTeamId) : undefined;
-  if (currentTeamId && !currentTeam) {
-    currentTeam = (await window.cth.teamsList([...from.scope].sort()).catch(() => [] as SavedTeam[]))
-      .find((t) => t.id === currentTeamId);
-  }
+  const currentTeam = await resolveCurrentTeam(from.scope);
   const summary = currentTeam?.summary ?? '';
   const res = await switchScope<Agent>({
     agents: () => useStore.getState().agents,
@@ -104,6 +115,13 @@ let resuming = false;
  *  team touched and remembered as current. Returns the French notes to show
  *  (history lost, sub-project gone, failures). */
 export async function resumeTeam(team: SavedTeam, config: HarnessConfig | null): Promise<string[]> {
+  const blocked = missionBlocks(useStore.getState().mission);
+  if (blocked) return [blocked];
+  return resumeTeamUnguarded(team, config);
+}
+
+/** Like `resumeTeam` without the mission guard: ending a quest recalls its parked team. */
+export async function resumeTeamUnguarded(team: SavedTeam, config: HarnessConfig | null): Promise<string[]> {
   if (resuming) return [];
   resuming = true;
   try {

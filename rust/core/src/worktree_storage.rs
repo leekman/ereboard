@@ -343,6 +343,16 @@ fn map_limit<T: Sync, R: Send>(items: &[T], limit: usize, f: impl Fn(&T) -> R + 
     slots.into_iter().filter_map(|m| m.into_inner()).collect()
 }
 
+/// Classify the given worktrees (those inside one of `homes`; others are ignored). Live cwds
+/// are deliberately ignored: mission agents are still running when the check is made.
+pub fn classify_paths(paths: &[String], homes: &[String]) -> Vec<WorktreeEntry> {
+    paths
+        .iter()
+        .filter(|p| homes.iter().any(|h| is_inside(p, h)))
+        .map(|p| classify_worktree(p, &[]))
+        .collect()
+}
+
 pub fn scan_storage(homes: &[String], live_cwds: &[String]) -> StorageScan {
     let mut harnesses = Vec::new();
     for home in homes {
@@ -909,6 +919,20 @@ mod tests {
                 path: second,
                 reason: RefuseReason::Active
             }]
+        );
+    }
+
+    #[test]
+    fn classify_paths_ignores_live_cwds_and_outsiders() {
+        let s = setup();
+        let wt = s.add("m1");
+        commit_in(&wt, "m.txt");
+        let (_o, outside) = tmp();
+        let r = classify_paths(&[wt.clone(), outside], std::slice::from_ref(&s.home));
+        assert_eq!(r.len(), 1);
+        assert_eq!(
+            (r[0].path.as_str(), r[0].state, r[0].ahead_count),
+            (wt.as_str(), WorktreeState::Unmerged, 1)
         );
     }
 

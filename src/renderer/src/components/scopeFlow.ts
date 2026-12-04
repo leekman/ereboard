@@ -44,7 +44,7 @@ export function splitMissing(scope: readonly string[], items: readonly Subprojec
 /** Statuses meaning a turn is in progress (the agent would be cut mid-work). */
 const BUSY = new Set<string>(['working', 'thinking', 'compacting', 'blocked']);
 
-type FloorAgent = Pick<Agent, 'id' | 'name' | 'status'> & {
+export type FloorAgent = Pick<Agent, 'id' | 'name' | 'status'> & {
   ptyId?: string; description?: string; isGod?: boolean; isPo?: boolean; ephemeral?: boolean;
 };
 
@@ -139,7 +139,7 @@ function sameQueues(a: Record<string, unknown[]>, b: Record<string, unknown[]>):
 }
 
 /** A `parkPty` answer for a PTY that was already dead: nothing left to cut. */
-const ptyAlreadyGone = (r: { ok?: boolean; error?: string } | undefined): boolean =>
+export const ptyAlreadyGone = (r: { ok?: boolean; error?: string } | undefined): boolean =>
   !!r && r.ok === false && typeof r.error === 'string' && r.error.startsWith('no pty');
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -151,23 +151,27 @@ export type SwitchResult =
    *  the OLD scope (the just-saved one included) to offer. */
   | { ok: false; error: string; stale?: true; known?: SavedTeam[]; notParked?: string[] };
 
+export type ParkResult =
+  | { ok: true; savedId: string | null; notParked: string[]; notParkedIds: string[] }
+  | { ok: false; error: string; stale?: true };
+
 /**
- * Switch the floor to `to`, parking exactly `confirmedIds` (the team the user
- * confirmed; if the live team differs, nothing happens and `stale` is set).
- * Binding order: snapshot → save (or forget an empty current team) → park
- * every PTY → park the store entries → write the scope → list the known teams
- * of the new scope. A failed save parks nothing. An agent whose PTY could not
- * be parked stays on the floor and leaves the saved team (`notParked`). Saved
- * entries of the current team that are not on the floor are kept with their
- * queues; a team with saved agents is never forgotten.
+ * Park the floor's team (steps (1)-(4) of `switchScope`), saving it under
+ * `fromScope`. Parks exactly `confirmedIds` (if the live team differs, nothing
+ * happens and `stale` is set). Binding order: snapshot → save (or forget an
+ * empty current team) → park every PTY → park the store entries. A failed save
+ * parks nothing. An agent whose PTY could not be parked stays on the floor and
+ * leaves the saved team (`notParked`). Saved entries of the current team that
+ * are not on the floor are kept with their queues; a team with saved agents is
+ * never forgotten. `savedId`: the team that describes the parked agents, or
+ * null when nobody was parked. `notParkedIds`: ids of the `notParked` agents.
  */
-export async function switchScope<A extends FloorAgent>(
+export async function parkCurrentTeam<A extends FloorAgent>(
   deps: SwitchDeps<A>,
-  from: FloorScope,
-  to: FloorScope,
+  fromScope: string[],
   summaryOfCurrent: string,
   confirmedIds: readonly string[]
-): Promise<SwitchResult> {
+): Promise<ParkResult> {
   // (1) Snapshot BEFORE anything is cut: entries + their pending queues.
   const { toPark } = planScopeSwitch(deps.agents());
   if (!sameScope(toPark.map((a) => a.id), confirmedIds)) {
@@ -179,7 +183,6 @@ export async function switchScope<A extends FloorAgent>(
     for (const a of list) if (allQueues[a.id]?.length) out[a.id] = allQueues[a.id];
     return out;
   };
-  const fromScope = [...from.scope].sort();
   const summary = summaryOfCurrent.trim().slice(0, SUMMARY_MAX) || localSummary(toPark);
   const teamId = deps.currentTeam?.id ?? deps.currentTeamId;
   // Saved entries not on the floor (e.g. a resume that failed for them): they
@@ -258,7 +261,29 @@ export async function switchScope<A extends FloorAgent>(
       await deps.teamsSave({ id: savedId, scope: fromScope, summary, ...teamOf(parked, nonEmptyQueues(out.queues)) });
     } catch { /* the snapshot saved at (2) stands */ }
   }
-  const notParked = toPark.filter((a) => failed.has(a.id)).map((a) => a.name);
+  const resisted = toPark.filter((a) => failed.has(a.id));
+  return {
+    ok: true, savedId: holdsParked ? savedId : null,
+    notParked: resisted.map((a) => a.name), notParkedIds: resisted.map((a) => a.id)
+  };
+}
+
+/**
+ * Switch the floor to `to`, parking exactly `confirmedIds` (see
+ * `parkCurrentTeam`), then write the scope and list the known teams of the new
+ * scope.
+ */
+export async function switchScope<A extends FloorAgent>(
+  deps: SwitchDeps<A>,
+  from: FloorScope,
+  to: FloorScope,
+  summaryOfCurrent: string,
+  confirmedIds: readonly string[]
+): Promise<SwitchResult> {
+  const fromScope = [...from.scope].sort();
+  const park = await parkCurrentTeam(deps, fromScope, summaryOfCurrent, confirmedIds);
+  if (!park.ok) return park;
+  const { notParked } = park;
 
   // (5) New scope, (6) its remembered teams.
   let set: { ok: boolean; error?: string };

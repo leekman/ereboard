@@ -130,6 +130,8 @@ pub struct TeamPromptInput {
     pub answers: Option<Vec<TeamAnswer>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mission: Option<String>,
 }
 
 /// Miroir de `AgentDraftInput` (`repoRoot` est `null` sans dépôt).
@@ -251,6 +253,7 @@ pub struct TeamInputCaps {
     pub analysis_chars: usize,
     pub manifests: usize,
     pub scope: usize,
+    pub mission_chars: usize,
 }
 
 pub const TEAM_INPUT_CAPS: TeamInputCaps = TeamInputCaps {
@@ -260,6 +263,7 @@ pub const TEAM_INPUT_CAPS: TeamInputCaps = TeamInputCaps {
     analysis_chars: 6000,
     manifests: TEAM_SIZE_MAX,
     scope: MAX_SCOPE,
+    mission_chars: 2000,
 };
 
 /// `s.slice(0, n)` (compté en caractères ; l'original compte en unités UTF-16).
@@ -373,6 +377,11 @@ pub fn sanitize_team_input(
             .and_then(Value::as_str)
             .map(|a| cut(a, c.analysis_chars)),
         answers,
+        mission: o
+            .get("mission")
+            .and_then(Value::as_str)
+            .map(|m| cut(m, c.mission_chars))
+            .filter(|m| !m.trim().is_empty()),
         default_model: default_model.map(String::from),
     })
 }
@@ -539,6 +548,57 @@ mod tests {
             analysis: None,
             answers: None,
             scope: None,
+            mission: None,
+        }
+    }
+
+    const SUMMARY_FMT: &str = "{\"teamSummary\": \"<résumé de l'équipe en une phrase, ≤ 300 caractères>\", \"agents\": [";
+
+    #[test]
+    fn mission_prompt_matches_ts_fixtures() {
+        let input: Value =
+            serde_json::from_str(include_str!("../../../test/fixtures/team-prompt-mission-input.json")).unwrap();
+        let fixtures = [
+            include_str!("../../../test/fixtures/team-prompt-mission-r1.txt"),
+            include_str!("../../../test/fixtures/team-prompt-mission-r2.txt"),
+        ];
+        for (round, fixture) in [1, 2].into_iter().zip(fixtures) {
+            let mut i = input.clone();
+            i["round"] = round.into();
+            assert_eq!(shared_core::port::build_team_prompt(i).unwrap(), fixture, "round {round}");
+        }
+    }
+
+    #[test]
+    fn mission_is_capped_and_blank_is_ignored() {
+        let mut i = serde_json::json!({ "repoRoot": "/r", "existingAgents": [], "round": 1 });
+        let plain = shared_core::port::build_team_prompt(i.clone()).unwrap();
+        i["mission"] = "   ".into();
+        assert_eq!(shared_core::port::build_team_prompt(i.clone()).unwrap(), plain);
+        i["mission"] = "x".repeat(2500).into();
+        let p = shared_core::port::build_team_prompt(i).unwrap();
+        assert!(p.contains(&"x".repeat(2000)) && !p.contains(&"x".repeat(2001)));
+    }
+
+    #[test]
+    fn no_mission_prompt_matches_noscope_fixture() {
+        let input = serde_json::json!({
+            "repoRoot": "/work/repo",
+            "existingAgents": [{ "name": "Balin", "description": "QA" }],
+            "defaultModel": "m1",
+            "models": { "claude": ["a", "b"] },
+            "analysis": "AN",
+            "answers": [{ "question": "Q", "answer": "R" }],
+        });
+        let fixtures = [
+            include_str!("../../../test/fixtures/team-prompt-noscope-r1.txt"),
+            include_str!("../../../test/fixtures/team-prompt-noscope-r2.txt"),
+        ];
+        for (round, fixture) in [1, 2].into_iter().zip(fixtures) {
+            let mut i = input.clone();
+            i["round"] = round.into();
+            let out = shared_core::port::build_team_prompt(i).unwrap().replace(SUMMARY_FMT, "{\"agents\": [");
+            assert_eq!(out, fixture, "round {round}");
         }
     }
 
@@ -707,7 +767,7 @@ mod tests {
     fn sanitize_caps_every_field() {
         assert_eq!(
             serde_json::to_value(TEAM_INPUT_CAPS).expect("ser"),
-            json!({ "existingAgents": 50, "answers": 3, "answerChars": 2000, "analysisChars": 6000, "manifests": 12, "scope": 40 })
+            json!({ "existingAgents": 50, "answers": 3, "answerChars": 2000, "analysisChars": 6000, "manifests": 12, "scope": 40, "missionChars": 2000 })
         );
         let agents: Vec<Value> = (0..60)
             .map(|i| json!({ "name": format!("n{i}"), "description": "d".repeat(500) }))
@@ -736,6 +796,22 @@ mod tests {
         }
         assert_eq!(sanitize_team_input(&Value::Null, "/r", None, None), None);
         assert_eq!(sanitize_team_input(&json!("x"), "/r", None, None), None);
+    }
+
+    #[test]
+    fn sanitize_keeps_a_mission_cut_to_cap() {
+        let raw = json!({ "round": 1, "mission": "x".repeat(2500) });
+        let out = sanitize_team_input(&raw, "/r", None, None).expect("out");
+        assert_eq!(out.mission, Some("x".repeat(2000)));
+    }
+
+    #[test]
+    fn sanitize_drops_non_string_or_blank_mission() {
+        for m in [json!(42), json!("  ")] {
+            let raw = json!({ "round": 1, "mission": m });
+            let out = sanitize_team_input(&raw, "/r", None, None).expect("out");
+            assert_eq!(out.mission, None);
+        }
     }
 
     #[test]

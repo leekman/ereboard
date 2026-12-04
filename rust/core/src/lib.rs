@@ -27,6 +27,7 @@ pub mod hive_move;
 pub mod hooks;
 pub mod js_value;
 pub mod legacy_user_data;
+pub mod mission_store;
 pub mod mission_targets;
 pub mod node_install;
 pub mod path_util;
