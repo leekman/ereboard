@@ -341,8 +341,14 @@ impl HiveManager {
     }
 
     fn write_node_launcher(&self) {
-        let (Some(p), Some(exec)) = (self.node_launcher_path(), self.cfg.lock().node_exec.clone())
-        else {
+        let Some(p) = self.node_launcher_path() else {
+            return;
+        };
+        let Some(exec) = self.cfg.lock().node_exec.clone() else {
+            // No runtime: a launcher left by an earlier build (e.g. the Electron one,
+            // baking a binary that no longer exists) would make every hook exit 126.
+            // Remove it so the hooks fall back to bare `node`.
+            remove_stale(&p);
             return;
         };
         let res = std::fs::write(&p, Self::launcher_body(&exec)).and_then(|_| chmod_755(&p));
@@ -366,8 +372,14 @@ impl HiveManager {
     }
 
     fn write_runtime_shims(&self) {
-        let (Some(dir), Some(exec)) = (self.runtime_bin_dir(), self.cfg.lock().node_exec.clone())
-        else {
+        let Some(dir) = self.runtime_bin_dir() else {
+            return;
+        };
+        let Some(exec) = self.cfg.lock().node_exec.clone() else {
+            remove_stale(&join(&[
+                dir.as_str(),
+                if cfg!(windows) { "node.cmd" } else { "node" },
+            ]));
             return;
         };
         let res = std::fs::create_dir_all(&dir).and_then(|_| {
@@ -1050,7 +1062,6 @@ impl HiveManager {
         if theme.is_some() {
             s.insert("theme".into(), json!("auto"));
         }
-        s.insert("autoScrollEnabled".into(), json!(false));
         if !mcp.is_empty() {
             s.insert("mcpServers".into(), Value::Object(mcp));
         }
@@ -2336,5 +2347,14 @@ impl Drop for HiveManager {
         if let Some(r) = self.router.get_mut().take() {
             let _ = r.stop.send(());
         }
+    }
+}
+
+/// Delete a generated file that must not outlive its source; a missing one is fine.
+fn remove_stale(path: &str) {
+    match std::fs::remove_file(path) {
+        Ok(()) => log::info!("[hive] removed stale {path}"),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => log::error!("[hive] could not remove stale {path}: {e}"),
     }
 }

@@ -67,3 +67,27 @@ fn node_resolves_and_runs_with_no_node_on_path() {
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "2");
 }
+
+#[test]
+fn a_launcher_left_by_an_earlier_build_is_removed_when_no_runtime_is_set() {
+    // A hive bootstrapped by the Electron build keeps a `bin/hive-node` baking a binary
+    // that no longer exists: every hook would exit 126.
+    let f = hive_in("/gone/Electron.app/Contents/MacOS/Electron");
+    let launcher = join(&[
+        f.root().as_str(),
+        "bin",
+        if cfg!(windows) { "hive-node.cmd" } else { "hive-node" },
+    ]);
+    let shim = join(&[
+        f.hive.runtime_bin_dir().expect("dir").as_str(),
+        if cfg!(windows) { "node.cmd" } else { "node" },
+    ]);
+    assert!(exists(&launcher) && exists(&shim));
+
+    f.hive.set_node_exec_path(None);
+    f.hive.ensure_hive().expect("ensure");
+
+    assert!(!exists(&launcher), "stale launcher must go");
+    assert!(!exists(&shim), "stale runtime shim must go");
+    assert!(f.hive.node_command() == "node", "hooks fall back to bare node");
+}

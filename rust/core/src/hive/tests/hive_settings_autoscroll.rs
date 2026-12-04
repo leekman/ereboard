@@ -17,20 +17,16 @@ fn settings_for(id: &str, name: &str, god: bool) -> Value {
     read_json(&inj.args[i + 1]).expect("settings")
 }
 
+// The TUI's auto-scroll is left on (Claude Code's default): with it off, neither a new
+// message nor the operator's own send brings the view back to the bottom.
 #[test]
-fn god_settings_turn_the_tui_auto_scroll_off() {
-    assert_eq!(
-        settings_for("god-1", "Durin", true)["autoScrollEnabled"],
-        false
-    );
+fn god_settings_leave_the_tui_auto_scroll_on() {
+    assert!(settings_for("god-1", "Durin", true).get("autoScrollEnabled").is_none());
 }
 
 #[test]
-fn worker_settings_turn_the_tui_auto_scroll_off() {
-    assert_eq!(
-        settings_for("balin-1", "Balin", false)["autoScrollEnabled"],
-        false
-    );
+fn worker_settings_leave_the_tui_auto_scroll_on() {
+    assert!(settings_for("balin-1", "Balin", false).get("autoScrollEnabled").is_none());
 }
 
 #[test]
