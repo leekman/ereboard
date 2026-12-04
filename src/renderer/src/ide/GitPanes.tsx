@@ -19,8 +19,8 @@ interface GitFileChange { path: string; status: string; oldPath?: string }
 
 function statusColor(code: string): string {
   if (code === 'M') return 'var(--cth-lemon)';
-  if (code === 'A') return 'var(--cth-mint)';
-  if (code === 'D') return 'var(--cth-coral)';
+  if (code === 'A') return 'var(--cth-mint-700)';
+  if (code === 'D') return 'var(--cth-danger)';
   if (code === 'R' || code === 'C') return 'var(--cth-lilac)';
   return 'var(--cth-ink-500)';
 }

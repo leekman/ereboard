@@ -105,7 +105,7 @@ function defineThemes(m: typeof monaco): void {
     colors: {
       'editor.background': '#191816',
       'editor.foreground': '#eee8dc',
-      'editorLineNumber.foreground': '#6b6458',
+      'editorLineNumber.foreground': '#857d6f',
       'editorLineNumber.activeForeground': '#a19887',
       'editor.selectionBackground': '#433e35',
       'editor.lineHighlightBackground': '#1f1d1a',

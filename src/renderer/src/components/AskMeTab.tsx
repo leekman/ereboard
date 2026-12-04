@@ -213,7 +213,7 @@ export function AskMeTab() {
                   background: 'transparent', color: 'var(--cth-ink-500)',
                   fontFamily: 'var(--cth-font-ui)', fontSize: 13
                 }}
-                onMouseEnter={(e) => { if (sending !== t.id) e.currentTarget.style.color = 'var(--cth-coral)'; }}
+                onMouseEnter={(e) => { if (sending !== t.id) e.currentTarget.style.color = 'var(--cth-danger)'; }}
                 onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--cth-ink-500)'; }}
               >✕</button>
             </div>
@@ -274,7 +274,7 @@ export function AskMeTab() {
               {/* the cascade: what's stuck behind this answer */}
               {stuck.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                  <div style={{ fontFamily: 'var(--cth-font-display)', fontSize: 11, color: 'var(--cth-coral)' }}>
+                  <div style={{ fontFamily: 'var(--cth-font-display)', fontSize: 11, color: 'var(--cth-danger)' }}>
                     {stuck.length === 1
                       ? translate('askMe.blockingDownstream', { count: stuck.length })
                       : translate('askMe.blockingDownstreamPlural', { count: stuck.length })}

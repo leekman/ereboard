@@ -212,7 +212,7 @@ function TaskCard({ task, accent, assigneeName, waiting, onOpen, onDismiss }: {
           border: 'none', cursor: 'pointer', background: 'transparent',
           color: 'var(--cth-ink-500)', fontFamily: 'var(--cth-font-ui)', fontSize: 12
         }}
-        onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--cth-coral)'; }}
+        onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--cth-danger)'; }}
         onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--cth-ink-500)'; }}
       >✕</button>
     </div>
@@ -330,7 +330,7 @@ export function TaskDetail({ task, all, assigneeName, onMove, onAssign, onClose 
                         </div>
                       </div>
                     ) : (
-                      <div style={{ fontSize: 11, color: 'var(--cth-coral)', fontFamily: 'var(--cth-font-display)' }}>
+                      <div style={{ fontSize: 11, color: 'var(--cth-danger)', fontFamily: 'var(--cth-font-display)' }}>
                         {t('kanban.awaitingAnswer')}
                       </div>
                     )}
@@ -356,7 +356,7 @@ export function TaskDetail({ task, all, assigneeName, onMove, onAssign, onClose 
                       <span style={{ width: 8, height: 8, background: dc.accent, boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)', flexShrink: 0 }} />
                       {d
                         ? <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.title}</span>
-                        : <span style={{ fontFamily: 'var(--cth-font-mono)', color: 'var(--cth-coral)' }}>{id} · {t('kanban.depMissing')}</span>}
+                        : <span style={{ fontFamily: 'var(--cth-font-mono)', color: 'var(--cth-danger)' }}>{id} · {t('kanban.depMissing')}</span>}
                     </div>
                   );
                 })}

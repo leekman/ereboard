@@ -56,8 +56,8 @@ const basename = (rel: string) => rel.split('/').pop() || rel;
 
 function statusColor(code: string): string {
   if (code === 'M') return 'var(--cth-lemon)';
-  if (code === 'A') return 'var(--cth-mint)';
-  if (code === 'D') return 'var(--cth-coral)';
+  if (code === 'A') return 'var(--cth-mint-700)';
+  if (code === 'D') return 'var(--cth-danger)';
   if (code === 'R') return 'var(--cth-lilac)';
   if (code === '?') return 'var(--cth-ink-300)';
   return 'var(--cth-ink-500)';
@@ -884,7 +884,7 @@ function Centered({ children, tone }: { children: React.ReactNode; tone?: 'error
     <div style={{
       height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
       padding: 16, textAlign: 'center', fontFamily: 'var(--cth-font-ui)', fontSize: 13,
-      color: tone === 'error' ? 'var(--cth-coral)' : 'var(--cth-ink-500)'
+      color: tone === 'error' ? 'var(--cth-danger)' : 'var(--cth-ink-500)'
     }}>{children}</div>
   );
 }

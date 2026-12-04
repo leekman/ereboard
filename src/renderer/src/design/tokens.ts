@@ -22,7 +22,9 @@ export const colors = {
   },
   brand: {
     gold: 0x7a5d17,
-    mithril: 0x56636f
+    goldHover: 0x6d5418,
+    mithril: 0x56636f,
+    link: 0x3f6f94
   },
   accent: {
     coral: 0xe07a6e,

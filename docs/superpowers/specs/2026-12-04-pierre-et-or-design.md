@@ -39,7 +39,7 @@ Maquettes : canevas https://claude.ai/artifact/23WnbW7ysrAXALc1ionpc1. L'utilisa
 ### Logo (choix de Claude)
 
 - Dans `tools/make-logo.cjs`, l'axe du marteau et le pied de l'enclume (aujourd'hui centrés à ~x=592 sur 1024) passent au centre de la tuile. On décale le sprite et on raccourcit la bigorne si elle déborde. Les étincelles sont rééquilibrées de part et d'autre.
-- Les icônes d'app (`build/icon.*`, et `rust/app/icons/*` régénérées via `tauri icon build/icon.png`) appliquent la grille macOS : tuile d'environ 824/1024 centrée, marge transparente. Le `logo.png` interne reste sans tuile.
+- L'icône macOS (`.icns`) applique la grille macOS : tuile 824/1024 centrée, marge transparente, cellules de 32 px entières. Windows et Linux restent pleine page, comme ces plateformes l'attendent (ajusté après relecture ; l'idée « marge partout » rapetissait l'icône dans la barre des tâches). Le `logo.png` interne reste sans tuile.
 
 ### Palette sombre (défaut), en reprenant les noms de tokens existants
 

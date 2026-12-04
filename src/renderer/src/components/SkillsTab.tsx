@@ -282,7 +282,7 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
                       >{action[s.path]?.busy ? t('skillsTab.removing') : t('skillsTab.uninstall')}</button>
                     )}
                     {action[s.path]?.error && (
-                      <span style={{ fontSize: 11, color: 'var(--cth-coral)' }}>{action[s.path]?.error}</span>
+                      <span style={{ fontSize: 11, color: 'var(--cth-danger)' }}>{action[s.path]?.error}</span>
                     )}
                   </div>
                 </div>
@@ -332,7 +332,7 @@ export function SkillsTab({ agentCwd }: { agentCwd?: string }) {
                       style={actionBtn('quiet')}
                     >{t('skillsTab.learnMore')}</button>
                     {action[s.url]?.error && (
-                      <span style={{ fontSize: 11, color: 'var(--cth-coral)', flex: 1, minWidth: 0 }}>
+                      <span style={{ fontSize: 11, color: 'var(--cth-danger)', flex: 1, minWidth: 0 }}>
                         {action[s.url]?.error}
                       </span>
                     )}

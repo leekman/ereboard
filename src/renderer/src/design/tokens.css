@@ -30,6 +30,11 @@
   --cth-accent-soft: rgba(122, 93, 23, 0.12);
   --cth-accent-ink:  #fbf8f2;
   --cth-accent-2:    #56636f;
+  /* Precomputed hovers (no color-mix: older WebKit drops the whole fill) and a
+     text-safe link colour (the sky accent is too pale for text on parchment). */
+  --cth-accent-hover: #6d5418;
+  --cth-danger-hover: #9b2e26;
+  --cth-link:         #3f6f94;
 
   /* Agent accents — earthy, desaturated to sit on stone. They colour monogram
      letters (on a dark tile in BOTH themes) and rare highlights, never a card
@@ -172,6 +177,9 @@
   --cth-accent-soft: rgba(207, 169, 78, 0.13);
   --cth-accent-ink:  #1a1712;
   --cth-accent-2:    #aab4bf;
+  --cth-accent-hover: #d4b263;
+  --cth-danger-hover: #e2746e;
+  --cth-link:         #9fb3c6;
 
   /* Accent "-light" = the accent at ~15% over #1f1d1a */
   --cth-coral-light: #3a2622;
@@ -182,13 +190,13 @@
   --cth-peach-light: #3a2b1f;
 
   /* Status */
-  --cth-status-idle:       #6b6458;
+  --cth-status-idle:       #968d7b;
   --cth-status-thinking:   #9fb3c6;
   --cth-status-working:    #cfa94e;
   --cth-status-waiting:    #e0874a;
   --cth-status-blocked:    #e0605a;
   --cth-status-success:    #8fbf86;
-  --cth-status-ghost:      #6b6458;
+  --cth-status-ghost:      #968d7b;
   --cth-status-compacting: #a996d6;
   --cth-status-typing:     #cfa94e;
 

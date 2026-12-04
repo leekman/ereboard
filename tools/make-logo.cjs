@@ -15,6 +15,11 @@
  *   src/renderer/src/assets/brand/logo.png  512, square, no tile — in-app chrome
  *
  *   node tools/make-logo.cjs
+ *
+ * Then refresh the Tauri bundle icons. `tauri icon` would build its .icns from
+ * the full-bleed png, so the macOS one is copied over afterwards:
+ *   npx tauri icon build/icon.png -o rust/app/icons && rm -rf rust/app/icons/{android,ios}
+ *   cp build/icon.icns rust/app/icons/icon.icns
  */
 
 const fs = require('node:fs');
@@ -76,22 +81,28 @@ const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const BORDER = rgb('#1A1320');
 const GROUND_RGB = rgb(GROUND);
 
-// Tile geometry: rounded square with an ink border. App icons follow the macOS
-// icon grid: an 824/1024 tile centred on a transparent canvas, so the icon sits
-// at the same visual size as its neighbours in the Dock and the DMG window.
+// Tile geometry: rounded square with an ink border. The macOS icon (.icns)
+// follows the macOS icon grid: an 824/1024 tile centred on a transparent canvas,
+// so it sits at the same visual size as its neighbours in the Dock and the DMG
+// window. Windows and Linux icons stay full bleed, as those platforms expect.
 const R_TILE = 824 / 1024;
 const R_RADIUS = 144 / 800;   // of the tile
 const R_STROKE = 26 / 800;    // of the tile
 // The sprite spans this share of the tile, centred.
 const R_SPRITE = 960 / 1024;
 
-function layout(N, flat) {
-  const T = flat ? N : N * R_TILE;
+function layout(N, flat, margin = false) {
+  const T = margin ? N * R_TILE : N;
   const inset = (N - T) / 2;
   const tile = { x: inset, y: inset, w: T, h: T, r: flat ? 0 : T * R_RADIUS };
   const stroke = flat ? 0 : T * R_STROKE;
-  const scale = (T * R_SPRITE) / SW;
-  const off = inset + (T - scale * SW) / 2;
+  // Whole-pixel cells wherever a cell is 2px or more, so the pixel art stays
+  // crisp and every cell the same size (40 at 1024, 32 with the macOS margin);
+  // fractional below that, where a 24-cell sprite cannot fit whole pixels.
+  const raw = (T * R_SPRITE) / SW;
+  const scale = raw >= 2 ? Math.floor(raw) : raw;
+  const free = inset + (T - scale * SW) / 2;
+  const off = raw >= 2 ? Math.round(free) : free;
   return { tile, stroke, scale, ox: off, oy: off };
 }
 
@@ -190,8 +201,8 @@ function sdRoundRect(px, py, x, y, w, h, r) {
 const SS = 4;   // 4x4 supersampling — smooth tile edge and small sizes
 
 /** flat: plain square, no rounded tile or border (in-app chrome rounds it itself). */
-function rasterise(N, flat = false) {
-  const L = layout(N, flat);
+function rasterise(N, flat = false, margin = false) {
+  const L = layout(N, flat, margin);
   const t = L.tile, s = L.stroke;
   const rx = t.x + s / 2, ry = t.y + s / 2, rw = t.w - s, rh = t.h - s, rr = t.r - s / 2;
   const out = Buffer.alloc(N * N * 4);
@@ -262,7 +273,7 @@ if (process.platform === 'darwin') {
     ['icon_128x128', 128], ['icon_128x128@2x', 256], ['icon_256x256', 256],
     ['icon_256x256@2x', 512], ['icon_512x512', 512], ['icon_512x512@2x', 1024]
   ]) {
-    fs.writeFileSync(path.join(setDir, `${name}.png`), rasterise(size));
+    fs.writeFileSync(path.join(setDir, `${name}.png`), rasterise(size, false, true));
   }
   execFileSync('iconutil', ['-c', 'icns', setDir, '-o', D('build/icon.icns')]);
   fs.rmSync(setDir, { recursive: true, force: true });

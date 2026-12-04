@@ -107,8 +107,8 @@ function DiffLines({ text, path }: { text: string; path?: string }) {
 
 // ─── ANSI (SGR colours) ──────────────────────────────────────────────────────
 
-const ANSI_COLORS = ['#3b3b3b', '#d14d41', '#3a9a5b', '#b98a18', '#3f7fd6', '#a052c4', '#2a9aa6', '#b0b0b0'];
-const ANSI_BRIGHT = ['#7a7a7a', '#ef6b5e', '#4fc27a', '#e0b23c', '#6aa5f2', '#c27ae3', '#47c2ce', '#e6e6e6'];
+const ANSI_COLORS = ['var(--cth-ink-700)', '#d14d41', '#3a9a5b', '#b98a18', '#3f7fd6', '#a052c4', '#2a9aa6', 'var(--cth-ink-700)'];
+const ANSI_BRIGHT = ['var(--cth-ink-500)', '#ef6b5e', '#4fc27a', '#e0b23c', '#6aa5f2', '#c27ae3', '#47c2ce', 'var(--cth-ink-900)'];
 // eslint-disable-next-line no-control-regex
 const SGR_SPLIT = /\x1b\[([0-9;]*)m/;
 // eslint-disable-next-line no-control-regex

@@ -594,7 +594,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                 background: 'var(--cth-cream-50)'
               }}>
                 {saveNote && (
-                  <span style={{ fontSize: 12, color: 'var(--cth-mint)' }}>{saveNote}</span>
+                  <span style={{ fontSize: 12, color: 'var(--cth-mint-700)' }}>{saveNote}</span>
                 )}
                 {dirty && !saveNote && (
                   <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>{t('settings.unsavedChanges')}</span>

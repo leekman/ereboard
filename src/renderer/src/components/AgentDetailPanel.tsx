@@ -212,7 +212,7 @@ export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
 
       {openTerminalError && (
         <div style={{
-          fontSize: 12, color: 'var(--cth-coral)',
+          fontSize: 12, color: 'var(--cth-danger)',
           padding: '2px 8px',
           background: 'var(--cth-coral-light)',
           whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'

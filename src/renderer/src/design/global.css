@@ -238,7 +238,7 @@ input, textarea, [contenteditable='true'] {
 .cth-md-preview h3 { font-size: 16px; }
 .cth-md-preview h4 { font-size: 14px; }
 .cth-md-preview p { margin: 0.6em 0; }
-.cth-md-preview a { color: var(--cth-sky); }
+.cth-md-preview a { color: var(--cth-link); }
 .cth-md-preview code {
   font-family: var(--cth-font-mono); font-size: 12.5px;
   background: var(--cth-cream-200); padding: 1px 5px; border-radius: 4px;

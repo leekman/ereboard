@@ -705,7 +705,7 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
             </div>
             )}
             {restartErrors[a.id] && (
-              <div style={{ fontSize: 11, color: 'var(--cth-coral)' }}>
+              <div style={{ fontSize: 11, color: 'var(--cth-danger)' }}>
                 {restartErrors[a.id]}
               </div>
             )}

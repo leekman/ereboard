@@ -103,7 +103,7 @@ export function FileTree({ root, activeRel, onOpenFile, onCopyPath }: FileTreePr
         <div>
           {node.children?.map(c => renderNode(c, 0))}
           {node.loading && <div style={{ padding: 8, fontSize: 12, color: 'var(--cth-ink-500)' }}>{t('fileTree.loading')}</div>}
-          {node.error && <div style={{ padding: 8, fontSize: 12, color: 'var(--cth-coral)' }}>{node.error}</div>}
+          {node.error && <div style={{ padding: 8, fontSize: 12, color: 'var(--cth-danger)' }}>{node.error}</div>}
         </div>
       );
     }
@@ -158,7 +158,7 @@ export function FileTree({ root, activeRel, onOpenFile, onCopyPath }: FileTreePr
               </div>
             )}
             {node.error && (
-              <div style={{ padding: '2px 6px', paddingLeft: 24 + depth * 14, fontSize: 12, color: 'var(--cth-coral)' }}>
+              <div style={{ padding: '2px 6px', paddingLeft: 24 + depth * 14, fontSize: 12, color: 'var(--cth-danger)' }}>
                 {node.error}
               </div>
             )}

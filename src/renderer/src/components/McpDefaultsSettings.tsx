@@ -133,7 +133,7 @@ export function McpDefaultsSettings({ config }: McpDefaultsSettingsProps) {
       })}
 
       {note && (
-        <span style={{ fontSize: 12, color: 'var(--cth-mint)' }}>{note}</span>
+        <span style={{ fontSize: 12, color: 'var(--cth-mint-700)' }}>{note}</span>
       )}
     </div>
   );
