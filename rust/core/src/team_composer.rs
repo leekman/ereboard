@@ -130,6 +130,8 @@ pub struct TeamPromptInput {
     pub answers: Option<Vec<TeamAnswer>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mission: Option<String>,
 }
 
 /// Miroir de `AgentDraftInput` (`repoRoot` est `null` sans dépôt).
@@ -251,6 +253,7 @@ pub struct TeamInputCaps {
     pub analysis_chars: usize,
     pub manifests: usize,
     pub scope: usize,
+    pub mission_chars: usize,
 }
 
 pub const TEAM_INPUT_CAPS: TeamInputCaps = TeamInputCaps {
@@ -260,6 +263,7 @@ pub const TEAM_INPUT_CAPS: TeamInputCaps = TeamInputCaps {
     analysis_chars: 6000,
     manifests: TEAM_SIZE_MAX,
     scope: MAX_SCOPE,
+    mission_chars: 2000,
 };
 
 /// `s.slice(0, n)` (compté en caractères ; l'original compte en unités UTF-16).
@@ -373,6 +377,11 @@ pub fn sanitize_team_input(
             .and_then(Value::as_str)
             .map(|a| cut(a, c.analysis_chars)),
         answers,
+        mission: o
+            .get("mission")
+            .and_then(Value::as_str)
+            .map(|m| cut(m, c.mission_chars))
+            .filter(|m| !m.trim().is_empty()),
         default_model: default_model.map(String::from),
     })
 }
@@ -539,6 +548,7 @@ mod tests {
             analysis: None,
             answers: None,
             scope: None,
+            mission: None,
         }
     }
 
@@ -757,7 +767,7 @@ mod tests {
     fn sanitize_caps_every_field() {
         assert_eq!(
             serde_json::to_value(TEAM_INPUT_CAPS).expect("ser"),
-            json!({ "existingAgents": 50, "answers": 3, "answerChars": 2000, "analysisChars": 6000, "manifests": 12, "scope": 40 })
+            json!({ "existingAgents": 50, "answers": 3, "answerChars": 2000, "analysisChars": 6000, "manifests": 12, "scope": 40, "missionChars": 2000 })
         );
         let agents: Vec<Value> = (0..60)
             .map(|i| json!({ "name": format!("n{i}"), "description": "d".repeat(500) }))
@@ -786,6 +796,22 @@ mod tests {
         }
         assert_eq!(sanitize_team_input(&Value::Null, "/r", None, None), None);
         assert_eq!(sanitize_team_input(&json!("x"), "/r", None, None), None);
+    }
+
+    #[test]
+    fn sanitize_keeps_a_mission_cut_to_cap() {
+        let raw = json!({ "round": 1, "mission": "x".repeat(2500) });
+        let out = sanitize_team_input(&raw, "/r", None, None).expect("out");
+        assert_eq!(out.mission, Some("x".repeat(2000)));
+    }
+
+    #[test]
+    fn sanitize_drops_non_string_or_blank_mission() {
+        for m in [json!(42), json!("  ")] {
+            let raw = json!({ "round": 1, "mission": m });
+            let out = sanitize_team_input(&raw, "/r", None, None).expect("out");
+            assert_eq!(out.mission, None);
+        }
     }
 
     #[test]
