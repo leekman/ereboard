@@ -7,7 +7,7 @@ import { useStore, floorRepo, type Agent } from './store';
 import type { HarnessConfig } from './config';
 import { parkEntries } from './parking';
 import { spawnHire } from './spawnHire';
-import { resumeTeamUnguarded } from './scopeActions';
+import { resolveCurrentTeam, resumeTeamUnguarded } from './scopeActions';
 import { disposeTerminal } from '@/components/terminalPool';
 import { endMission, missionBlocks, startMission, type MissionDeps } from '@/components/missionFlow';
 import { knownTeamsScope, ptyAlreadyGone, type SavedTeam } from '@/components/scopeFlow';
@@ -21,9 +21,8 @@ export async function loadMission(): Promise<void> {
   }
 }
 
-function missionDeps(config: HarnessConfig, scope: string[]): MissionDeps<Agent> {
-  const st = useStore.getState();
-  const currentTeamId = st.currentTeamId ?? undefined;
+function missionDeps(config: HarnessConfig, scope: string[], currentTeam?: SavedTeam): MissionDeps<Agent> {
+  const currentTeamId = useStore.getState().currentTeamId ?? undefined;
   return {
     agents: () => useStore.getState().agents,
     queues: () => useStore.getState().messageQueues,
@@ -35,7 +34,7 @@ function missionDeps(config: HarnessConfig, scope: string[]): MissionDeps<Agent>
     scopeSet: (s) => window.cth.scopeSet(s),
     teamsList: (s) => window.cth.teamsList(s),
     currentTeamId,
-    currentTeam: currentTeamId ? st.knownTeams.find((t) => t.id === currentTeamId) : undefined,
+    currentTeam,
     missionSet: (m) => window.cth.missionSet(m),
     missionClear: () => window.cth.missionClear(),
     spawnHire: (m) => spawnHire(m, { config, repo: floorRepo ?? '', scope }),
@@ -67,11 +66,13 @@ export async function launchMission(
   if (blocked) return { ok: false, error: blocked };
   const floor = st.floorScope ?? { enabled: false, scope: [] };
   const scope = knownTeamsScope(floor);
-  const summary = st.knownTeams.find((t) => t.id === st.currentTeamId)?.summary ?? '';
-  const res = await startMission(missionDeps(config, scope), { ...input, scope, summary });
+  const currentTeam = await resolveCurrentTeam(scope);
+  const res = await startMission(missionDeps(config, scope, currentTeam), {
+    ...input, scope, summary: currentTeam?.summary ?? ''
+  });
   if (!res.ok) return res;
   const next = useStore.getState();
-  try { next.setMission(await window.cth.missionGet()); } catch (e) { console.warn('[mission] reload failed', e); }
+  next.setMission(res.mission);
   next.setCurrentTeamId(null);
   try { next.setKnownTeams(await window.cth.teamsList(scope)); } catch (e) { console.warn('[mission] teams reload failed', e); }
   return { ok: true, failures: res.failures, notParked: res.notParked };

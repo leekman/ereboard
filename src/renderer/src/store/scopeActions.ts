@@ -28,16 +28,28 @@ export async function loadFloorScope(): Promise<void> {
     st.setCurrentTeamId(scope.teamId ?? null);
     // Mode off: only whole-repo teams saved while it was on (none otherwise).
     st.setKnownTeams(await window.cth.teamsList(knownTeamsScope(scope)));
-    await loadMission();
   } catch (e) {
     console.warn('[scope] load failed', e);
     st.setFloorScope({ enabled: false, scope: [] });
   }
+  // Even when the scope load failed: the mission guards must be on after a restart.
+  await loadMission();
 }
 
 function notParkedNotice(names: string[]): string {
   const n = names.length;
   return `${n} agent${n > 1 ? 's' : ''} could not be set aside: ${names.join(', ')}`;
+}
+
+/** The current team as saved: its entries not on the floor are kept, and it is
+ *  never forgotten unless known to be empty. Not in the store → ask main. */
+export async function resolveCurrentTeam(scope: readonly string[]): Promise<SavedTeam | undefined> {
+  const st = useStore.getState();
+  const id = st.currentTeamId;
+  if (!id) return undefined;
+  const known = st.knownTeams.find((t) => t.id === id);
+  if (known) return known;
+  return (await window.cth.teamsList([...scope].sort()).catch(() => [] as SavedTeam[])).find((t) => t.id === id);
 }
 
 export type ApplyResult = { ok: true } | { ok: false; error: string; stale?: true };
@@ -59,13 +71,7 @@ export async function applyFloorScope(to: FloorScope, confirmedIds: readonly str
     return { ok: true };
   }
   const currentTeamId = st.currentTeamId ?? undefined;
-  // The current team as saved: its entries not on the floor are kept, and it is
-  // never forgotten unless known to be empty. Not in the store → ask main.
-  let currentTeam = currentTeamId ? st.knownTeams.find((t) => t.id === currentTeamId) : undefined;
-  if (currentTeamId && !currentTeam) {
-    currentTeam = (await window.cth.teamsList([...from.scope].sort()).catch(() => [] as SavedTeam[]))
-      .find((t) => t.id === currentTeamId);
-  }
+  const currentTeam = await resolveCurrentTeam(from.scope);
   const summary = currentTeam?.summary ?? '';
   const res = await switchScope<Agent>({
     agents: () => useStore.getState().agents,

@@ -83,6 +83,7 @@ test('start parks the usual team before writing the mission and spawning', async
     'missionSet', 'spawnHire:Ori', 'spawnHire:Nori'
   ]);
   assert.deepEqual(deps.mission, { need: NEED, parkedTeamId: 'T1', startedAt: NOW });
+  assert.deepEqual(r.mission, deps.mission);
   assert.deepEqual(r.launched.map((a) => a.id), ['ori', 'nori']);
   assert.deepEqual(r.failures, []);
   assert.deepEqual(r.notParked, []);

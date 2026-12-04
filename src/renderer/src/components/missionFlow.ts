@@ -46,7 +46,7 @@ export interface MissionDeps<A extends FloorAgent> extends SwitchDeps<A> {
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export type StartMissionResult<A> =
-  | { ok: true; launched: A[]; failures: string[]; notParked: string[] }
+  | { ok: true; launched: A[]; failures: string[]; notParked: string[]; mission: MissionState }
   | { ok: false; error: string; stale?: true };
 
 /**
@@ -65,12 +65,13 @@ export async function startMission<A extends FloorAgent>(
   const { savedId, notParked, notParkedIds } = park;
 
   let set: { ok: boolean; error?: string };
+  const mission: MissionState = {
+    need: input.need, parkedTeamId: savedId ?? undefined, startedAt: deps.now(),
+    // Usual-team agents whose PTY resisted stay on the floor: never dismissed at the end.
+    ...(notParkedIds.length > 0 ? { keptIds: notParkedIds } : {})
+  };
   try {
-    set = await deps.missionSet({
-      need: input.need, parkedTeamId: savedId ?? undefined, startedAt: deps.now(),
-      // Usual-team agents whose PTY resisted stay on the floor: never dismissed at the end.
-      ...(notParkedIds.length > 0 ? { keptIds: notParkedIds } : {})
-    });
+    set = await deps.missionSet(mission);
   } catch (e) {
     set = { ok: false, error: errText(e) };
   }
@@ -97,7 +98,7 @@ export async function startMission<A extends FloorAgent>(
     if ('agent' in r) launched.push(r.agent);
     else failures.push(`${input.manifests[i].name}: ${r.error}`);
   });
-  return { ok: true, launched, failures, notParked };
+  return { ok: true, launched, failures, notParked, mission };
 }
 
 /**
