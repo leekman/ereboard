@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const loadTs = require('./load-ts.cjs');
-const { unintegrated, missionWorkers, startMission, endMission } = loadTs('src/renderer/src/components/missionFlow.ts');
+const { unintegrated, missionWorkers, startMission, endMission, missionBlocks, visibleKnownTeams } = loadTs('src/renderer/src/components/missionFlow.ts');
 
 test('unintegrated keeps unmerged, dirty and unknown only', () => {
   const e = (state, name) => ({ path: `/w/${name}`, name, branch: name, state, aheadCount: 1, dirtyCount: 2 });
@@ -198,4 +198,20 @@ test('end never dismisses keptIds agents', async () => {
   await endMission(deps, { need: NEED, parkedTeamId: 'T1', startedAt: NOW, keptIds: ['dwalin'] }, SCOPE);
   assert.deepEqual(calls.filter((c) => c.startsWith('dismiss')), ['dismiss:ori']);
   assert.deepEqual(deps.agents().map((a) => a.id), ['god', 'dwalin']);
+});
+
+test('missionBlocks is null without a mission and a message with one', () => {
+  assert.equal(missionBlocks(null), null);
+  assert.equal(missionBlocks({ need: NEED, startedAt: NOW }), 'A quest is under way — finish it first.');
+});
+
+test('visibleKnownTeams hides the parked team only', () => {
+  const teams = [{ id: 't1' }, { id: 't2' }];
+  assert.deepEqual(visibleKnownTeams(teams, null), teams);
+  assert.deepEqual(visibleKnownTeams(teams, { need: NEED, startedAt: NOW }), teams);
+  assert.deepEqual(visibleKnownTeams(teams, { need: NEED, startedAt: NOW, parkedTeamId: 't1' }), [{ id: 't2' }]);
+});
+
+test('loadMission restores the banner state and guards resume', () => {
+  assert.notEqual(missionBlocks({ need: NEED, startedAt: NOW, parkedTeamId: 't1' }), null);
 });

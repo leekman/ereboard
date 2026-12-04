@@ -8,6 +8,7 @@ import { PixelPanel } from '@/components/PixelPanel';
 import { PixelButton } from '@/components/PixelButton';
 import { Icon } from '@/components/Icon';
 import type { SavedTeam } from '@/components/scopeFlow';
+import { visibleKnownTeams } from '@/components/missionFlow';
 
 type TeamAgent = { name?: string; description?: string };
 
@@ -28,7 +29,9 @@ function meta(team: SavedTeam, t: TFunction): string {
 /** Known team card: the remembered teams of the floor's scope, most recent first. */
 export function KnownTeamCard({ scopeName, config }: { scopeName: string; config: HarnessConfig | null }) {
   const { t } = useTranslation();
-  const teams = useStore((s) => s.knownTeams);
+  const known = useStore((s) => s.knownTeams);
+  const mission = useStore((s) => s.mission);
+  const teams = visibleKnownTeams(known, mission);
   const setComposeTeamOpen = useStore((s) => s.setComposeTeamOpen);
   const [showOlder, setShowOlder] = useState(false);
   const [resuming, setResuming] = useState(false);

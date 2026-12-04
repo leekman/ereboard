@@ -139,3 +139,14 @@ export async function endMission<A extends FloorAgent>(
   }
   return { notes };
 }
+
+/** Message when a mission blocks a floor change (scope switch, team resume), else null. */
+export function missionBlocks(mission: MissionState | null): string | null {
+  return mission ? 'A quest is under way — finish it first.' : null;
+}
+
+/** Known teams to offer: the usual team parked by the mission is hidden. */
+export function visibleKnownTeams(teams: readonly SavedTeam[], mission: MissionState | null): SavedTeam[] {
+  const parked = mission?.parkedTeamId;
+  return parked ? teams.filter((t) => t.id !== parked) : [...teams];
+}

@@ -7,6 +7,8 @@ import { useStore, type Agent, type PersistedAgent } from './store';
 import type { HarnessConfig } from './config';
 import { respawnAgent } from './respawn';
 import { parkEntries } from './parking';
+import { missionBlocks } from '@/components/missionFlow';
+import { loadMission } from './missionActions';
 import {
   knownTeamsScope, resumeSavedTeam, sameScope, shouldPreEnable, switchScope, type FloorScope, type SavedTeam
 } from '@/components/scopeFlow';
@@ -26,6 +28,7 @@ export async function loadFloorScope(): Promise<void> {
     st.setCurrentTeamId(scope.teamId ?? null);
     // Mode off: only whole-repo teams saved while it was on (none otherwise).
     st.setKnownTeams(await window.cth.teamsList(knownTeamsScope(scope)));
+    await loadMission();
   } catch (e) {
     console.warn('[scope] load failed', e);
     st.setFloorScope({ enabled: false, scope: [] });
@@ -44,6 +47,8 @@ export type ApplyResult = { ok: true } | { ok: false; error: string; stale?: tru
  *  with no known team for an enabled scope, « Composer l'équipe » opens directly. */
 export async function applyFloorScope(to: FloorScope, confirmedIds: readonly string[]): Promise<ApplyResult> {
   const st = useStore.getState();
+  const blocked = missionBlocks(st.mission);
+  if (blocked) return { ok: false, error: blocked };
   const from = st.floorScope ?? { enabled: false, scope: [] };
   if (sameScope(from.scope, to.scope)) {
     if (from.enabled === to.enabled) return { ok: true };
@@ -104,6 +109,13 @@ let resuming = false;
  *  team touched and remembered as current. Returns the French notes to show
  *  (history lost, sub-project gone, failures). */
 export async function resumeTeam(team: SavedTeam, config: HarnessConfig | null): Promise<string[]> {
+  const blocked = missionBlocks(useStore.getState().mission);
+  if (blocked) return [blocked];
+  return resumeTeamUnguarded(team, config);
+}
+
+/** Like `resumeTeam` without the mission guard: ending a quest recalls its parked team. */
+export async function resumeTeamUnguarded(team: SavedTeam, config: HarnessConfig | null): Promise<string[]> {
   if (resuming) return [];
   resuming = true;
   try {

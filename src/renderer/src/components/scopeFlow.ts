@@ -139,7 +139,7 @@ function sameQueues(a: Record<string, unknown[]>, b: Record<string, unknown[]>):
 }
 
 /** A `parkPty` answer for a PTY that was already dead: nothing left to cut. */
-const ptyAlreadyGone = (r: { ok?: boolean; error?: string } | undefined): boolean =>
+export const ptyAlreadyGone = (r: { ok?: boolean; error?: string } | undefined): boolean =>
   !!r && r.ok === false && typeof r.error === 'string' && r.error.startsWith('no pty');
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
