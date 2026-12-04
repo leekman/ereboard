@@ -1,6 +1,6 @@
 # Ereboard — Design System
 
-> **Fork perso :** ce document décrit le design upstream. Les parties pixel art / SNES (personnages, scène de bureau, bordures pixel) sont historiques : l'UI actuelle suit le style sobre Geist à filets fins (hairline) décrit dans `docs/superpowers/specs/2026-11-05-ui-perso-design.md`. Les tokens restent la source de vérité (section 16).
+> **Fork perso :** ce document décrit le design upstream. Les parties pixel art / SNES (personnages, scène de bureau, bordures pixel) sont historiques. L'UI actuelle suit **« Pierre & or »** (`docs/superpowers/specs/2026-12-04-pierre-et-or-design.md`) : pierre chaude et or patiné en sombre, parchemin en clair, Geist pour l'interface, Fraunces pour les titres et les noms d'agents, titres de section gravés en petites capitales sous un double filet. Elle remplace le style neutre façon Orca de `2026-11-05-ui-perso-design.md`. Les tokens (`src/renderer/src/design/tokens.css`) restent la source de vérité.
 
 > The aesthetic is **Animal Crossing × Earthbound × SNES menu UI**. Pixel-snapped, chunky, friendly. Every UI element should feel like it could appear in a Nintendo game from 1995–2005. This document is canonical: any new component must derive from these tokens.
 
