@@ -7,7 +7,7 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('tabLabel uses basename or fallback', () => {
   assert.equal(tabLabel('/a/b/ereboard'), 'ereboard');
-  assert.equal(tabLabel(null), 'New floor');
+  assert.equal(tabLabel(null), 'New hall');
 });
 test('isOutside', () => {
   const b = { x: 10, y: 10, width: 100, height: 50 };

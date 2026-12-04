@@ -254,7 +254,7 @@ pub fn tab_bar_state(s: &super::state::State, host_id: u32) -> Value {
         .into_iter()
         .map(|id| {
             let label = shared_core::port::tab_label(s.floors.repo_of(id))
-                .unwrap_or_else(|_| "New floor".into());
+                .unwrap_or_else(|_| "New hall".into());
             json!({
                 "id": id,
                 "label": label,
@@ -1481,7 +1481,7 @@ mod tests {
             st,
             json!({"tabs": [
                 {"id": 5, "label": "alpha", "askCount": 0, "active": false},
-                {"id": 6, "label": "New floor", "askCount": 3, "active": true}
+                {"id": 6, "label": "New hall", "askCount": 3, "active": true}
             ]})
         );
     }

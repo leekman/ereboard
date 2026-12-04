@@ -3202,7 +3202,7 @@ pub fn tab_label(repo_root: Option<String>) -> Result<String, String> {
     Ok(root
         .split(['\\', '/'])
         .rfind(|p| !p.is_empty())
-        .unwrap_or("New floor")
+        .unwrap_or("New hall")
         .to_string())
 }
 

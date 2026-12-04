@@ -4,11 +4,11 @@ export const TAB_BAR_LEFT_INSET = 78;
 export interface TabInfo { id: number; label: string; askCount: number; active: boolean }
 export interface TabBarState { tabs: TabInfo[] }
 
-/** Tab label for a floor: the repo folder name, or 'New floor' when none. */
+/** Tab label for a floor: the repo folder name, or 'New hall' when none. */
 export function tabLabel(repoRoot: string | null): string {
-  if (!repoRoot) return 'New floor';
+  if (!repoRoot) return 'New hall';
   const parts = repoRoot.split(/[\\/]+/).filter(Boolean);
-  return parts[parts.length - 1] || 'New floor';
+  return parts[parts.length - 1] || 'New hall';
 }
 
 /** True when the point lies outside the bounds (right/bottom edges excluded from inside). */

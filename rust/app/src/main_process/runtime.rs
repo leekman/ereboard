@@ -618,7 +618,7 @@ pub fn cancel_closing_times() {
 pub fn start_closing_time() -> Value {
     let runtimes = HARNESSES.all();
     if runtimes.is_empty() {
-        return json!({ "ok": false, "error": "No orchestrator is running — closing time needs the god agent to collect the reports." });
+        return json!({ "ok": false, "error": "No orchestrator is running — nightfall needs the god agent to collect the reports." });
     }
     let mut started: Vec<Arc<Hive>> = vec![];
     for h in runtimes {

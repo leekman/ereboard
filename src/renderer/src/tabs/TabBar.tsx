@@ -63,7 +63,7 @@ export function TabBar(): JSX.Element {
           </button>
         </div>
       ))}
-      <button className="new" aria-label="New floor" onClick={() => window.tabBar.newTab()}>+</button>
+      <button className="new" aria-label="New hall" onClick={() => window.tabBar.newTab()}>+</button>
     </div>
   );
 }

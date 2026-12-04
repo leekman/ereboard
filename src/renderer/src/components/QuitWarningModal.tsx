@@ -54,7 +54,7 @@ export function QuitWarningModal({ ptyCount, closing, onCancel, onConfirm, onClo
         onClick={(e) => e.stopPropagation()}
         style={{ width: 480, maxWidth: '92vw' }}
       >
-        <PixelPanel variant="dialog" title={inClosingTime ? 'Closing time' : 'QUITTING NOW?'} noPadding>
+        <PixelPanel variant="dialog" title={inClosingTime ? 'Nightfall' : 'QUITTING NOW?'} noPadding>
           <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
             {inClosingTime ? (
               <>
@@ -77,17 +77,17 @@ export function QuitWarningModal({ ptyCount, closing, onCancel, onConfirm, onClo
                       marginBottom: 4
                     }}>
                       {closing!.phase === 'complete'
-                        ? 'Floor saved — see you tomorrow'
+                        ? 'The hall is sealed — until the next dawn'
                         : closing!.phase === 'timeout'
-                          ? 'STILL WRAPPING UP…'
-                          : 'Wrapping up the floor'}
+                          ? 'STILL BANKING THE FIRES…'
+                          : 'Banking the fires'}
                     </div>
                     <div style={{ fontSize: 15, lineHeight: '22px', color: 'var(--cth-ink-700)' }}>
                       {closing!.phase === 'complete' ? (
                         <>Every agent saved its memory and the orchestrator confirmed the
                         shutdown. The harness closes itself in a moment.</>
                       ) : (
-                        <>The orchestrator broadcast closing time. Every worker parks its
+                        <>The orchestrator called nightfall. Every worker parks its
                         work, saves its memory, and reports back — the app closes only
                         after the orchestrator confirms nothing will be lost.</>
                       )}
@@ -106,7 +106,7 @@ export function QuitWarningModal({ ptyCount, closing, onCancel, onConfirm, onClo
                 }}>
                   {closing!.total > 0
                     ? `${closing!.acked} / ${closing!.total} WORKERS CONFIRMED${closing!.acked >= closing!.total ? ' — WAITING FOR THE ORCHESTRATOR' : ''}`
-                    : 'No workers on the floor — waiting for the orchestrator'}
+                    : 'No workers in the hall — waiting for the orchestrator'}
                   {closing!.phase === 'timeout' && (
                     <div style={{ marginTop: 6, fontFamily: 'var(--cth-font-body, inherit)' }}>
                       This is taking a while (an agent may be mid-compaction or deep in a
@@ -166,9 +166,9 @@ export function QuitWarningModal({ ptyCount, closing, onCancel, onConfirm, onClo
                   fontSize: 12, lineHeight: '18px',
                   color: 'var(--cth-ink-700)'
                 }}>
-                  Tip: <strong>closing time</strong> is the safe way out — the orchestrator has
+                  Tip: <strong>nightfall</strong> is the safe way out — the orchestrator has
                   every agent commit its work and save its memory, and the app closes itself
-                  once the whole floor has confirmed. No data loss.
+                  once the whole hall has confirmed. No data loss.
                 </div>
 
                 {closing?.phase === 'error' && (
@@ -179,7 +179,7 @@ export function QuitWarningModal({ ptyCount, closing, onCancel, onConfirm, onClo
                     fontSize: 12, lineHeight: '18px',
                     color: 'var(--cth-ink-900)'
                   }}>
-                    {closing.error ?? 'Closing time could not start.'}
+                    {closing.error ?? 'Nightfall could not start.'}
                   </div>
                 )}
 
@@ -190,7 +190,7 @@ export function QuitWarningModal({ ptyCount, closing, onCancel, onConfirm, onClo
                   {onClosingTime && (
                     <PixelButton variant="primary" size="md" onClick={onClosingTime} disabled={busy}>
                       <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                        <Icon name="clock" /> closing time
+                        <Icon name="clock" /> nightfall
                       </span>
                     </PixelButton>
                   )}

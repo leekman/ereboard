@@ -171,7 +171,7 @@ export async function switchScope<A extends FloorAgent>(
   // (1) Snapshot BEFORE anything is cut: entries + their pending queues.
   const { toPark } = planScopeSwitch(deps.agents());
   if (!sameScope(toPark.map((a) => a.id), confirmedIds)) {
-    return { ok: false, stale: true, error: 'The team changed since you confirmed.' };
+    return { ok: false, stale: true, error: 'The company changed since you confirmed.' };
   }
   const allQueues = deps.queues();
   const queuesOf = (list: A[]): Record<string, unknown[]> => {

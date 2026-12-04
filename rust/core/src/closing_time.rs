@@ -194,7 +194,7 @@ impl ClosingTimeController {
             return Ok(ClosingTimeStart {
                 ok: false,
                 error: Some(
-                    "No orchestrator is running — closing time needs the god agent to collect the reports."
+                    "No orchestrator is running — nightfall needs the god agent to collect the reports."
                         .into(),
                 ),
             });
