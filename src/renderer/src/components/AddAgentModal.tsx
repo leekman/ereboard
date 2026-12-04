@@ -8,6 +8,7 @@ import { Icon } from './Icon';
 import { ProviderLogo } from './ProviderLogo';
 import { useStore, floorRepo, type Agent } from '@/store/store';
 import { foldAccents, pickDwarfName } from '@shared/dwarfNames';
+import { leastUsedAccent } from '@shared/agentAccent';
 import { type AccentColorName } from '@/design/tokens';
 import type { HireManifest } from '@shared/hire';
 import { hireQueueProgress } from '@shared/hireQueue';
@@ -99,8 +100,12 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const pendingHire = hireQueue.pending[0];
   const reviewProgress = hireQueueProgress(hireQueue);
 
+  // No colour given (a composed company never sets one): the colour fewest agents
+  // wear, so the company does not come out all in one colour.
   const knownAccent = (a?: string): AccentColorName =>
-    (ACCENTS.includes(a as AccentColorName) ? (a as AccentColorName) : 'sky');
+    (ACCENTS.includes(a as AccentColorName)
+      ? (a as AccentColorName)
+      : leastUsedAccent(useStore.getState().agents.map(x => x.accent)));
   /** The locally-built spawn command for a manifest: provider preset + model
    *  from the LOCAL config builder, with the manifest's validated flags
    *  appended. A manifest can never name the binary itself. */
