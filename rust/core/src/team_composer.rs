@@ -542,6 +542,56 @@ mod tests {
         }
     }
 
+    const SUMMARY_FMT: &str = "{\"teamSummary\": \"<résumé de l'équipe en une phrase, ≤ 300 caractères>\", \"agents\": [";
+
+    #[test]
+    fn mission_prompt_matches_ts_fixtures() {
+        let input: Value =
+            serde_json::from_str(include_str!("../../../test/fixtures/team-prompt-mission-input.json")).unwrap();
+        let fixtures = [
+            include_str!("../../../test/fixtures/team-prompt-mission-r1.txt"),
+            include_str!("../../../test/fixtures/team-prompt-mission-r2.txt"),
+        ];
+        for (round, fixture) in [1, 2].into_iter().zip(fixtures) {
+            let mut i = input.clone();
+            i["round"] = round.into();
+            assert_eq!(shared_core::port::build_team_prompt(i).unwrap(), fixture, "round {round}");
+        }
+    }
+
+    #[test]
+    fn mission_is_capped_and_blank_is_ignored() {
+        let mut i = serde_json::json!({ "repoRoot": "/r", "existingAgents": [], "round": 1 });
+        let plain = shared_core::port::build_team_prompt(i.clone()).unwrap();
+        i["mission"] = "   ".into();
+        assert_eq!(shared_core::port::build_team_prompt(i.clone()).unwrap(), plain);
+        i["mission"] = "x".repeat(2500).into();
+        let p = shared_core::port::build_team_prompt(i).unwrap();
+        assert!(p.contains(&"x".repeat(2000)) && !p.contains(&"x".repeat(2001)));
+    }
+
+    #[test]
+    fn no_mission_prompt_matches_noscope_fixture() {
+        let input = serde_json::json!({
+            "repoRoot": "/work/repo",
+            "existingAgents": [{ "name": "Balin", "description": "QA" }],
+            "defaultModel": "m1",
+            "models": { "claude": ["a", "b"] },
+            "analysis": "AN",
+            "answers": [{ "question": "Q", "answer": "R" }],
+        });
+        let fixtures = [
+            include_str!("../../../test/fixtures/team-prompt-noscope-r1.txt"),
+            include_str!("../../../test/fixtures/team-prompt-noscope-r2.txt"),
+        ];
+        for (round, fixture) in [1, 2].into_iter().zip(fixtures) {
+            let mut i = input.clone();
+            i["round"] = round.into();
+            let out = shared_core::port::build_team_prompt(i).unwrap().replace(SUMMARY_FMT, "{\"agents\": [");
+            assert_eq!(out, fixture, "round {round}");
+        }
+    }
+
     #[tokio::test]
     async fn valid_first_answer_needs_no_retry() {
         let calls = Arc::new(AtomicUsize::new(0));

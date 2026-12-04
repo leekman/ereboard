@@ -1,0 +1,10 @@
+{
+  "repoRoot": "/work/repo",
+  "existingAgents": [{ "name": "Balin", "description": "QA" }],
+  "defaultModel": "m1",
+  "models": { "claude": ["a", "b"] },
+  "scope": ["apps/api"],
+  "mission": "Monter PHP 7.4 → 8.3 sur apps/api et corriger les dépréciations.",
+  "analysis": "AN",
+  "answers": [{ "question": "Q", "answer": "R" }]
+}
