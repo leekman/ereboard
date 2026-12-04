@@ -5,6 +5,7 @@ import { AgentMonogram } from './AgentMonogram';
 import { ProviderLogo } from './ProviderLogo';
 import { useStore, type Agent } from '@/store/store';
 import { type AccentColorName } from '@/design/tokens';
+import { AGENT_ACCENTS } from '@shared/agentAccent';
 import {
   type AgentProvider,
   type HarnessConfig,
@@ -16,7 +17,6 @@ import {
   isClaudeProvider
 } from '@/store/config';
 
-const ACCENTS: AccentColorName[] = ['coral', 'mint', 'sky', 'lemon', 'lilac', 'peach'];
 
 export interface EditAgentModalProps {
   agent: Agent;
@@ -131,7 +131,7 @@ export function EditAgentModal({ agent, onClose }: EditAgentModalProps) {
 
               <Row label="Color">
                 <div style={{ display: 'flex', gap: 6 }}>
-                  {ACCENTS.map((a) => (
+                  {AGENT_ACCENTS.map((a) => (
                     <button
                       key={a}
                       type="button"

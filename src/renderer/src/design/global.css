@@ -105,6 +105,10 @@ input, textarea, [contenteditable='true'] {
   letter-spacing: var(--cth-section-ls); text-transform: uppercase; color: var(--cth-ink-500);
 }
 .cth-section-ruled { border-bottom: var(--cth-section-rule); padding-bottom: 6px; }
+/* Pierre & or — an agent's name is a title (Fraunces). Size and line height
+   stay with each caller. */
+.cth-agent-name { font-family: var(--cth-font-title); font-weight: 600; color: var(--cth-ink-900); }
+.cth-truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cth-titlebar-nodrag { -webkit-app-region: no-drag; }
 
 /* In-app tooltip for title-bar controls.

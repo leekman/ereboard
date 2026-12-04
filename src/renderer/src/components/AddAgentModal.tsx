@@ -8,7 +8,7 @@ import { Icon } from './Icon';
 import { ProviderLogo } from './ProviderLogo';
 import { useStore, floorRepo, type Agent } from '@/store/store';
 import { foldAccents, pickDwarfName } from '@shared/dwarfNames';
-import { leastUsedAccent } from '@shared/agentAccent';
+import { AGENT_ACCENTS, leastUsedAccent } from '@shared/agentAccent';
 import { type AccentColorName } from '@/design/tokens';
 import type { HireManifest } from '@shared/hire';
 import { hireQueueProgress } from '@shared/hireQueue';
@@ -27,7 +27,6 @@ import {
 import { floorPtyId } from '@/store/floorPty';
 import { existingAgentsOf, modelIdsByProvider, repoSubPath, seedHireCwd, workdirOf } from './composeTeamFlow';
 
-const ACCENTS: AccentColorName[] = ['coral', 'mint', 'sky', 'lemon', 'lilac', 'peach'];
 
 // One-click briefing templates — fill Description + Goal with a sharp, ready-to-run
 // role so a user isn't staring at a blank field (item 7). The template BRIEFINGS
@@ -103,7 +102,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   // No colour given (a composed company never sets one): the colour fewest agents
   // wear, so the company does not come out all in one colour.
   const knownAccent = (a?: string): AccentColorName =>
-    (ACCENTS.includes(a as AccentColorName)
+    (AGENT_ACCENTS.includes(a as AccentColorName)
       ? (a as AccentColorName)
       : leastUsedAccent(useStore.getState().agents.map(x => x.accent)));
   /** The locally-built spawn command for a manifest: provider preset + model
@@ -122,7 +121,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
 
   // A free dwarf name by default (the agents already on the hall are skipped).
   const [name, setName] = useState(() => pendingHire?.name ?? pickDwarfName(useStore.getState().agents.map(a => a.name)));
-  const [accent, setAccent] = useState<AccentColorName>(knownAccent(pendingHire?.accent));
+  const [accent, setAccent] = useState<AccentColorName>(() => knownAccent(pendingHire?.accent));
   // The floor's own repo first: a hire on this floor works in this repo.
   const [cwd, setCwd] = useState<string>(floorRepo ?? config.registeredRepos[0] ?? '');
   // On a monorepo floor: the scope's sub-projects (shortcuts when ≥ 2), and the
@@ -680,7 +679,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
 
                     <Row label={tr('addAgent.color')}>
                       <div style={{ display: 'flex', gap: 6 }}>
-                        {ACCENTS.map(a => (
+                        {AGENT_ACCENTS.map(a => (
                           <button
                             key={a}
                             onClick={() => setAccent(a)}

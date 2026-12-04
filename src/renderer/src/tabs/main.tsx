@@ -2,6 +2,7 @@ import '../bridge/tabBar';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../design/fonts.css';
+import '../design/tokens.css';
 import './tabs.css';
 import { TabBar } from './TabBar';
 import { TAB_BAR_HEIGHT, TAB_BAR_LEFT_INSET } from '@shared/tabs';

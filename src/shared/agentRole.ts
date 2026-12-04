@@ -7,6 +7,10 @@
  * captions are status, not a job.
  */
 
+/** The PO's identity on every floor (Rust mirror: `hive/texts.rs`). */
+export const PO_ROLE = 'loremaster (product owner)';
+export const PO_NAME = 'Loremaster';
+
 const TRANSIENT_ROLE_RE = /^(on\s+)?standby$|^(idle|awaiting|paused|resumed|working|thinking|archived|starting up|reconnecting…?|running the floor|a fresh harness)$/i;
 
 export function isDurableRole(text: string | undefined | null): boolean {
@@ -42,7 +46,7 @@ export function roleForHiveSpawn(agent: {
   isPo?: boolean;
 }): string | undefined {
   if (agent.isGod) return preferredAgentRole(agent.description, 'orchestrator (god)', true);
-  if (agent.isPo) return preferredAgentRole(agent.description, 'loremaster (product owner)');
+  if (agent.isPo) return preferredAgentRole(agent.description, PO_ROLE);
   const role = agent.description?.trim();
   return role && isDurableRole(role) ? role : undefined;
 }

@@ -147,7 +147,6 @@ export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
             <AgentNameEditor
               name={agent.name}
               onCommit={(name) => renameAgent(agent.id, name)}
-              fontSize={13}
             />
           </div>
           <div style={{

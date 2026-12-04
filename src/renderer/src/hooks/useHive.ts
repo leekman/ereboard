@@ -23,11 +23,7 @@ import { acquireTerminal, resetTerminal, isTerminalAutomationSafe } from '@/comp
 import { canDeliverToAgent, deliverWithAcknowledgement, checkPrecondition } from './queueDelivery';
 import { GOD_ID, godPtyIdFor, isGodPtyId } from '@shared/ptyIds';
 import { floorHiveKey } from '@/store/floorPty';
-
-/** Accent palette for MAIN-spawned (god-hired) agents — picked deterministically
- *  from the agent id so the same agent always gets the same colour. Mirrors the
- *  AddAgentModal palette. */
-const SPAWN_ACCENTS = ['coral', 'mint', 'sky', 'lemon', 'lilac', 'peach'] as const;
+import { AGENT_ACCENTS } from '@shared/agentAccent';
 
 /** The god agent's floor entry. Shared by the spawn path and the "already
  *  running" path: god's PTY is one per process, so a floor opened after another
@@ -859,14 +855,14 @@ export function useHive(config: HarnessConfig | null): void {
       if (useStore.getState().agents.some((a) => a.id === rec.id)) return;
       // Accent is otherwise hashed from the worker id, which is stable but not
       // choosable. An unrecognised accent keeps the hash.
-      const askedAccent = SPAWN_ACCENTS.find((a) => a === rec.accent?.trim().toLowerCase());
+      const askedAccent = AGENT_ACCENTS.find((a) => a === rec.accent?.trim().toLowerCase());
       let h = 0;
-      for (const ch of rec.id) h = (h + ch.charCodeAt(0)) % SPAWN_ACCENTS.length;
+      for (const ch of rec.id) h = (h + ch.charCodeAt(0)) % AGENT_ACCENTS.length;
       const project = (rec.cwd || '').split(/[\\/]/).filter(Boolean).pop() || 'hive';
       const agent: Agent = {
         id: rec.id,
         name: rec.name || rec.id,
-        accent: askedAccent ?? SPAWN_ACCENTS[h],
+        accent: askedAccent ?? AGENT_ACCENTS[h],
         description: rec.role || 'a fresh harness',
         project,
         tmuxTarget: '',

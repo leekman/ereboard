@@ -36,10 +36,15 @@ test('every literal var(--cth-*) used in the renderer is defined', () => {
 });
 
 test('the legacy aliases live in tokens.css for both themes', () => {
+  // Either each theme sets its own value, or :root aliases a status token,
+  // which both themes define (a var() resolves on the element, per theme).
   const css = fs.readFileSync(path.join(root, 'src/renderer/src/design/tokens.css'), 'utf8');
-  const dark = css.slice(css.indexOf(":root[data-cth-theme='dark']"));
+  const split = css.indexOf(":root[data-cth-theme='dark']");
+  const light = css.slice(0, split);
+  const dark = css.slice(split);
   for (const name of ['--cth-mint-700', '--cth-danger']) {
-    assert.match(css.slice(0, css.indexOf(":root[data-cth-theme='dark']")), new RegExp(`${name}:`), `${name} light`);
-    assert.match(dark, new RegExp(`${name}:`), `${name} dark`);
+    assert.match(light, new RegExp(`${name}:`), `${name} light`);
+    const themed = new RegExp(`${name}:\\s*var\\(--cth-status-[a-z]+\\)`).test(light);
+    assert.ok(themed || new RegExp(`${name}:`).test(dark), `${name} dark`);
   }
 });

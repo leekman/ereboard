@@ -3364,7 +3364,6 @@ fn push_existing_agents(lines: &mut Vec<String>, existing: Option<&Value>) -> Re
     Ok(())
 }
 
-/// Port of `buildTeamPrompt` (`src/shared/teamPrompt.ts:101`).
 /// Agent names: dwarves from Tolkien, original spelling; Durin is the orchestrator's.
 /// Mirror of `DWARF_NAMES` / `DWARF_NAME_RULE` (src/shared/dwarfNames.ts).
 pub const DWARF_NAMES: [&str; 26] = [
@@ -3382,6 +3381,7 @@ Un nom différent par agent, jamais celui d'un agent déjà présent, jamais Dur
     )
 }
 
+/// Port of `buildTeamPrompt` (`src/shared/teamPrompt.ts:101`).
 pub fn build_team_prompt(input: serde_json::Value) -> Result<String, String> {
     let i = Some(&input);
     let mut lines: Vec<String> = vec![

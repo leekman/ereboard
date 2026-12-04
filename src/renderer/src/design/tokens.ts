@@ -23,7 +23,6 @@ export const colors = {
   brand: {
     gold: 0x7a5d17,
     goldHover: 0x6d5418,
-    mithril: 0x56636f,
     link: 0x3f6f94
   },
   accent: {
@@ -69,8 +68,7 @@ export const type = {
   mono: '"SF Mono", ui-monospace, SFMono-Regular, Menlo, "JetBrains Mono", Consolas, "PingFang SC", "Microsoft YaHei", "Noto Sans Mono CJK SC", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", monospace'
 } as const;
 
-export type AccentColorName =
-  | 'coral' | 'mint' | 'sky' | 'lemon' | 'lilac' | 'peach';
+export type { AgentAccent as AccentColorName } from '@shared/agentAccent';
 
 // Convert 0xRRGGBB to "#RRGGBB"
 export function hex(c: number): string {

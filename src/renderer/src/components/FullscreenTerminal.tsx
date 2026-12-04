@@ -737,12 +737,7 @@ function SidebarRow({
         <AgentMonogram name={agent.name} accent={agent.accent} size={36} />
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-            <span style={{
-              flex: 1, minWidth: 0,
-              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-              fontFamily: 'var(--cth-font-title)', fontWeight: 600,
-              fontSize: scale.name, lineHeight: 1.5
-            }}>{agent.name}</span>
+            <span className="cth-agent-name cth-truncate" style={{ flex: 1, fontSize: scale.name, lineHeight: 1.5 }}>{agent.name}</span>
             {/* Your unsent text outranks the agent's own state here: an idle
                 agent with a draft on its prompt is not idle-and-free, it is
                 idle-and-held, and nothing else on screen said so. */}
@@ -937,10 +932,7 @@ function Header({ agent, onEdit }: { agent: Agent; onEdit: () => void }) {
       background: 'var(--cth-cream-50)',
       boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)'
     }}>
-      <span style={{
-        fontFamily: 'var(--cth-font-title)', fontSize: 13, fontWeight: 600, lineHeight: '16px',
-        color: 'var(--cth-ink-900)'
-      }}>{agent.name}</span>
+      <span className="cth-agent-name" style={{ fontSize: 13, lineHeight: '16px' }}>{agent.name}</span>
       {/* Edit belongs with the NAME, not with the action cluster on the right:
           it changes who this agent is, and the right-hand group is things you do
           with the agent. Icon-only because it sits inside the identity line —

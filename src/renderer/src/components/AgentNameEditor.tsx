@@ -14,7 +14,7 @@ export function AgentNameEditor({
   name,
   onCommit,
   uppercase = false,
-  fontSize = 13
+  fontSize = 14
 }: AgentNameEditorProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name);
@@ -102,12 +102,8 @@ export function AgentNameEditor({
       <span
         onDoubleClick={(event) => { event.stopPropagation(); beginEditing(); }}
         title={`${name} — double-click to rename`}
-        style={{
-          // Pierre & or: agent names are titles — Fraunces, one step larger.
-          fontFamily: 'var(--cth-font-title)', fontSize: typeof fontSize === 'number' ? fontSize + 1 : fontSize, fontWeight: 600, lineHeight: '18px',
-          color: 'var(--cth-ink-900)',
-          minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
-        }}
+        className="cth-agent-name cth-truncate"
+        style={{ fontSize, lineHeight: '18px' }}
       >{uppercase ? name.toUpperCase() : name}</span>
       <button
         type="button"

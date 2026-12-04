@@ -25,11 +25,9 @@
   --cth-ink-100: #e2dacb;
 
   /* Brand accent: patinated gold. --cth-accent-ink is text ON a gold fill
-     (primary buttons); --cth-accent-2 is mithril, the cool counterpoint. */
+     (primary buttons). */
   --cth-accent:      #7a5d17;
-  --cth-accent-soft: rgba(122, 93, 23, 0.12);
   --cth-accent-ink:  #fbf8f2;
-  --cth-accent-2:    #56636f;
   /* Precomputed hovers (no color-mix: older WebKit drops the whole fill) and a
      text-safe link colour (the sky accent is too pale for text on parchment). */
   --cth-accent-hover: #6d5418;
@@ -145,11 +143,10 @@
   --cth-green:         var(--cth-mint-light);
   --cth-ink-400:       var(--cth-ink-500);
   --cth-font-body:     var(--cth-font-ui);
-  /* TEXT colours (12px status lines): the vivid status hues are too pale on a
-     white ground, so light uses deeper shades (>= 4.5:1); dark aliases the
-     status tokens below. */
-  --cth-mint-700: #3d7a44;
-  --cth-danger:   #b03028;
+  /* TEXT colours (12px status lines): the status hues, which each theme sets
+     readable on its own ground (light uses deeper shades, >= 4.5:1). */
+  --cth-mint-700: var(--cth-status-success);
+  --cth-danger:   var(--cth-status-blocked);
 }
 
 /* ── Dark theme (DEFAULT) ────────────────────────────────────────────────────
@@ -174,9 +171,7 @@
   --cth-ink-100: #2e2b26;   /* dividers, meant to recede */
 
   --cth-accent:      #cfa94e;
-  --cth-accent-soft: rgba(207, 169, 78, 0.13);
   --cth-accent-ink:  #1a1712;
-  --cth-accent-2:    #aab4bf;
   --cth-accent-hover: #d4b263;
   --cth-danger-hover: #e2746e;
   --cth-link:         #9fb3c6;
@@ -203,7 +198,4 @@
   --cth-focus-ring: #a19887;
 
   --cth-monogram-bg: #2e2a22;
-
-  --cth-mint-700: var(--cth-status-success);
-  --cth-danger:   var(--cth-status-blocked);
 }

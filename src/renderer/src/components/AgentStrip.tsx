@@ -115,12 +115,12 @@ export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: Age
     }}>
       {/* Header: "Agents · N" + collapse toggle + a quick add. Collapsed, only
           the toggle remains. */}
-      <div style={{
+      <div className={collapsed ? undefined : 'cth-section-ruled'} style={{
         display: 'flex', alignItems: 'center',
         justifyContent: collapsed ? 'center' : 'space-between', gap: 4,
-        padding: collapsed ? '10px 0 6px' : '10px 8px 6px 12px', flexShrink: 0,
+        padding: collapsed ? '10px 0 6px' : '10px 0 6px 4px', flexShrink: 0,
         // Pierre & or: the column's heading is engraved over a double hairline.
-        ...(collapsed ? {} : { borderBottom: 'var(--cth-section-rule)', margin: '0 8px 6px', paddingLeft: 4, paddingRight: 0 })
+        ...(collapsed ? {} : { margin: '0 8px 6px' })
       }}>
         {!collapsed && (
           <span className="cth-section-title" style={{

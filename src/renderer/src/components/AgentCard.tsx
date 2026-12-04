@@ -229,14 +229,9 @@ export function AgentCard({
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, minHeight: 18 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
             {onRename ? (
-              <AgentNameEditor name={name} onCommit={onRename} fontSize={13} />
+              <AgentNameEditor name={name} onCommit={onRename} />
             ) : (
-              <span style={{
-                fontFamily: 'var(--cth-font-title)', fontSize: 14, fontWeight: 600, lineHeight: '18px',
-                color: 'var(--cth-ink-900)',
-                flex: 1, minWidth: 0,
-                whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
-              }}>{name}</span>
+              <span className="cth-agent-name cth-truncate" style={{ fontSize: 14, lineHeight: '18px', flex: 1 }}>{name}</span>
             )}
             {isGod && (
               <span style={{
