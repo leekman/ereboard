@@ -5,5 +5,7 @@ export const MAX_MISSION_NEED = 2000;
 export interface MissionState {
   need: string;
   parkedTeamId?: string;
+  /** Agents de l'équipe habituelle restés sur l'étage au lancement (PTY qui a résisté). */
+  keptIds?: string[];
   startedAt: string;
 }

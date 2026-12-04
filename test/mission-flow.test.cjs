@@ -182,3 +182,20 @@ test('end with a missing parked team clears the mission with a note', async () =
   assert.ok(calls.includes('missionClear'));
   assert.deepEqual(r.notes, ['The usual company could not be found; it was not recalled.']);
 });
+
+test('start records agents whose PTY resisted as keptIds', async () => {
+  const { deps } = fakeDeps();
+  deps.parkPty = async (id) => (id === 'pty-dwalin' ? { ok: false, error: 'busy' } : { ok: true });
+  const r = await startMission(deps, START());
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.notParked, ['dwalin']);
+  assert.deepEqual(deps.mission, { need: NEED, parkedTeamId: 'T1', startedAt: NOW, keptIds: ['dwalin'] });
+});
+
+test('end never dismisses keptIds agents', async () => {
+  const { deps, calls, setAgents } = fakeDeps();
+  setAgents([agent('god', { isGod: true }), agent('dwalin'), agent('ori')]);
+  await endMission(deps, { need: NEED, parkedTeamId: 'T1', startedAt: NOW, keptIds: ['dwalin'] }, SCOPE);
+  assert.deepEqual(calls.filter((c) => c.startsWith('dismiss')), ['dismiss:ori']);
+  assert.deepEqual(deps.agents().map((a) => a.id), ['god', 'dwalin']);
+});

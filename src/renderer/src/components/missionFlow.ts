@@ -62,11 +62,15 @@ export async function startMission<A extends FloorAgent>(
   const scope = [...input.scope].sort();
   const park = await parkCurrentTeam(deps, scope, input.summary, input.confirmedIds);
   if (!park.ok) return park;
-  const { savedId, notParked } = park;
+  const { savedId, notParked, notParkedIds } = park;
 
   let set: { ok: boolean; error?: string };
   try {
-    set = await deps.missionSet({ need: input.need, parkedTeamId: savedId ?? undefined, startedAt: deps.now() });
+    set = await deps.missionSet({
+      need: input.need, parkedTeamId: savedId ?? undefined, startedAt: deps.now(),
+      // Usual-team agents whose PTY resisted stay on the floor: never dismissed at the end.
+      ...(notParkedIds.length > 0 ? { keptIds: notParkedIds } : {})
+    });
   } catch (e) {
     set = { ok: false, error: errText(e) };
   }
@@ -97,7 +101,8 @@ export async function startMission<A extends FloorAgent>(
 }
 
 /**
- * End a mission: dismiss its workers (one failure does not stop the others),
+ * End a mission: dismiss its workers, except the usual-team agents kept on the
+ * floor at launch (`keptIds`; one failure does not stop the others),
  * recall the usual team when one was parked, and clear the mission in every
  * case. Returns the notes to show.
  */
@@ -107,7 +112,8 @@ export async function endMission<A extends FloorAgent>(
   scope: string[]
 ): Promise<{ notes: string[] }> {
   const notes: string[] = [];
-  for (const a of missionWorkers(deps.agents())) {
+  const kept = new Set(mission.keptIds ?? []);
+  for (const a of missionWorkers(deps.agents()).filter((w) => !kept.has(w.id))) {
     try {
       await deps.dismiss(a);
     } catch (e) {

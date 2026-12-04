@@ -9,6 +9,8 @@ use serde_json::Value;
 // miroir de src/shared/mission.ts
 pub const MAX_MISSION_NEED: usize = 2000;
 const MAX_STARTED_AT: usize = 40;
+const MAX_KEPT_IDS: usize = 50;
+const MAX_KEPT_ID_LEN: usize = 80;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,6 +19,9 @@ pub struct MissionState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parked_team_id: Option<String>,
     pub started_at: String,
+    /// Usual-team agents left on the floor at launch (their PTY resisted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_ids: Option<Vec<String>>,
 }
 
 fn mission_file(home: &str, repo_root: &str) -> String {
@@ -41,10 +46,26 @@ fn parse(v: &Value) -> Result<MissionState, String> {
         .filter(|s| s.chars().count() <= MAX_STARTED_AT)
         .ok_or("startedAt must be a string of at most 40 characters")?
         .to_string();
+    let kept_ids = match v.get("keptIds") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(items)) if items.len() <= MAX_KEPT_IDS => Some(
+            items
+                .iter()
+                .map(|i| {
+                    i.as_str()
+                        .filter(|s| !s.is_empty() && s.chars().count() <= MAX_KEPT_ID_LEN)
+                        .map(str::to_string)
+                        .ok_or("invalid keptIds entry")
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        Some(_) => return Err("keptIds must be an array of at most 50 ids".into()),
+    };
     Ok(MissionState {
         need,
         parked_team_id,
         started_at,
+        kept_ids,
     })
 }
 
@@ -55,7 +76,7 @@ pub fn read_mission(home: &str, repo_root: &str) -> Option<MissionState> {
     parse(&v).ok()
 }
 
-/// `v` is the renderer's `{ need, parkedTeamId?, startedAt }`.
+/// `v` is the renderer's `{ need, parkedTeamId?, startedAt, keptIds? }`.
 pub fn write_mission(home: &str, repo_root: &str, v: &Value) -> Result<(), String> {
     let state = parse(v)?;
     std::fs::create_dir_all(repo_dir(home, repo_root)).map_err(|e| e.to_string())?;
@@ -95,11 +116,51 @@ mod tests {
                 need: "fix the build".into(),
                 parked_team_id: Some("abc-123".into()),
                 started_at: "2026-12-04T10:00:00Z".into(),
+                kept_ids: None,
             })
         );
         let v = json!({ "need": "n", "startedAt": "t" });
         write_mission(&h, REPO, &v).expect("write");
         assert_eq!(read_mission(&h, REPO).expect("read").parked_team_id, None);
+    }
+
+    #[test]
+    fn round_trip_with_kept_ids() {
+        let (_d, h) = tmp_home();
+        let v = json!({ "need": "n", "parkedTeamId": "abc", "startedAt": "t", "keptIds": ["dwalin", "balin"] });
+        write_mission(&h, REPO, &v).expect("write");
+        let m = read_mission(&h, REPO).expect("read");
+        assert_eq!(
+            m.kept_ids,
+            Some(vec!["dwalin".to_string(), "balin".to_string()])
+        );
+        let raw = std::fs::read_to_string(mission_file(&h, REPO)).expect("raw");
+        assert!(raw.contains("\"keptIds\""), "{raw}");
+        write_mission(
+            &h,
+            REPO,
+            &json!({ "need": "n", "startedAt": "t", "keptIds": null }),
+        )
+        .expect("write");
+        let raw = std::fs::read_to_string(mission_file(&h, REPO)).expect("raw");
+        assert!(!raw.contains("keptIds"), "{raw}");
+        assert_eq!(read_mission(&h, REPO).expect("read").kept_ids, None);
+    }
+
+    #[test]
+    fn rejects_bad_kept_ids() {
+        let (_d, h) = tmp_home();
+        let many: Vec<String> = (0..51).map(|i| format!("a{i}")).collect();
+        for v in [
+            json!({ "need": "n", "startedAt": "t", "keptIds": "dwalin" }),
+            json!({ "need": "n", "startedAt": "t", "keptIds": [3] }),
+            json!({ "need": "n", "startedAt": "t", "keptIds": [""] }),
+            json!({ "need": "n", "startedAt": "t", "keptIds": ["x".repeat(81)] }),
+            json!({ "need": "n", "startedAt": "t", "keptIds": many }),
+        ] {
+            assert!(write_mission(&h, REPO, &v).is_err(), "{v}");
+        }
+        assert_eq!(read_mission(&h, REPO), None);
     }
 
     #[test]

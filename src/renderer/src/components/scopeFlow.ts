@@ -152,7 +152,7 @@ export type SwitchResult =
   | { ok: false; error: string; stale?: true; known?: SavedTeam[]; notParked?: string[] };
 
 export type ParkResult =
-  | { ok: true; savedId: string | null; notParked: string[] }
+  | { ok: true; savedId: string | null; notParked: string[]; notParkedIds: string[] }
   | { ok: false; error: string; stale?: true };
 
 /**
@@ -164,7 +164,7 @@ export type ParkResult =
  * leaves the saved team (`notParked`). Saved entries of the current team that
  * are not on the floor are kept with their queues; a team with saved agents is
  * never forgotten. `savedId`: the team that describes the parked agents, or
- * null when nobody was parked.
+ * null when nobody was parked. `notParkedIds`: ids of the `notParked` agents.
  */
 export async function parkCurrentTeam<A extends FloorAgent>(
   deps: SwitchDeps<A>,
@@ -261,8 +261,11 @@ export async function parkCurrentTeam<A extends FloorAgent>(
       await deps.teamsSave({ id: savedId, scope: fromScope, summary, ...teamOf(parked, nonEmptyQueues(out.queues)) });
     } catch { /* the snapshot saved at (2) stands */ }
   }
-  const notParked = toPark.filter((a) => failed.has(a.id)).map((a) => a.name);
-  return { ok: true, savedId: holdsParked ? savedId : null, notParked };
+  const resisted = toPark.filter((a) => failed.has(a.id));
+  return {
+    ok: true, savedId: holdsParked ? savedId : null,
+    notParked: resisted.map((a) => a.name), notParkedIds: resisted.map((a) => a.id)
+  };
 }
 
 /**
