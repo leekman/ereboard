@@ -15,6 +15,13 @@ test('hireCommandFor appends validated flags', () => {
   assert.ok(cmd.endsWith(' --verbose'), cmd);
 });
 
+test('hireAgentId unique differs for same name and instant, keeps the prefix', () => {
+  const a = hireAgentId('Ori', 36, true);
+  const b = hireAgentId('Ori', 36, true);
+  assert.notEqual(a, b);
+  assert.ok(a.startsWith('ori-10') && b.startsWith('ori-10'));
+});
+
 test('hireAgentId slugifies the name', () => {
   assert.equal(hireAgentId('Bifur Ébène', 36), 'bifur-ebene-10');
 });

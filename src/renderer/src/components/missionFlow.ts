@@ -101,25 +101,42 @@ export async function startMission<A extends FloorAgent>(
   return { ok: true, launched, failures, notParked, mission };
 }
 
+/** Agents `endMission` dismisses: the mission workers minus the usual-team
+ *  agents kept on the floor at launch (`keptIds`). */
+export function agentsToDismiss<A extends FloorAgent>(agents: readonly A[], mission: MissionState): A[] {
+  const kept = new Set(mission.keptIds ?? []);
+  return missionWorkers(agents).filter((w) => !kept.has(w.id));
+}
+
 /**
- * End a mission: dismiss its workers, except the usual-team agents kept on the
- * floor at launch (`keptIds`; one failure does not stop the others),
- * recall the usual team when one was parked, and clear the mission in every
- * case. Returns the notes to show.
+ * End a mission: dismiss its workers (except `keptIds`; one failure does not
+ * stop the others), clear the mission record, and only then recall the usual
+ * team. If the record cannot be cleared nothing is recalled (`cleared: false`),
+ * so a retry never dismisses the recalled company. Returns the notes to show.
  */
 export async function endMission<A extends FloorAgent>(
   deps: MissionDeps<A>,
   mission: MissionState,
   scope: string[]
-): Promise<{ notes: string[] }> {
+): Promise<{ notes: string[]; cleared: boolean }> {
   const notes: string[] = [];
-  const kept = new Set(mission.keptIds ?? []);
-  for (const a of missionWorkers(deps.agents()).filter((w) => !kept.has(w.id))) {
+  for (const a of agentsToDismiss(deps.agents(), mission)) {
     try {
       await deps.dismiss(a);
     } catch (e) {
       notes.push(`${a.name}: ${errText(e)}`);
     }
+  }
+
+  try {
+    const cleared = await deps.missionClear();
+    if (!cleared.ok) {
+      notes.push(`The quest could not be closed: ${cleared.error ?? 'unknown error'}`);
+      return { notes, cleared: false };
+    }
+  } catch (e) {
+    notes.push(`The quest could not be closed: ${errText(e)}`);
+    return { notes, cleared: false };
   }
 
   if (mission.parkedTeamId) {
@@ -131,14 +148,7 @@ export async function endMission<A extends FloorAgent>(
       notes.push(`The usual company could not be recalled: ${errText(e)}`);
     }
   }
-
-  try {
-    const cleared = await deps.missionClear();
-    if (!cleared.ok) notes.push(`The quest could not be closed: ${cleared.error ?? 'unknown error'}`);
-  } catch (e) {
-    notes.push(`The quest could not be closed: ${errText(e)}`);
-  }
-  return { notes };
+  return { notes, cleared: true };
 }
 
 /** Message when a mission blocks a floor change (scope switch, team resume), else null. */

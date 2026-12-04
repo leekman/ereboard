@@ -278,11 +278,18 @@ export function ComposeTeamModal({ onClose, config }: { onClose: () => void; con
     setQuestResult({ failures: r.failures, notParked: r.notParked });
   };
 
-  const launch = async () => {
+  /** Validate the cards (shows their errors); null when the team cannot be used. */
+  const checkedManifests = (): HireManifest[] | null => {
     const { manifests, cardErrors } = prepareWrite(cards, cardScope);
     setCards((cs) => cs.map((c, i) => ({ ...c, errors: cardErrors[i] })));
     const blocked = cards.some((c, i) => c.checked && !c.invalid && cardErrors[i].length > 0);
-    if (blocked || manifests.length === 0 || manifests.length > TEAM_SIZE.max) return;
+    if (blocked || manifests.length === 0 || manifests.length > TEAM_SIZE.max) return null;
+    return manifests;
+  };
+
+  const launch = async () => {
+    const manifests = checkedManifests();
+    if (!manifests) return;
     const plan = planScopeSwitch(useStore.getState().agents);
     if (plan.busy.length > 0) {
       setConfirm(confirmFor(plan));
@@ -293,15 +300,14 @@ export function ComposeTeamModal({ onClose, config }: { onClose: () => void; con
 
   const confirmLaunch = () => {
     if (!confirm) return;
-    const { manifests } = prepareWrite(cards, cardScope);
+    const manifests = checkedManifests();
+    if (!manifests) { setConfirm(null); return; }
     void runQuest(manifests, confirm.ids);
   };
 
   const write = async () => {
-    const { manifests, cardErrors } = prepareWrite(cards, cardScope);
-    setCards((cs) => cs.map((c, i) => ({ ...c, errors: cardErrors[i] })));
-    const blocked = cards.some((c, i) => c.checked && !c.invalid && cardErrors[i].length > 0);
-    if (blocked || manifests.length === 0 || manifests.length > TEAM_SIZE.max) return;
+    const manifests = checkedManifests();
+    if (!manifests) return;
     setWriting(true);
     setSaveNotice('');
     let res: WriteResult;

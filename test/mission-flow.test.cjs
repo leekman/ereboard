@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const loadTs = require('./load-ts.cjs');
-const { unintegrated, missionWorkers, startMission, endMission, missionBlocks, visibleKnownTeams } = loadTs('src/renderer/src/components/missionFlow.ts');
+const { unintegrated, missionWorkers, startMission, endMission, agentsToDismiss, missionBlocks, visibleKnownTeams } = loadTs('src/renderer/src/components/missionFlow.ts');
 
 test('unintegrated keeps unmerged, dirty and unknown only', () => {
   const e = (state, name) => ({ path: `/w/${name}`, name, branch: name, state, aheadCount: 1, dirtyCount: 2 });
@@ -151,16 +151,35 @@ test('spawn failures are reported per agent and the mission stays active', async
   assert.equal(deps.mission.need, NEED);
 });
 
-test('end dismisses exactly the mission workers then resumes then clears', async () => {
+test('end dismisses exactly the mission workers then clears then resumes', async () => {
   const { deps, calls, setAgents } = fakeDeps();
   setAgents([
     agent('god', { isGod: true }), agent('lore', { isPo: true }), agent('w-1', { ephemeral: true }),
     agent('ori'), agent('nori')
   ]);
   const r = await endMission(deps, { need: NEED, parkedTeamId: 'T1', startedAt: NOW }, SCOPE);
-  assert.deepEqual(calls, ['dismiss:ori', 'dismiss:nori', 'teamsList', 'resume:T1', 'missionClear']);
+  assert.deepEqual(calls, ['dismiss:ori', 'dismiss:nori', 'missionClear', 'teamsList', 'resume:T1']);
+  assert.equal(r.cleared, true);
   assert.deepEqual(r.notes, []);
   assert.deepEqual(deps.agents().map((a) => a.id), ['god', 'lore', 'w-1']);
+});
+
+test('end stops before recalling when missionClear fails', async () => {
+  for (const clear of [async () => ({ ok: false, error: 'disk' }), async () => { throw new Error('boom'); }]) {
+    const { deps, calls, setAgents } = fakeDeps({ missionClear: clear });
+    setAgents([agent('ori')]);
+    const r = await endMission(deps, { need: NEED, parkedTeamId: 'T1', startedAt: NOW }, SCOPE);
+    assert.equal(r.cleared, false);
+    assert.ok(!calls.some((c) => c.startsWith('resume')));
+    assert.equal(r.notes.length, 1);
+    assert.match(r.notes[0], /could not be closed/);
+  }
+});
+
+test('agentsToDismiss excludes god, po, ephemeral and keptIds', () => {
+  const list = [agent('god', { isGod: true }), agent('lore', { isPo: true }), agent('w-1', { ephemeral: true }), agent('dwalin'), agent('ori')];
+  assert.deepEqual(agentsToDismiss(list, { need: NEED, startedAt: NOW, keptIds: ['dwalin'] }).map((a) => a.id), ['ori']);
+  assert.deepEqual(agentsToDismiss(list, { need: NEED, startedAt: NOW }).map((a) => a.id), ['dwalin', 'ori']);
 });
 
 test('end keeps going when one dismiss fails', async () => {

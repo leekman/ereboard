@@ -5,7 +5,7 @@ import type { HarnessConfig } from '@/store/config';
 import { finishMission } from '@/store/missionActions';
 import { PixelPanel } from '@/components/PixelPanel';
 import { PixelButton } from '@/components/PixelButton';
-import { missionWorkers, unintegrated } from '@/components/missionFlow';
+import { agentsToDismiss, unintegrated } from '@/components/missionFlow';
 
 const NEED_MAX = 80;
 
@@ -24,7 +24,7 @@ export function MissionBanner({ config }: { config: HarnessConfig }) {
 
   const askEnd = async () => {
     setBusy(true);
-    const workers = missionWorkers(useStore.getState().agents);
+    const workers = agentsToDismiss(useStore.getState().agents, mission);
     const paths = workers.map((a) => a.worktreePath).filter((p): p is string => !!p);
     let branches: Unintegrated = [];
     let unknown = false;

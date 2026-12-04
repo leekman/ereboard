@@ -23,8 +23,13 @@ export function hireCommandFor(config: HarnessConfig, m: HireManifest): string {
   return m.commandFlags?.length ? `${base} ${m.commandFlags.join(' ')}` : base;
 }
 
-export function hireAgentId(name: string, now: number = Date.now()): string {
-  return `${foldAccents(name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${now.toString(36)}`;
+let hireSeq = 0;
+
+/** `<slug>-<base36 time>`; `unique` appends a per-process counter so agents of
+ *  the same name spawned in the same millisecond (a mission launch) differ. */
+export function hireAgentId(name: string, now: number = Date.now(), unique = false): string {
+  const base = `${foldAccents(name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${now.toString(36)}`;
+  return unique ? `${base}${(hireSeq++).toString(36)}` : base;
 }
 
 export interface AgentRecordParams {

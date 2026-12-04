@@ -84,9 +84,10 @@ export async function finishMission(config: HarnessConfig): Promise<string[]> {
   const mission = st.mission;
   if (!mission) return [];
   const scope = knownTeamsScope(st.floorScope ?? { enabled: false, scope: [] });
-  const { notes } = await endMission(missionDeps(config, scope), mission, scope);
+  const { notes, cleared } = await endMission(missionDeps(config, scope), mission, scope);
   const next = useStore.getState();
-  next.setMission(null);
+  // Kept when the record could not be cleared: the banner stays so the user can retry.
+  if (cleared) next.setMission(null);
   try { next.setKnownTeams(await window.cth.teamsList(scope)); } catch (e) { console.warn('[mission] teams reload failed', e); }
   return notes;
 }

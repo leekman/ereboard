@@ -23,7 +23,7 @@ export async function spawnHire(
   const accent: AccentColorName = ACCENTS.includes(m.accent as AccentColorName)
     ? (m.accent as AccentColorName)
     : leastUsedAccent(useStore.getState().agents.map((a) => a.accent));
-  const id = hireAgentId(name);
+  const id = hireAgentId(name, Date.now(), true);
   const ptyId = floorPtyId(id);
   if (!ptyId) return { error: 'no hive' };
 
