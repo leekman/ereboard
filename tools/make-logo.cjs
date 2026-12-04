@@ -38,30 +38,32 @@ const PALETTE = {
   y: '#FF8A2A',  // spark, cooling
   r: '#E0472B'   // ember
 };
+// Centred on the hammer/anvil axis (cols 11-12 of 24): the horn reaches left,
+// the sparks mirror each other, so the eye reads the mark as centred.
 const SPRITE = [
   '........................',
-  '...y.............y......',
-  '..........kkkkkkkk......',
-  '..Y.......kHhhhhHk...Y..',
-  '..........kHHHHHHk......',
-  '..........kkkwwkkk......',
-  '............kwwk........',
-  '.....y......kwwk...y....',
-  '............kwwk........',
-  '...Y........kwwk.....Y..',
-  '.....YY.....kkkk..YY....',
-  '......Yy.r......r.yY....',
-  '......kkkkkkkkkkkkkkkkk.',
-  '.kkkkkhhhhhhhhhhhhhhhhk.',
-  '..kkAAAAAAAAAAAAAAAAAAk.',
-  '....kkkaaaaaaaaaaaaaaak.',
-  '.........kaaaaaaaak.....',
-  '..........kaaaaaak......',
-  '..........kaaaaaak......',
-  '.........kaaaaaaaak.....',
-  '........kAAAAAAAAAAk....',
-  '.......kaaaaaaaaaaaak...',
-  '.......kkkkkkkkkkkkkk...',
+  '...y................y...',
+  '........kkkkkkkk........',
+  '..Y.....kHhhhhHk.....Y..',
+  '........kHHHHHHk........',
+  '........kkkwwkkk........',
+  '..........kwwk..........',
+  '....y.....kwwk.....y....',
+  '..........kwwk..........',
+  '..Y.......kwwk.......Y..',
+  '....YY....kkkk....YY....',
+  '.....Yy.r......r.yY.....',
+  '....kkkkkkkkkkkkkkkkk...',
+  '.kkkhhhhhhhhhhhhhhhhk...',
+  '..kkAAAAAAAAAAAAAAAAk...',
+  '...kkaaaaaaaaaaaaaaak...',
+  '.......kaaaaaaaak.......',
+  '........kaaaaaak........',
+  '........kaaaaaak........',
+  '.......kaaaaaaaak.......',
+  '......kAAAAAAAAAAk......',
+  '.....kaaaaaaaaaaaak.....',
+  '.....kkkkkkkkkkkkkk.....',
   '........................'
 ];
 const SW = SPRITE[0].length, SH = SPRITE.length;
@@ -74,17 +76,22 @@ const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const BORDER = rgb('#1A1320');
 const GROUND_RGB = rgb(GROUND);
 
-// Tile geometry: rounded square with an ink border, full bleed.
-const R_RADIUS = 144 / 800;
-const R_STROKE = 26 / 800;
-// The sprite spans this share of the tile, centred (40px cells at 1024).
+// Tile geometry: rounded square with an ink border. App icons follow the macOS
+// icon grid: an 824/1024 tile centred on a transparent canvas, so the icon sits
+// at the same visual size as its neighbours in the Dock and the DMG window.
+const R_TILE = 824 / 1024;
+const R_RADIUS = 144 / 800;   // of the tile
+const R_STROKE = 26 / 800;    // of the tile
+// The sprite spans this share of the tile, centred.
 const R_SPRITE = 960 / 1024;
 
 function layout(N, flat) {
-  const tile = { x: 0, y: 0, w: N, h: N, r: flat ? 0 : N * R_RADIUS };
-  const stroke = flat ? 0 : N * R_STROKE;
-  const scale = (N * R_SPRITE) / SW;   // exact: 40 at 1024, fractional below 64
-  const off = (N - scale * SW) / 2;
+  const T = flat ? N : N * R_TILE;
+  const inset = (N - T) / 2;
+  const tile = { x: inset, y: inset, w: T, h: T, r: flat ? 0 : T * R_RADIUS };
+  const stroke = flat ? 0 : T * R_STROKE;
+  const scale = (T * R_SPRITE) / SW;
+  const off = inset + (T - scale * SW) / 2;
   return { tile, stroke, scale, ox: off, oy: off };
 }
 
