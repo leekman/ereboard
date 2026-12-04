@@ -7,7 +7,7 @@ import { AgentMonogram } from './AgentMonogram';
 import { Icon } from './Icon';
 import { ProviderLogo } from './ProviderLogo';
 import { useStore, floorRepo, type Agent } from '@/store/store';
-import { foldAccents, pickDwarfName } from '@shared/dwarfNames';
+import { pickDwarfName } from '@shared/dwarfNames';
 import { leastUsedAccent } from '@shared/agentAccent';
 import { type AccentColorName } from '@/design/tokens';
 import type { HireManifest } from '@shared/hire';
@@ -25,7 +25,8 @@ import {
   isClaudeProvider
 } from '@/store/config';
 import { floorPtyId } from '@/store/floorPty';
-import { existingAgentsOf, modelIdsByProvider, repoSubPath, seedHireCwd, workdirOf } from './composeTeamFlow';
+import { buildAgentRecord, hireAgentId, hireCommandFor } from '@/store/hireRecord';
+import { existingAgentsOf, modelIdsByProvider, repoSubPath, seedHireCwd } from './composeTeamFlow';
 
 const ACCENTS: AccentColorName[] = ['coral', 'mint', 'sky', 'lemon', 'lilac', 'peach'];
 
@@ -78,10 +79,6 @@ function basename(path: string): string {
   return path.split('/').filter(Boolean).pop() ?? path;
 }
 
-function uniqueId(name: string): string {
-  return `${foldAccents(name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
-}
-
 export interface AddAgentModalProps {
   onClose: () => void;
   config: HarnessConfig;
@@ -106,14 +103,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     (ACCENTS.includes(a as AccentColorName)
       ? (a as AccentColorName)
       : leastUsedAccent(useStore.getState().agents.map(x => x.accent)));
-  /** The locally-built spawn command for a manifest: provider preset + model
-   *  from the LOCAL config builder, with the manifest's validated flags
-   *  appended. A manifest can never name the binary itself. */
-  const hireCommand = (m: HireManifest): string => {
-    const prov: AgentProvider = m.provider ?? inferAgentProvider(config.defaultCommand);
-    const base = buildSpawnCommand(config, m.model, prov, m.effort);
-    return m.commandFlags?.length ? `${base} ${m.commandFlags.join(' ')}` : base;
-  };
+  const hireCommand = (m: HireManifest): string => hireCommandFor(config, m);
 
   // Default provider follows whatever the global default command is (claude
   // unless the user reconfigured it); the model only carries over for Claude.
@@ -365,7 +355,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     if (!command.trim()) { setError(tr('addAgent.errCommand')); setSection('engine'); return; }
 
     setBusy(true);
-    const id = uniqueId(name);
+    const id = hireAgentId(name);
     const ptyId = floorPtyId(id);
     if (!ptyId) { setError(tr('addAgent.errNoHive')); setBusy(false); return; }
     // Split the editable command field into argv-style pieces for node-pty.
@@ -419,33 +409,24 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
     // list of throwaway worktrees. Mirrors the `isolate` sent to main, which is
     // forced off while resuming.
     const projectCwd = (!resuming && isolate) ? cwd.trim() : spawnedCwd;
-    const agent: Agent = {
+    const agent: Agent = buildAgentRecord({
       id,
-      name: name.trim(),
+      name,
       accent,
-      description: description.trim() || 'a fresh harness',
-      project: basename(projectCwd),
-      tmuxTarget: '',
-      cwd: spawnedCwd,
-      goal: goal.trim() || undefined,
-      status: 'idle',
-      action: resuming && spawnRes.resumeNotFound ? 'session not found — fresh start' : 'starting up',
-      progress: 0,
+      description,
+      goal,
+      projectCwd,
+      spawnedCwd,
       ptyId,
-      command: command.trim(),
+      command,
       provider,
       model,
-      // Persist the resolved worktree path (set only when isolation provisioned
-      // one) so a restart can re-enter this exact worktree — see restoreTeam.
       worktreePath: spawnRes.worktreePath,
-      // A type-into-tui engine hands its hive protocol back here
-      // instead of on argv; useHive types it into the TUI after boot. (ondev-b)
       seedPrompt: spawnRes.seedPrompt,
-      // Sub-project of the floor repo the user picked (before any isolation),
-      // so a restore or a resume restarts in the same sub-folder.
-      workdir: workdirOf(floorRepo, projectCwd) ?? workdirOf(floorRepo, cwd),
-      recentTextTs: Date.now()
-    };
+      floorRepo,
+      pickedCwd: cwd,
+      resumeNotFound: resuming && spawnRes.resumeNotFound
+    });
     addAgent(agent);
     // Remember the folder for the next hire: promote it to the front of the
     // registeredRepos quick-picks (the modal's default cwd) so back-to-back
