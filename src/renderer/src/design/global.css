@@ -96,6 +96,15 @@ input, textarea, [contenteditable='true'] {
 
 /* Drag region for hidden inset title bar (mac) */
 .cth-titlebar-drag { -webkit-app-region: drag; }
+
+/* Pierre & or — engraved section heading: small spaced capitals over a double
+   hairline. Use on a group's label (agent column, panel sections), never on a
+   control. Add .cth-section-ruled to draw the rule under it. */
+.cth-section-title {
+  font-family: var(--cth-font-ui); font-size: 11px; font-weight: 600; line-height: 16px;
+  letter-spacing: var(--cth-section-ls); text-transform: uppercase; color: var(--cth-ink-500);
+}
+.cth-section-ruled { border-bottom: var(--cth-section-rule); padding-bottom: 6px; }
 .cth-titlebar-nodrag { -webkit-app-region: no-drag; }
 
 /* In-app tooltip for title-bar controls.

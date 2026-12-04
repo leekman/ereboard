@@ -13,7 +13,7 @@ export interface PixelPanelProps {
   noPadding?: boolean;
 }
 
-// Fork perso (Orca style): one 1px hairline, rounded corners, no stepped
+// Pierre & or: one 1px hairline, dry corners, titles in Fraunces, no stepped
 // chrome. The variants only differ by fill and border strength.
 const borderByVariant: Record<Variant, string> = {
   default:  'var(--cth-ink-100)',
@@ -58,9 +58,9 @@ export function PixelPanel({
             margin: noPadding ? 0 : '-12px -12px 12px',
             padding: '10px 14px',
             color: 'var(--cth-ink-900)',
-            fontFamily: 'var(--cth-font-ui)',
-            fontSize: 13,
-            fontWeight: 500,
+            fontFamily: 'var(--cth-font-title)',
+            fontSize: 15,
+            fontWeight: 600,
             lineHeight: '18px',
             borderBottom: '1px solid var(--cth-ink-100)'
           }}

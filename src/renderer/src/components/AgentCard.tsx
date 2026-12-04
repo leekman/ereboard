@@ -152,6 +152,9 @@ export function AgentCard({
     ? 'var(--cth-cream-200)'
     : (hover ? 'rgba(127, 127, 127, 0.08)' : 'transparent');
 
+  // Pierre & or: the open agent wears a 1px gold ring on top of its fill.
+  const rowRing = selected ? 'inset 0 0 0 1px var(--cth-accent)' : 'none';
+
   // One context line: what it's DOING while working, WHERE it lives while idle.
   const infoLine = (status !== 'idle' && action) ? action : project;
   const noteFirstLine = (note ?? '').split('\n').find((l) => l.trim()) ?? '';
@@ -182,7 +185,7 @@ export function AgentCard({
           width: '100%', boxSizing: 'border-box',
           display: 'flex', justifyContent: 'center',
           padding: '7px 0', borderRadius: 'var(--cth-radius-md)',
-          background: rowBackground, cursor: 'pointer',
+          background: rowBackground, boxShadow: rowRing, cursor: 'pointer',
           transition: 'background 120ms ease-out'
         }}
       >
@@ -214,7 +217,7 @@ export function AgentCard({
         width: '100%', minWidth: 0, boxSizing: 'border-box',
         display: 'flex', gap: 10, alignItems: 'flex-start',
         padding: 8, border: 'none', borderRadius: 'var(--cth-radius-md)',
-        background: rowBackground, cursor: 'pointer', textAlign: 'left',
+        background: rowBackground, boxShadow: rowRing, cursor: 'pointer', textAlign: 'left',
         position: 'relative',
         transition: 'background 120ms ease-out'
       }}
@@ -229,7 +232,7 @@ export function AgentCard({
               <AgentNameEditor name={name} onCommit={onRename} fontSize={13} />
             ) : (
               <span style={{
-                fontFamily: 'var(--cth-font-ui)', fontSize: 13, fontWeight: 500, lineHeight: '18px',
+                fontFamily: 'var(--cth-font-title)', fontSize: 14, fontWeight: 600, lineHeight: '18px',
                 color: 'var(--cth-ink-900)',
                 flex: 1, minWidth: 0,
                 whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'

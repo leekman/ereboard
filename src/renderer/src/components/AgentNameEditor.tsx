@@ -103,7 +103,8 @@ export function AgentNameEditor({
         onDoubleClick={(event) => { event.stopPropagation(); beginEditing(); }}
         title={`${name} — double-click to rename`}
         style={{
-          fontFamily: 'var(--cth-font-ui)', fontSize, fontWeight: 500, lineHeight: '18px',
+          // Pierre & or: agent names are titles — Fraunces, one step larger.
+          fontFamily: 'var(--cth-font-title)', fontSize: typeof fontSize === 'number' ? fontSize + 1 : fontSize, fontWeight: 600, lineHeight: '18px',
           color: 'var(--cth-ink-900)',
           minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
         }}

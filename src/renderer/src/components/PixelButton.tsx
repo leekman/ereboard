@@ -14,6 +14,10 @@ export interface PixelButtonProps {
   title?: string;
 }
 
+// Hover = the fill pulled 15% toward the text colour: darker in light, lighter in dark.
+const GOLD_HOVER = 'color-mix(in srgb, var(--cth-accent) 85%, var(--cth-ink-900))';
+const DANGER_HOVER = 'color-mix(in srgb, var(--cth-status-blocked) 85%, var(--cth-ink-900))';
+
 const heightBySize: Record<Size, number> = { sm: 24, md: 32, lg: 40 };
 const padBySize: Record<Size, string> = { sm: '0 8px', md: '0 12px', lg: '0 16px' };
 
@@ -44,14 +48,15 @@ export function PixelButton({
   // disabled control should look like anyway.
   const disabledText = 'var(--cth-ink-500)';
 
-  // Fork perso (Orca style): flat fills, one 1px border, rounded corners.
+  // Pierre & or: flat fills, one 1px border, dry corners. Primary is the gold
+  // accent with its own ink (dark on gold in dark, parchment on deep gold in light).
   const palette = (() => {
     switch (variant) {
       case 'primary':
         return {
-          fill:   disabled ? 'var(--cth-cream-300)' : (hover ? 'var(--cth-ink-700)' : 'var(--cth-ink-900)'),
-          text:   disabled ? disabledText : 'var(--cth-cream-50)',
-          border: disabled ? 'var(--cth-cream-300)' : (hover ? 'var(--cth-ink-700)' : 'var(--cth-ink-900)')
+          fill:   disabled ? 'var(--cth-cream-300)' : (hover ? GOLD_HOVER : 'var(--cth-accent)'),
+          text:   disabled ? disabledText : 'var(--cth-accent-ink)',
+          border: disabled ? 'var(--cth-cream-300)' : (hover ? GOLD_HOVER : 'var(--cth-accent)')
         };
       case 'secondary':
         return {
@@ -67,8 +72,8 @@ export function PixelButton({
         };
       case 'destructive':
         return {
-          fill:   disabled ? 'var(--cth-cream-300)' : (hover ? 'var(--cth-coral)' : 'var(--cth-status-blocked)'),
-          text:   disabled ? disabledText : '#ffffff',
+          fill:   disabled ? 'var(--cth-cream-300)' : (hover ? DANGER_HOVER : 'var(--cth-status-blocked)'),
+          text:   disabled ? disabledText : 'var(--cth-accent-ink)',
           border: disabled ? 'var(--cth-cream-300)' : 'var(--cth-status-blocked)'
         };
     }

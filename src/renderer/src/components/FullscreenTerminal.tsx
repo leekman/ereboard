@@ -740,7 +740,7 @@ function SidebarRow({
             <span style={{
               flex: 1, minWidth: 0,
               whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-              fontFamily: 'var(--cth-font-display)',
+              fontFamily: 'var(--cth-font-title)', fontWeight: 600,
               fontSize: scale.name, lineHeight: 1.5
             }}>{agent.name}</span>
             {/* Your unsent text outranks the agent's own state here: an idle
@@ -938,7 +938,7 @@ function Header({ agent, onEdit }: { agent: Agent; onEdit: () => void }) {
       boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)'
     }}>
       <span style={{
-        fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '16px',
+        fontFamily: 'var(--cth-font-title)', fontSize: 13, fontWeight: 600, lineHeight: '16px',
         color: 'var(--cth-ink-900)'
       }}>{agent.name}</span>
       {/* Edit belongs with the NAME, not with the action cluster on the right:

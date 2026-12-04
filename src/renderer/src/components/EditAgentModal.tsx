@@ -283,11 +283,7 @@ function Section({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <span style={{
-          fontFamily: 'var(--cth-font-display)',
-          fontSize: 11, lineHeight: '16px',
-          color: 'var(--cth-ink-900)'
-        }}>{label}</span>
+        <span className="cth-section-title">{label}</span>
         <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>{hint}</span>
       </div>
       {children}

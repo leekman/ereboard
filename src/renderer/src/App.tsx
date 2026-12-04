@@ -308,8 +308,9 @@ export function App() {
         <img
           src={brandLogo}
           alt="Ereboard"
-          style={{ height: 20, width: 'auto', display: 'block' }}
+          style={{ height: 20, width: 'auto', display: 'block', borderRadius: 'var(--cth-radius-sm)' }}
         />
+        <span style={{ fontFamily: 'var(--cth-font-title)', fontSize: 15, fontWeight: 600, color: 'var(--cth-ink-900)', marginLeft: -4 }}>Ereboard</span>
         <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>v{window.cth.version}</span>
         {floorScope ? (
           // Scope chip: opens the Scope panel (also how monorepo mode is turned on).

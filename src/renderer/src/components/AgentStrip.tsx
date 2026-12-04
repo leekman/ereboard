@@ -118,12 +118,13 @@ export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: Age
       <div style={{
         display: 'flex', alignItems: 'center',
         justifyContent: collapsed ? 'center' : 'space-between', gap: 4,
-        padding: collapsed ? '10px 0 6px' : '10px 8px 6px 12px', flexShrink: 0
+        padding: collapsed ? '10px 0 6px' : '10px 8px 6px 12px', flexShrink: 0,
+        // Pierre & or: the column's heading is engraved over a double hairline.
+        ...(collapsed ? {} : { borderBottom: 'var(--cth-section-rule)', margin: '0 8px 6px', paddingLeft: 4, paddingRight: 0 })
       }}>
         {!collapsed && (
-          <span style={{
-            fontFamily: 'var(--cth-font-ui)', fontSize: 12, fontWeight: 600,
-            color: 'var(--cth-ink-700)', whiteSpace: 'nowrap', flex: 1, minWidth: 0,
+          <span className="cth-section-title" style={{
+            whiteSpace: 'nowrap', flex: 1, minWidth: 0,
             overflow: 'hidden', textOverflow: 'ellipsis'
           }}>
             {t('agentStrip.header', { count: agents.length })}

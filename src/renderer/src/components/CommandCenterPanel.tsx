@@ -973,7 +973,7 @@ function Scroll({ children }: { children: React.ReactNode }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div style={{ marginBottom: 14 }}>
-      <div style={{ fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '16px', color: 'var(--cth-ink-500)', marginBottom: 6 }}>{title}</div>
+      <div className="cth-section-title" style={{ marginBottom: 6 }}>{title}</div>
       {children}
     </div>
   );
