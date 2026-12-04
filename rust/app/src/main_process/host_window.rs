@@ -19,8 +19,8 @@ use tauri::{LogicalPosition, LogicalSize, Manager, Window};
 pub const MIN_WIN: (f64, f64) = (1280.0, 800.0);
 /// Host size when no geometry is saved.
 pub const DEFAULT_WIN: (f64, f64) = (1440.0, 900.0);
-/// Window and floor background: matches the splash (`#0a0a0a`).
-pub const BACKGROUND: Color = Color(10, 10, 10, 255);
+/// Window and floor background: matches the splash (`#191816`, Pierre & or).
+pub const BACKGROUND: Color = Color(25, 24, 22, 255);
 /// miroir de `TAB_BAR_HEIGHT` (src/shared/tabs.ts).
 pub const TAB_BAR_HEIGHT: f64 = 36.0;
 

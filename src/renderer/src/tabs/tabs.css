@@ -1,25 +1,25 @@
-html, body, #root { margin: 0; height: 100%; background: #0a0a0a; overflow: hidden; }
+html, body, #root { margin: 0; height: 100%; background: #191816; overflow: hidden; }
 body {
   font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  font-size: 12px; color: #a1a1a1; user-select: none; -webkit-user-select: none;
+  font-size: 12px; color: #a19887; user-select: none; -webkit-user-select: none;
 }
 .tabbar {
   display: flex; align-items: center; gap: 4px; box-sizing: border-box;
   height: var(--tab-bar-height); padding-left: var(--tab-bar-left-inset); padding-right: 8px;
-  background: #0a0a0a; -webkit-app-region: drag;
+  background: #191816; -webkit-app-region: drag;
 }
 .tab {
   -webkit-app-region: no-drag; display: flex; align-items: center; gap: 6px;
   height: 26px; padding: 0 6px 0 10px; min-width: 0; max-width: 200px;
-  border-radius: 6px; color: #8a8a8a; cursor: default;
+  border-radius: 3px; color: #a19887; cursor: default;
 }
-.tab:hover { background: #171717; color: #d4d4d4; }
-.tab.active { background: #262626; color: #fafafa; }
+.tab:hover { background: #1f1d1a; color: #d8d0c0; }
+.tab.active { background: #2e2b26; color: #eee8dc; box-shadow: inset 0 2px 0 #cfa94e; }
 .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge {
   flex: none; min-width: 14px; height: 14px; padding: 0 4px; box-sizing: border-box;
   display: grid; place-items: center; border-radius: 7px;
-  background: #ef5b4c; color: #fff; font-size: 10px; font-weight: 600; line-height: 1;
+  background: #e0605a; color: #1a1712; font-size: 10px; font-weight: 600; line-height: 1;
 }
 button {
   -webkit-app-region: no-drag; font: inherit; color: inherit; background: none;
@@ -27,8 +27,8 @@ button {
 }
 .close {
   flex: none; width: 16px; height: 16px; border-radius: 4px; line-height: 1;
-  font-size: 14px; color: #737373;
+  font-size: 14px; color: #8f8676;
 }
-.close:hover { background: #3a3a3a; color: #fafafa; }
-.new { width: 26px; height: 26px; border-radius: 6px; font-size: 16px; color: #8a8a8a; }
-.new:hover { background: #171717; color: #fafafa; }
+.close:hover { background: #433e35; color: #eee8dc; }
+.new { width: 26px; height: 26px; border-radius: 3px; font-size: 16px; color: #a19887; }
+.new:hover { background: #1f1d1a; color: #eee8dc; }

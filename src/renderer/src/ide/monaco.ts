@@ -55,68 +55,68 @@ let themesDefined = false;
 function defineThemes(m: typeof monaco): void {
   if (themesDefined) return;
   themesDefined = true;
-  // Fork perso: Orca's neutral palettes (Monaco needs literal hex — it cannot
+  // Fork perso: Pierre & or palettes (Monaco needs literal hex — it cannot
   // read the --cth-* CSS variables). Keep in step with design/tokens.css.
   m.editor.defineTheme('cth-light', {
     base: 'vs',
     inherit: true,
     rules: [
-      { token: '', foreground: '0a0a0a', background: 'ffffff' },
-      { token: 'comment', foreground: '737373', fontStyle: 'italic' },
-      { token: 'keyword', foreground: '7c4dff' },
-      { token: 'string', foreground: '008a5e' },
-      { token: 'number', foreground: 'd6334a' },
-      { token: 'type', foreground: '0089ba' },
-      { token: 'function', foreground: 'c25a00' },
-      { token: 'variable', foreground: '0a0a0a' },
-      { token: 'delimiter', foreground: '737373' }
+      { token: '', foreground: '24211c', background: 'fbf8f2' },
+      { token: 'comment', foreground: '665d4e', fontStyle: 'italic' },
+      { token: 'keyword', foreground: '6a55a8' },
+      { token: 'string', foreground: '3d7a44' },
+      { token: 'number', foreground: 'b03028' },
+      { token: 'type', foreground: '3f6f94' },
+      { token: 'function', foreground: 'a8521b' },
+      { token: 'variable', foreground: '24211c' },
+      { token: 'delimiter', foreground: '665d4e' }
     ],
     colors: {
-      'editor.background': '#ffffff',
-      'editor.foreground': '#0a0a0a',
-      'editorLineNumber.foreground': '#a1a1a1',
-      'editorLineNumber.activeForeground': '#525252',
-      'editor.selectionBackground': '#d4d4d4',
-      'editor.lineHighlightBackground': '#f5f5f5',
-      'editorCursor.foreground': '#0a0a0a',
-      'editorGutter.background': '#ffffff',
-      'editorWidget.background': '#fafafa',
-      'editorIndentGuide.background1': '#e5e5e5',
-      'diffEditor.insertedTextBackground': '#00c75833',
-      'diffEditor.removedTextBackground': '#fb2c3633',
-      'diffEditor.insertedLineBackground': '#00c75822',
-      'diffEditor.removedLineBackground': '#fb2c3622'
+      'editor.background': '#fbf8f2',
+      'editor.foreground': '#24211c',
+      'editorLineNumber.foreground': '#8f8676',
+      'editorLineNumber.activeForeground': '#5a5246',
+      'editor.selectionBackground': '#e2dacb',
+      'editor.lineHighlightBackground': '#f0eade',
+      'editorCursor.foreground': '#7a5d17',
+      'editorGutter.background': '#fbf8f2',
+      'editorWidget.background': '#f0eade',
+      'editorIndentGuide.background1': '#e2dacb',
+      'diffEditor.insertedTextBackground': '#3d7a4433',
+      'diffEditor.removedTextBackground': '#b0302833',
+      'diffEditor.insertedLineBackground': '#3d7a4422',
+      'diffEditor.removedLineBackground': '#b0302822'
     }
   });
   m.editor.defineTheme('cth-dark', {
     base: 'vs-dark',
     inherit: true,
     rules: [
-      { token: '', foreground: 'fafafa', background: '0a0a0a' },
-      { token: 'comment', foreground: '8a8a8a', fontStyle: 'italic' },
-      { token: 'keyword', foreground: 'a685ff' },
-      { token: 'string', foreground: '00d294' },
-      { token: 'number', foreground: 'ff667f' },
-      { token: 'type', foreground: '00bcfe' },
-      { token: 'function', foreground: 'ff8b1a' },
-      { token: 'variable', foreground: 'fafafa' },
-      { token: 'delimiter', foreground: 'a1a1a1' }
+      { token: '', foreground: 'eee8dc', background: '191816' },
+      { token: 'comment', foreground: 'a19887', fontStyle: 'italic' },
+      { token: 'keyword', foreground: 'a996d6' },
+      { token: 'string', foreground: '8fbf86' },
+      { token: 'number', foreground: 'e07a6e' },
+      { token: 'type', foreground: '9fb3c6' },
+      { token: 'function', foreground: 'e0935a' },
+      { token: 'variable', foreground: 'eee8dc' },
+      { token: 'delimiter', foreground: 'b8af9d' }
     ],
     colors: {
-      'editor.background': '#0a0a0a',
-      'editor.foreground': '#fafafa',
-      'editorLineNumber.foreground': '#525252',
-      'editorLineNumber.activeForeground': '#a1a1a1',
-      'editor.selectionBackground': '#404040',
-      'editor.lineHighlightBackground': '#171717',
-      'editorCursor.foreground': '#fafafa',
-      'editorGutter.background': '#0a0a0a',
-      'editorWidget.background': '#171717',
-      'editorIndentGuide.background1': '#262626',
-      'diffEditor.insertedTextBackground': '#00c75833',
-      'diffEditor.removedTextBackground': '#fb2c3633',
-      'diffEditor.insertedLineBackground': '#00c75822',
-      'diffEditor.removedLineBackground': '#fb2c3622'
+      'editor.background': '#191816',
+      'editor.foreground': '#eee8dc',
+      'editorLineNumber.foreground': '#6b6458',
+      'editorLineNumber.activeForeground': '#a19887',
+      'editor.selectionBackground': '#433e35',
+      'editor.lineHighlightBackground': '#1f1d1a',
+      'editorCursor.foreground': '#cfa94e',
+      'editorGutter.background': '#191816',
+      'editorWidget.background': '#1f1d1a',
+      'editorIndentGuide.background1': '#2e2b26',
+      'diffEditor.insertedTextBackground': '#8fbf8633',
+      'diffEditor.removedTextBackground': '#e0605a33',
+      'diffEditor.insertedLineBackground': '#8fbf8622',
+      'diffEditor.removedLineBackground': '#e0605a22'
     }
   });
 }

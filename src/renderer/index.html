@@ -7,29 +7,28 @@
     <!-- Fonts are BUNDLED (src/renderer/src/design/fonts.css) rather than
          fetched from fonts.googleapis.com, which is blocked in mainland China.
          The CSP above no longer allows either Google font host.
-         Fork perso: sober Orca-style chrome — Geist UI, SF Mono for code, dark
-         by default (design/theme.ts), so the splash boots dark too. -->
+         Fork perso, Pierre & or: warm stone ground, gold accent, dark by
+         default (design/theme.ts), so the splash boots dark too. Colours
+         re-state design/tokens.css (dark). -->
     <style>
       #cth-splash {
         position: fixed; inset: 0; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 12px;
-        background: #0a0a0a; color: #fafafa;
+        background: #191816; color: #eee8dc;
         font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       }
       #cth-splash .mk {
-        display: grid; place-items: center; width: 48px; height: 48px;
-        background: #262626; color: #fafafa; border-radius: 10px;
-        font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 16px; font-weight: 600;
+        width: 56px; height: 56px; border-radius: 6px;
+        image-rendering: pixelated; box-shadow: 0 0 0 1px #433e35;
       }
-      #cth-splash .title { font-size: 15px; font-weight: 600; }
-      #cth-splash .hint { font-size: 13px; color: #a1a1a1; }
+      #cth-splash .title { font-family: Georgia, serif; font-size: 16px; font-weight: 600; letter-spacing: 0.02em; }
+      #cth-splash .hint { font-size: 13px; color: #a19887; }
     </style>
   </head>
   <body>
     <div id="root">
       <div id="cth-splash">
-        <div class="mk">MD</div>
+        <img class="mk" src="./src/assets/brand/logo.png" alt="" />
         <div class="title">Ereboard</div>
         <div class="hint">booting the hive…</div>
       </div>

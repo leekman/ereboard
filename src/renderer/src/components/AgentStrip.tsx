@@ -109,7 +109,7 @@ export function AgentStrip({ config, collapsed = false, onToggleCollapsed }: Age
       flexDirection: 'column',
       height: '100%',
       minHeight: 0,
-      // Side column surface (Orca: #171717 dark / #fafafa light). The selected
+      // Side column surface (paper-100: stone #1f1d1a dark / parchment light). The selected
       // row uses cream-200, which must stay visible against this.
       background: 'var(--cth-paper-100)'
     }}>

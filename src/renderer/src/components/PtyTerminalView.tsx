@@ -47,58 +47,58 @@ const zoomBtnStyle: CSSProperties = {
 // `minimumContrastRatio` (terminalPool.ts) still rescues any program that paints
 // low-contrast cells.
 //
-// Light — white ground. "white"/"yellow" slots are remapped to readable inks:
+// Light — parchment ground. "white"/"yellow" slots are remapped to readable inks:
 // programs that print white or pale-yellow text (expecting a dark terminal)
 // would otherwise vanish on white.
 const lightTheme = {
-  background: '#ffffff',        // = --cth-cream-50 (light)
-  foreground: '#0a0a0a',        // = --cth-ink-900 (light)
-  cursor: '#0a0a0a',
-  cursorAccent: '#ffffff',
-  selectionBackground: '#e5e5e5',
-  selectionForeground: '#0a0a0a',
-  black:        '#0a0a0a',
-  red:          '#d92d36',
-  green:        '#008a3e',
-  yellow:       '#a16a00',
+  background: '#fbf8f2',        // = --cth-cream-50 (light)
+  foreground: '#24211c',        // = --cth-ink-900 (light)
+  cursor: '#7a5d17',
+  cursorAccent: '#fbf8f2',
+  selectionBackground: '#e2dacb',
+  selectionForeground: '#24211c',
+  black:        '#24211c',
+  red:          '#b03028',
+  green:        '#3d7a44',
+  yellow:       '#8a6a14',
   blue:         '#0070c0',
   magenta:      '#7c4ddb',
   cyan:         '#00828f',
-  white:        '#404040',
-  brightBlack:  '#737373',
+  white:        '#5a5246',
+  brightBlack:  '#665d4e',
   brightRed:    '#fb2c36',
   brightGreen:  '#00a64a',
   brightYellow: '#b88600',
   brightBlue:   '#0090d0',
   brightMagenta:'#8e6bff',
   brightCyan:   '#0098a6',
-  brightWhite:  '#0a0a0a'
+  brightWhite:  '#24211c'
 };
 
-// Dark — Orca ground (#0a0a0a), near-white text.
+// Dark — warm stone ground (#191816), parchment text, gold cursor.
 const darkTheme = {
-  background: '#0a0a0a',        // = --cth-cream-50 (dark)
-  foreground: '#fafafa',        // = --cth-ink-900 (dark)
-  cursor: '#fafafa',
-  cursorAccent: '#0a0a0a',
-  selectionBackground: '#404040',
-  selectionForeground: '#fafafa',
-  black:        '#262626',
+  background: '#191816',        // = --cth-cream-50 (dark)
+  foreground: '#eee8dc',        // = --cth-ink-900 (dark)
+  cursor: '#cfa94e',
+  cursorAccent: '#191816',
+  selectionBackground: '#433e35',
+  selectionForeground: '#eee8dc',
+  black:        '#2e2b26',
   red:          '#ff6369',
   green:        '#3dd68c',
-  yellow:       '#f5c542',
+  yellow:       '#d9b44a',
   blue:         '#4fb4ff',
   magenta:      '#b694ff',
   cyan:         '#3cc8d8',
-  white:        '#d4d4d4',
-  brightBlack:  '#737373',
+  white:        '#d8d0c0',
+  brightBlack:  '#8f8676',
   brightRed:    '#ff8a8f',
   brightGreen:  '#6ee7a8',
-  brightYellow: '#fcd66b',
+  brightYellow: '#e8c86a',
   brightBlue:   '#7cc8ff',
   brightMagenta:'#cbb2ff',
   brightCyan:   '#6fdbe6',
-  brightWhite:  '#fafafa'
+  brightWhite:  '#eee8dc'
 };
 
 const THEMES: Record<PtyTheme, typeof lightTheme> = { light: lightTheme, dark: darkTheme };
