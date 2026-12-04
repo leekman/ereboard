@@ -28,7 +28,6 @@
   },
   "hookSettings": {
     "bare": {
-      "autoScrollEnabled": false,
       "mcpServers": {
         "ereboard-sequential-thinking": {
           "command": "npx",
@@ -175,7 +174,6 @@
     },
     "full": {
       "theme": "auto",
-      "autoScrollEnabled": false,
       "mcpServers": {
         "ereboard-sequential-thinking": {
           "command": "npx",
@@ -377,7 +375,6 @@
     },
     "noneEnabled": {
       "theme": "auto",
-      "autoScrollEnabled": false,
       "statusLine": {
         "type": "command",
         "command": "\"<BASE>/harness/hive/bin/hive-node\" \"<BASE>/harness/hive/bin/cth-hook.cjs\" --status",

@@ -133,6 +133,17 @@ fn app_info() -> AppRuntimeInfo {
     }
 }
 
+/// Absolute path of the user's `node` (login-shell PATH, then the usual install dirs),
+/// resolved once; `None` when there is none, so hooks fall back to bare `node`.
+fn node_exec_path() -> Option<String> {
+    static NODE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    NODE.get_or_init(|| {
+        let p = crate::shell_env::resolve_command("node");
+        std::path::Path::new(&p).is_absolute().then_some(p)
+    })
+    .clone()
+}
+
 /// The registry's factory: a fresh runtime, wired before it starts.
 pub fn make_runtime(home: &str) -> Hive {
     let h = home.to_string();
@@ -145,6 +156,9 @@ pub fn make_runtime(home: &str) -> Hive {
             app_info: Some(Arc::new(app_info)),
         },
     ));
+    // The hive's hook shims are `.cjs`: bake the user's node into `bin/hive-node`.
+    // Without it a launcher left by an earlier build could survive and break every hook.
+    rt.hive.set_node_exec_path(node_exec_path());
     let ext = Arc::new(HiveExt::default());
     wire_runtime(&rt, &ext);
     Hive { rt, ext }
