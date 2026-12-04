@@ -109,11 +109,11 @@ pub fn scope_key(scope: &[String]) -> String {
     format!("{label}-{}", sha1_hex8(&sorted.join("\n")))
 }
 
-fn repo_dir(home: &str, repo_root: &str) -> String {
+pub(crate) fn repo_dir(home: &str, repo_root: &str) -> String {
     join(&[home, "teams", &repo_slug(repo_root)])
 }
 
-fn atomic_write(file: &str, data: &impl Serialize) -> Result<(), String> {
+pub(crate) fn atomic_write(file: &str, data: &impl Serialize) -> Result<(), String> {
     let short = uuid::Uuid::new_v4().to_string()[..8].to_string();
     let tmp = format!("{file}.{}.{short}.tmp", std::process::id());
     let body = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;

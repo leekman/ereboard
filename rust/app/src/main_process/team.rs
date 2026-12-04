@@ -12,6 +12,7 @@ use super::{blocking, to_ipc};
 use crate::config::{ensure_claude_permissions_accepted, read_config};
 use crate::hidden_claude::{CancelToken, HiddenClaudeOptions, run_hidden_claude};
 use crate::ipc::{Ctx, IpcResult, arg};
+use crate::mission_store::{clear_mission, read_mission, write_mission};
 use crate::subprojects::{
     DetectOptions, Subproject, detect_subprojects, resolve_workdir, root_has_manifest,
 };
@@ -197,6 +198,29 @@ pub async fn handle(ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResul
                 v.insert("teamId".into(), t.clone());
             }
             match write_floor_scope(&home, &repo, &Value::Object(v)) {
+                Ok(()) => Ok(json!({ "ok": true })),
+                Err(e) => Ok(json!({ "ok": false, "error": e })),
+            }
+        }
+        "mission:get" => match scope_ctx(sender).await {
+            Some((repo, home)) => to_ipc(read_mission(&home, &repo)),
+            None => Ok(Value::Null),
+        },
+        "mission:set" => {
+            let s = arg(args, 0);
+            let Some((repo, home)) = scope_ctx(sender).await else {
+                return Some(Ok(json!({ "ok": false, "error": "no floor repo" })));
+            };
+            match write_mission(&home, &repo, s) {
+                Ok(()) => Ok(json!({ "ok": true })),
+                Err(e) => Ok(json!({ "ok": false, "error": e })),
+            }
+        }
+        "mission:clear" => {
+            let Some((repo, home)) = scope_ctx(sender).await else {
+                return Some(Ok(json!({ "ok": false, "error": "no floor repo" })));
+            };
+            match clear_mission(&home, &repo) {
                 Ok(()) => Ok(json!({ "ok": true })),
                 Err(e) => Ok(json!({ "ok": false, "error": e })),
             }

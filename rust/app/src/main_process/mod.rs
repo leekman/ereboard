@@ -119,6 +119,9 @@ pub fn route(channel: &str) -> Option<Section> {
         | "floor:resolveWorkdir"
         | "scope:get"
         | "scope:set"
+        | "mission:get"
+        | "mission:set"
+        | "mission:clear"
         | "teams:list"
         | "teams:save"
         | "teams:touch"
@@ -391,6 +394,9 @@ mod tests {
         "floor:resolveWorkdir",
         "scope:get",
         "scope:set",
+        "mission:get",
+        "mission:set",
+        "mission:clear",
         "teams:list",
         "teams:save",
         "teams:touch",
