@@ -34,3 +34,13 @@
   font-display: swap;
   src: url('../assets/fonts/jetbrains-mono-latin-var.woff2') format('woff2');
 }
+
+/* Pierre & or: Fraunces, a soft serif, for titles and agent names only
+ * (--cth-font-title). Variable on weight and optical size. */
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/fraunces-latin-var.woff2') format('woff2');
+}

@@ -156,7 +156,7 @@ export function PoCard() {
         </div>
       )}
 
-      {error && <div style={{ fontSize: 11, color: 'var(--cth-red-500, #b00020)' }}>{error}</div>}
+      {error && <div style={{ fontSize: 11, color: 'var(--cth-danger)' }}>{error}</div>}
 
       {open && !unavailable && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

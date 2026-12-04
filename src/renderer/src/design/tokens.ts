@@ -2,45 +2,49 @@
 // Any change here must also update tokens.css.
 
 export const colors = {
-  // Fork perso: Orca light palette (mirrors tokens.css :root; dark lives in CSS only)
+  // Pierre & or — light (parchment) palette, mirrors tokens.css :root; dark lives in CSS only
   cream: {
-    50: 0xffffff,
-    100: 0xffffff,
-    200: 0xf5f5f5,
-    300: 0xe5e5e5
+    50: 0xfbf8f2,
+    100: 0xf6f2ea,
+    200: 0xece5d8,
+    300: 0xe2dacb
   },
   paper: {
-    100: 0xfafafa,
-    200: 0xf5f5f5
+    100: 0xf0eade,
+    200: 0xe8e0d1
   },
   ink: {
-    900: 0x0a0a0a,
-    700: 0x525252,
-    500: 0x737373,
-    300: 0xd4d4d4,
-    100: 0xe5e5e5
+    900: 0x24211c,
+    700: 0x5a5246,
+    500: 0x665d4e,
+    300: 0xcfc4b0,
+    100: 0xe2dacb
+  },
+  brand: {
+    gold: 0x7a5d17,
+    mithril: 0x56636f
   },
   accent: {
-    coral: 0xff667f,
-    coralLight: 0xffedf0,
-    mint: 0x00d294,
-    mintLight: 0xe0faf2,
-    sky: 0x00bcfe,
-    skyLight: 0xe0f7ff,
-    lemon: 0xfcbb00,
-    lemonLight: 0xfff7e0,
-    lilac: 0xa685ff,
-    lilacLight: 0xf4f0ff,
-    peach: 0xff8b1a,
-    peachLight: 0xfff1e3
+    coral: 0xe07a6e,
+    coralLight: 0xf6e4df,
+    mint: 0x7fbf8e,
+    mintLight: 0xe3eee0,
+    sky: 0x7fb0d0,
+    skyLight: 0xe2eaee,
+    lemon: 0xd9b44a,
+    lemonLight: 0xf3ead0,
+    lilac: 0xa996d6,
+    lilacLight: 0xebe5ef,
+    peach: 0xe0935a,
+    peachLight: 0xf5e6d6
   },
   status: {
-    idle: 0xa1a1a1,
-    thinking: 0x00a6e0,
-    working: 0xedb200,
-    blocked: 0xfb2c36,
-    success: 0x00c758,
-    ghost: 0xa1a1a1
+    idle: 0x8f8676,
+    thinking: 0x3f6f94,
+    working: 0x8a6a14,
+    blocked: 0xb03028,
+    success: 0x3d7a44,
+    ghost: 0x8f8676
   },
   world: {
     grassLight: 0xd4eab0,
@@ -59,6 +63,7 @@ export const space = {
 export const type = {
   display: '"Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", sans-serif',
   ui: '"Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", sans-serif',
+  title: '"Fraunces", Georgia, "Times New Roman", serif',
   mono: '"SF Mono", ui-monospace, SFMono-Regular, Menlo, "JetBrains Mono", Consolas, "PingFang SC", "Microsoft YaHei", "Noto Sans Mono CJK SC", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", monospace'
 } as const;
 

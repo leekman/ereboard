@@ -15,7 +15,7 @@ const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 const FONT_DIR = 'src/renderer/src/assets/fonts';
-const FILES = ['geist-latin-var.woff2', 'jetbrains-mono-latin-var.woff2'];
+const FILES = ['geist-latin-var.woff2', 'jetbrains-mono-latin-var.woff2', 'fraunces-latin-var.woff2'];
 
 test('the bundled faces are real woff2 files inside the repo', () => {
   for (const f of FILES) {
@@ -36,7 +36,7 @@ test('bundling stays small: no CJK face was quietly added', () => {
 test('the OFL license and attribution ship with the fonts', () => {
   const lic = read(`${FONT_DIR}/LICENSE.txt`);
   assert.match(lic, /SIL OPEN FONT LICENSE Version 1\.1/);
-  for (const name of ['Geist', 'JetBrains Mono']) {
+  for (const name of ['Geist', 'JetBrains Mono', 'Fraunces']) {
     assert.ok(lic.includes(name), `${name} has no attribution`);
   }
 });

@@ -1,6 +1,7 @@
 /* Design tokens — mirrors tokens.ts. Update both together.
  *
- * Fork perso: sober Orca-style palette (neutral, shadcn-like). The token NAMES
+ * Fork perso, « Pierre & or » (docs/superpowers/specs/2026-12-04-pierre-et-or-design.md):
+ * warm stone and patinated gold in dark, parchment in light. The token NAMES
  * are upstream's, only the VALUES changed, so components keep working:
  *   cream-50/100  → app ground          paper-100 → side column, cards, popovers
  *   cream-200     → muted surface        paper-200 → muted / selection
@@ -9,49 +10,57 @@
  * Dark is the default theme (design/theme.ts); this :root block is LIGHT. */
 :root {
   /* Base surfaces */
-  --cth-cream-50:  #ffffff;
-  --cth-cream-100: #ffffff;
-  --cth-cream-200: #f5f5f5;
-  --cth-cream-300: #e5e5e5;
-  --cth-paper-100: #fafafa;
-  --cth-paper-200: #f5f5f5;
+  --cth-cream-50:  #fbf8f2;
+  --cth-cream-100: #f6f2ea;
+  --cth-cream-200: #ece5d8;
+  --cth-cream-300: #e2dacb;
+  --cth-paper-100: #f0eade;
+  --cth-paper-200: #e8e0d1;
 
   /* Ink */
-  --cth-ink-900: #0a0a0a;
-  --cth-ink-700: #525252;
-  --cth-ink-500: #737373;
-  --cth-ink-300: #d4d4d4;
-  --cth-ink-100: #e5e5e5;
+  --cth-ink-900: #24211c;
+  --cth-ink-700: #5a5246;
+  --cth-ink-500: #665d4e;
+  --cth-ink-300: #cfc4b0;
+  --cth-ink-100: #e2dacb;
 
-  /* Accents — Orca hues. They now only colour monogram letters (on a dark tile
-     in BOTH themes) and rare highlights, never a card background, so the same
-     vivid set serves both themes. "-light" = a faint tint for chips/selection. */
-  --cth-coral: #ff667f;       --cth-coral-light: #ffedf0;
-  --cth-mint:  #00d294;       --cth-mint-light:  #e0faf2;
-  --cth-sky:   #00bcfe;       --cth-sky-light:   #e0f7ff;
-  --cth-lemon: #fcbb00;       --cth-lemon-light: #fff7e0;
-  --cth-lilac: #a685ff;       --cth-lilac-light: #f4f0ff;
-  --cth-peach: #ff8b1a;       --cth-peach-light: #fff1e3;
+  /* Brand accent: patinated gold. --cth-accent-ink is text ON a gold fill
+     (primary buttons); --cth-accent-2 is mithril, the cool counterpoint. */
+  --cth-accent:      #7a5d17;
+  --cth-accent-soft: rgba(122, 93, 23, 0.12);
+  --cth-accent-ink:  #fbf8f2;
+  --cth-accent-2:    #56636f;
+
+  /* Agent accents — earthy, desaturated to sit on stone. They colour monogram
+     letters (on a dark tile in BOTH themes) and rare highlights, never a card
+     background, so one set serves both themes; their lightness differs so they
+     stay apart without hue alone. "-light" = a faint tint for chips/selection. */
+  --cth-coral: #e07a6e;       --cth-coral-light: #f6e4df;
+  --cth-mint:  #7fbf8e;       --cth-mint-light:  #e3eee0;
+  --cth-sky:   #7fb0d0;       --cth-sky-light:   #e2eaee;
+  --cth-lemon: #d9b44a;       --cth-lemon-light: #f3ead0;
+  --cth-lilac: #a996d6;       --cth-lilac-light: #ebe5ef;
+  --cth-peach: #e0935a;       --cth-peach-light: #f5e6d6;
 
   /* Status — working yellow, waiting-for-human orange, idle grey, error red,
      success green; thinking/compacting keep Orca blue/violet. */
-  --cth-status-idle:       #a1a1a1;
-  --cth-status-thinking:   #00a6e0;
-  --cth-status-working:    #edb200;
-  --cth-status-waiting:    #f05100;
-  --cth-status-blocked:    #fb2c36;
-  --cth-status-success:    #00c758;
-  --cth-status-ghost:      #a1a1a1;
-  --cth-status-compacting: #8e6bff; /* mid-/compact, "boxing up context" */
-  --cth-status-typing:     #edb200; /* unsent text on the prompt — queue is held */
+  --cth-status-idle:       #8f8676;
+  --cth-status-thinking:   #3f6f94;
+  --cth-status-working:    #8a6a14;
+  --cth-status-waiting:    #a8521b;
+  --cth-status-blocked:    #b03028;
+  --cth-status-success:    #3d7a44;
+  --cth-status-ghost:      #8f8676;
+  --cth-status-compacting: #6a55a8; /* mid-/compact, "boxing up context" */
+  --cth-status-typing:     #8a6a14; /* unsent text on the prompt — queue is held */
 
   /* Focus ring */
-  --cth-focus-ring: #a1a1a1;
+  --cth-focus-ring: #8f8676;
 
-  /* Radii — 10px panels, 6-8px buttons/cards */
-  --cth-radius-sm: 6px;
-  --cth-radius-md: 8px;
-  --cth-radius-lg: 10px;
+  /* Radii — dry, cut-stone corners: 6px panels, 3-4px buttons/cards */
+  --cth-radius-sm: 3px;
+  --cth-radius-md: 4px;
+  --cth-radius-lg: 6px;
 
   /* Spacing */
   --cth-space-0: 0px;
@@ -70,6 +79,8 @@
      mono fallback off macOS. CJK and Arabic fall through to system faces. */
   --cth-font-display: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", sans-serif;
   --cth-font-ui:      "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", sans-serif;
+  /* Titles and agent names only: a soft serif, engraved feel. Never controls. */
+  --cth-font-title:   "Fraunces", Georgia, "Times New Roman", serif;
   --cth-font-mono:    "SF Mono", ui-monospace, SFMono-Regular, Menlo, "JetBrains Mono", Consolas, "PingFang SC", "Microsoft YaHei", "Noto Sans Mono CJK SC", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", monospace;
 
   /* Type scale — the display sizes were calibrated for a pixel face (8-16px);
@@ -92,6 +103,11 @@
   --cth-lh-body-sm:    18px;
   --cth-lh-mono:       20px;
 
+  /* Section headings (« La compagnie », settings groups): 11px small caps,
+     spaced, ink-500, over a double hairline — engraved, not boxed. */
+  --cth-section-ls:   0.14em;
+  --cth-section-rule: 3px double var(--cth-ink-300);
+
   /* No stepped drop shadows any more. */
   --cth-shadow-hard: none;
 
@@ -102,14 +118,14 @@
   /* Text that sits ON an accent fill (a selected tab, a filled chip). The
      accents are vivid mid-to-light hues in BOTH themes, so this is dark in both
      — ink-900 would invert with the theme and paint near-white on them. */
-  --cth-on-accent: #0a0a0a;
+  --cth-on-accent: #1a1712;
 
   --cth-panel-border-inset:    inset 0 0 0 1px var(--cth-ink-100);
   --cth-panel-border-terminal: inset 0 0 0 1px var(--cth-ink-300);
   --cth-panel-border-dialog:   inset 0 0 0 1px var(--cth-ink-500);
 
   /* Agent monogram tile (dark square, accent-tinted letters) */
-  --cth-monogram-bg: #171717;
+  --cth-monogram-bg: #24211c;
 
   /* Legacy aliases — names some components use that the token set never
      defined, so they fell back to inline cream-theme defaults (white text on a
@@ -127,48 +143,58 @@
   /* TEXT colours (12px status lines): the vivid status hues are too pale on a
      white ground, so light uses deeper shades (>= 4.5:1); dark aliases the
      status tokens below. */
-  --cth-mint-700: #007a37;
-  --cth-danger:   #d92d36;
+  --cth-mint-700: #3d7a44;
+  --cth-danger:   #b03028;
 }
 
 /* ── Dark theme (DEFAULT) ────────────────────────────────────────────────────
-   Orca's dark palette. Stamped by design/theme.ts as data-cth-theme on <html>;
+   Pierre & or: warm stone, gold accent. Stamped by design/theme.ts as data-cth-theme on <html>;
    the xterm palette and per-agent Claude session themes follow the same
    switch. Borders stay solid (not Orca's translucent #ffffff12) because ink-300
    is also this app's 1px control outline and must stay perceivable. */
 :root[data-cth-theme='dark'] {
   /* Base surfaces */
-  --cth-cream-50:  #0a0a0a;   /* app ground / terminal */
-  --cth-cream-100: #0a0a0a;
-  --cth-cream-200: #262626;   /* muted surface, selection */
-  --cth-cream-300: #2e2e2e;   /* input fill (≈ #ffffff26 over the ground) */
-  --cth-paper-100: #171717;   /* side column, cards, popovers */
-  --cth-paper-200: #262626;
+  --cth-cream-50:  #191816;   /* app ground / terminal */
+  --cth-cream-100: #191816;
+  --cth-cream-200: #2e2b26;   /* muted surface, selection */
+  --cth-cream-300: #35312b;   /* input fill */
+  --cth-paper-100: #1f1d1a;   /* side column, cards, popovers */
+  --cth-paper-200: #2e2b26;
 
   /* Ink */
-  --cth-ink-900: #fafafa;
-  --cth-ink-700: #a1a1a1;
-  --cth-ink-500: #8a8a8a;
-  --cth-ink-300: #404040;   /* borders */
-  --cth-ink-100: #262626;   /* dividers, meant to recede */
+  --cth-ink-900: #eee8dc;
+  --cth-ink-700: #b8af9d;
+  --cth-ink-500: #a19887;
+  --cth-ink-300: #433e35;   /* borders */
+  --cth-ink-100: #2e2b26;   /* dividers, meant to recede */
 
-  /* Accent "-light" = the accent at ~15% over #171717 */
-  --cth-coral-light: #3a2327;
-  --cth-mint-light:  #14332a;
-  --cth-sky-light:   #14303a;
-  --cth-lemon-light: #393014;
-  --cth-lilac-light: #2c283a;
-  --cth-peach-light: #3a2817;
+  --cth-accent:      #cfa94e;
+  --cth-accent-soft: rgba(207, 169, 78, 0.13);
+  --cth-accent-ink:  #1a1712;
+  --cth-accent-2:    #aab4bf;
+
+  /* Accent "-light" = the accent at ~15% over #1f1d1a */
+  --cth-coral-light: #3a2622;
+  --cth-mint-light:  #2a3228;
+  --cth-sky-light:   #273038;
+  --cth-lemon-light: #3a321e;
+  --cth-lilac-light: #2f2b35;
+  --cth-peach-light: #3a2b1f;
 
   /* Status */
-  --cth-status-idle:       #525252;
-  --cth-status-thinking:   #00bcfe;
-  --cth-status-ghost:      #525252;
-  --cth-status-compacting: #a685ff;
+  --cth-status-idle:       #6b6458;
+  --cth-status-thinking:   #9fb3c6;
+  --cth-status-working:    #cfa94e;
+  --cth-status-waiting:    #e0874a;
+  --cth-status-blocked:    #e0605a;
+  --cth-status-success:    #8fbf86;
+  --cth-status-ghost:      #6b6458;
+  --cth-status-compacting: #a996d6;
+  --cth-status-typing:     #cfa94e;
 
-  --cth-focus-ring: #737373;
+  --cth-focus-ring: #a19887;
 
-  --cth-monogram-bg: #262626;
+  --cth-monogram-bg: #2e2a22;
 
   --cth-mint-700: var(--cth-status-success);
   --cth-danger:   var(--cth-status-blocked);

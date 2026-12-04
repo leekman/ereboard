@@ -1,8 +1,8 @@
 Bundled fonts and their licenses
 ================================
 
-Ereboard ships two font files inside the application bundle, in
-src/renderer/src/assets/fonts/. They are NOT ours. Both are licensed under
+Ereboard ships three font files inside the application bundle, in
+src/renderer/src/assets/fonts/. They are NOT ours. All are licensed under
 the SIL Open Font License, Version 1.1, whose full text follows the attributions
 below. The OFL requires this notice to travel with every copy of the software.
 
@@ -15,6 +15,11 @@ below. The OFL requires this notice to travel with every copy of the software.
     JetBrains Mono (latin subset, variable, weights 400 to 700)
     Copyright 2020 The JetBrains Mono Project Authors
     https://github.com/JetBrains/JetBrainsMono
+
+  fraunces-latin-var.woff2
+    Fraunces (latin subset, variable, weights 400 to 700, optical size 9 to 144)
+    Copyright 2018 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
+    Taken from Google Fonts (fonts.gstatic.com, Fraunces v38, latin subset)
 
 No CJK or Arabic face is bundled: a full CJK face is 8 to 10 MB, and every
 platform we ship on already carries one. The design tokens name those system
