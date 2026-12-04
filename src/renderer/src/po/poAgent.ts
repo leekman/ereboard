@@ -1,7 +1,7 @@
 /** Identité du PO (product owner) d'un étage : un agent permanent par repo. */
 
-export const PO_ROLE = 'product owner (PO)';
-export const PO_NAME = 'PO';
+export const PO_ROLE = 'loremaster (product owner)';
+export const PO_NAME = 'Loremaster';
 
 function fnv1a32(input: string): number {
   let h = 0x811c9dc5;

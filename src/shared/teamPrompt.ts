@@ -18,6 +18,7 @@ import {
 import { MCP_CATALOG } from './mcpCatalog';
 import { EFFORT_LEVELS, effortLevelsFor } from './effort';
 import { MAX_TEAM_SUMMARY } from './scopeLimits';
+import { DWARF_NAME_RULE } from './dwarfNames';
 
 const MAX_ANALYSIS = 6000;
 const MAX_QUESTIONS = 3;
@@ -65,7 +66,7 @@ function pushModelAndSpec(lines: string[], input: { defaultModel?: string; model
   lines.push(
     `SPÉCIFICATION D'UN AGENT (${HIRE_SPEC_V1}) — objet JSON avec ces clés (en anglais) :`,
     `- "spec": "${HIRE_SPEC_V1}" (obligatoire)`,
-    `- "name": obligatoire, ≤ ${L.name} caractères`,
+    `- "name": obligatoire, ≤ ${L.name} caractères, ${DWARF_NAME_RULE}`,
     `- "description": ≤ ${L.description} caractères (rôle en une ligne)`,
     `- "goal": ≤ ${L.goal} caractères (mission permanente de l'agent, précise et spécifique au projet)`,
     `- "provider": parmi ${HIRE_PROVIDERS.join(', ')}`,
@@ -183,7 +184,7 @@ export function buildAgentDraftPrompt(input: AgentDraftInput): string {
     input.request.slice(0, MAX_AGENT_REQUEST),
     '"""',
     '',
-    'Déduis-en un rôle net : un `name` court (un prénom), une `description` d\'une ligne et un `goal` concret, orienté résultat, que l\'agent peut suivre dès son premier tour.',
+    'Déduis-en un rôle net : un `name` (un nain de Tolkien, voir la règle du champ name plus bas), une `description` d\'une ligne et un `goal` concret, orienté résultat, que l\'agent peut suivre dès son premier tour.',
     ''
   );
   pushExistingAgents(lines, input.existingAgents);

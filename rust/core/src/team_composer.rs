@@ -416,8 +416,33 @@ pub fn hires_dir(home: &str, repo_root: &str) -> String {
     join(&[home, "hires", &repo_slug(repo_root)])
 }
 
+/// Latin letters with a diacritic → their base letter (Óin → Oin), so a dwarf's
+/// name keeps a readable file name instead of losing its accented letters.
+fn fold_accents(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+            'Á' | 'À' | 'Â' | 'Ä' | 'Ã' | 'Å' => 'A',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'É' | 'È' | 'Ê' | 'Ë' => 'E',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'Í' | 'Ì' | 'Î' | 'Ï' => 'I',
+            'ó' | 'ò' | 'ô' | 'ö' | 'õ' => 'o',
+            'Ó' | 'Ò' | 'Ô' | 'Ö' | 'Õ' => 'O',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'Ú' | 'Ù' | 'Û' | 'Ü' => 'U',
+            'ý' | 'ÿ' => 'y',
+            'ç' => 'c',
+            'Ç' => 'C',
+            'ñ' => 'n',
+            'Ñ' => 'N',
+            other => other,
+        })
+        .collect()
+}
+
 fn name_slug(name: &str) -> String {
-    let s = slug40(name);
+    let s = slug40(&fold_accents(name));
     if s.is_empty() { "agent".into() } else { s }
 }
 
@@ -673,6 +698,9 @@ mod tests {
         assert_eq!(name_slug("../../evil/.."), "evil");
         assert_eq!(name_slug("..."), "agent");
         assert_eq!(name_slug("Balin"), "balin");
+        assert_eq!(name_slug("Óin"), "oin");
+        assert_eq!(name_slug("Glóin"), "gloin");
+        assert_eq!(name_slug("Azaghâl"), "azaghal");
     }
 
     #[test]

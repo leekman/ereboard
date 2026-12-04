@@ -7,6 +7,7 @@ import { AgentMonogram } from './AgentMonogram';
 import { Icon } from './Icon';
 import { ProviderLogo } from './ProviderLogo';
 import { useStore, floorRepo, type Agent } from '@/store/store';
+import { foldAccents, pickDwarfName } from '@shared/dwarfNames';
 import { type AccentColorName } from '@/design/tokens';
 import type { HireManifest } from '@shared/hire';
 import { hireQueueProgress } from '@shared/hireQueue';
@@ -77,7 +78,7 @@ function basename(path: string): string {
 }
 
 function uniqueId(name: string): string {
-  return `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
+  return `${foldAccents(name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
 }
 
 export interface AddAgentModalProps {
@@ -114,7 +115,8 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const initialProvider = inferAgentProvider(config.defaultCommand);
   const initialModel = isClaudeProvider(initialProvider) ? config.defaultModel : undefined;
 
-  const [name, setName] = useState(pendingHire?.name ?? 'Balin');
+  // A free dwarf name by default (the agents already on the hall are skipped).
+  const [name, setName] = useState(() => pendingHire?.name ?? pickDwarfName(useStore.getState().agents.map(a => a.name)));
   const [accent, setAccent] = useState<AccentColorName>(knownAccent(pendingHire?.accent));
   // The floor's own repo first: a hire on this floor works in this repo.
   const [cwd, setCwd] = useState<string>(floorRepo ?? config.registeredRepos[0] ?? '');

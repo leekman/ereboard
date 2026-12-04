@@ -42,7 +42,7 @@ export function roleForHiveSpawn(agent: {
   isPo?: boolean;
 }): string | undefined {
   if (agent.isGod) return preferredAgentRole(agent.description, 'orchestrator (god)', true);
-  if (agent.isPo) return preferredAgentRole(agent.description, 'product owner (PO)');
+  if (agent.isPo) return preferredAgentRole(agent.description, 'loremaster (product owner)');
   const role = agent.description?.trim();
   return role && isDurableRole(role) ? role : undefined;
 }

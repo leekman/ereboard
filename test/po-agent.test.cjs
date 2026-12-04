@@ -24,6 +24,6 @@ test('poAgentId slugs and truncates the repo name', () => {
 });
 
 test('PO constants', () => {
-  assert.equal(PO_ROLE, 'product owner (PO)');
-  assert.equal(PO_NAME, 'PO');
+  assert.equal(PO_ROLE, 'loremaster (product owner)');
+  assert.equal(PO_NAME, 'Loremaster');
 });

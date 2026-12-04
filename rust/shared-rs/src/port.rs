@@ -3316,7 +3316,7 @@ fn push_model_and_spec(lines: &mut Vec<String>, input: Option<&Value>, what: &st
     lines.extend([
         format!("SPÉCIFICATION D'UN AGENT ({HIRE_SPEC_V1}) — objet JSON avec ces clés (en anglais) :"),
         format!("- \"spec\": \"{HIRE_SPEC_V1}\" (obligatoire)"),
-        "- \"name\": obligatoire, ≤ 40 caractères".into(),
+        format!("- \"name\": obligatoire, ≤ 40 caractères, {}", dwarf_name_rule()),
         "- \"description\": ≤ 200 caractères (rôle en une ligne)".into(),
         "- \"goal\": ≤ 4000 caractères (mission permanente de l'agent, précise et spécifique au projet)".into(),
         format!("- \"provider\": parmi {}", HIRE_PROVIDERS.join(", ")),
@@ -3365,6 +3365,23 @@ fn push_existing_agents(lines: &mut Vec<String>, existing: Option<&Value>) -> Re
 }
 
 /// Port of `buildTeamPrompt` (`src/shared/teamPrompt.ts:101`).
+/// Agent names: dwarves from Tolkien, original spelling; Durin is the orchestrator's.
+/// Mirror of `DWARF_NAMES` / `DWARF_NAME_RULE` (src/shared/dwarfNames.ts).
+pub const DWARF_NAMES: [&str; 26] = [
+    "Balin", "Dwalin", "Fíli", "Kíli", "Dori", "Nori", "Ori", "Óin", "Glóin",
+    "Bifur", "Bofur", "Bombur", "Thorin", "Gimli", "Dáin", "Thráin", "Thrór",
+    "Náin", "Fundin", "Gróin", "Frár", "Lóni", "Náli", "Flói", "Narvi", "Telchar",
+];
+
+fn dwarf_name_rule() -> String {
+    format!(
+        "le nom d'un nain connu de Tolkien (Le Hobbit, Le Seigneur des anneaux), avec sa graphie d'origine : {}. \
+Si possible, un nain dont le caractère évoque le rôle (Ori le scribe pour la documentation, Balin le sage pour la revue, Bombur pour les tâches lourdes…). \
+Un nom différent par agent, jamais celui d'un agent déjà présent, jamais Durin (réservé à l'orchestrateur).",
+        DWARF_NAMES.join(", ")
+    )
+}
+
 pub fn build_team_prompt(input: serde_json::Value) -> Result<String, String> {
     let i = Some(&input);
     let mut lines: Vec<String> = vec![
@@ -3461,7 +3478,7 @@ pub fn build_agent_draft_prompt(input: serde_json::Value) -> Result<String, Stri
         request,
         "\"\"\"".into(),
         String::new(),
-        "Déduis-en un rôle net : un `name` court (un prénom), une `description` d'une ligne et un `goal` concret, orienté résultat, que l'agent peut suivre dès son premier tour.".into(),
+        "Déduis-en un rôle net : un `name` (un nain de Tolkien, voir la règle du champ name plus bas), une `description` d'une ligne et un `goal` concret, orienté résultat, que l'agent peut suivre dès son premier tour.".into(),
         String::new(),
     ]);
     push_existing_agents(&mut lines, get(i, "existingAgents")?)?;

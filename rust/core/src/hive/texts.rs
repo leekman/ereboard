@@ -625,7 +625,7 @@ pub(super) fn identity_text(meta: &AgentMeta) -> String {
     let role = match &meta.role {
         Some(r) => r.clone(),
         None if meta.is_god() => "orchestrator (god)".into(),
-        None if meta.is_po() => "product owner (PO)".into(),
+        None if meta.is_po() => "loremaster (product owner)".into(),
         None => "agent".into(),
     };
     let lines = [

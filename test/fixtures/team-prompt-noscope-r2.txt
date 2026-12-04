@@ -25,7 +25,7 @@ MODÈLE ET EFFORT PAR RÔLE : pour CHAQUE agent, choisis `provider`, `model` et 
 
 SPÉCIFICATION D'UN AGENT (ereboard/hire@1) — objet JSON avec ces clés (en anglais) :
 - "spec": "ereboard/hire@1" (obligatoire)
-- "name": obligatoire, ≤ 40 caractères
+- "name": obligatoire, ≤ 40 caractères, le nom d'un nain connu de Tolkien (Le Hobbit, Le Seigneur des anneaux), avec sa graphie d'origine : Balin, Dwalin, Fíli, Kíli, Dori, Nori, Ori, Óin, Glóin, Bifur, Bofur, Bombur, Thorin, Gimli, Dáin, Thráin, Thrór, Náin, Fundin, Gróin, Frár, Lóni, Náli, Flói, Narvi, Telchar. Si possible, un nain dont le caractère évoque le rôle (Ori le scribe pour la documentation, Balin le sage pour la revue, Bombur pour les tâches lourdes…). Un nom différent par agent, jamais celui d'un agent déjà présent, jamais Durin (réservé à l'orchestrateur).
 - "description": ≤ 200 caractères (rôle en une ligne)
 - "goal": ≤ 4000 caractères (mission permanente de l'agent, précise et spécifique au projet)
 - "provider": parmi claude, codex, gemini

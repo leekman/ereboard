@@ -496,7 +496,7 @@
       }
     },
     "name": "Name",
-    "namePlaceholder": "Ada",
+    "namePlaceholder": "Balin",
     "color": "Color",
     "project": "Project",
     "pickProject": "Pick a project, or add a new one:",
@@ -912,9 +912,9 @@
     "cancel": "Cancel"
   },
   "po": {
-    "badge": "PO",
-    "title": "Product owner",
-    "unavailable": "The PO needs a repo and a running hive.",
+    "badge": "SPECS",
+    "title": "Loremaster",
+    "unavailable": "The Loremaster needs a repo and a running hive.",
     "stopped": "stopped",
     "running": "running",
     "start": "Start",
@@ -935,7 +935,7 @@
     "alreadySent": "Already sent on {{date}}. Send again?",
     "send": "Send",
     "sentOn": "Sent {{date}}",
-    "startFailed": "Could not start the PO: {{error}}",
+    "startFailed": "Could not start the Loremaster: {{error}}",
     "sendFailed": "Could not send the plan: {{error}}",
     "viewerTitle": "{{which}} — {{title}}",
     "viewerLoading": "Loading…",
