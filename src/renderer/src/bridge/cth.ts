@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, installFileDrops, platform, type 
 import { installDragRegions } from './dragRegion';
 import type { AgentProvider } from '@shared/agentProvider';
 import type { HireManifest } from '@shared/hire';
-import type { StorageScan, RemoveResult } from '@shared/worktreeStorage';
+import type { StorageScan, RemoveResult, WorktreeEntry } from '@shared/worktreeStorage';
 import type { TeamPromptInput, TeamResponse } from '@shared/teamPrompt';
 export type { TeamPromptInput, TeamResponse } from '@shared/teamPrompt';
 export type { HireManifest } from '@shared/hire';
@@ -501,6 +501,9 @@ const api = {
   /** Remove worktrees; `confirmed` lists the at-risk ones the user accepted. */
   storageRemove: (paths: string[], confirmed: string[]) =>
     ipcRenderer.invoke('storage:remove', paths, confirmed) as Promise<RemoveResult | { error: string }>,
+  /** State of the given mission worktrees (live cwds ignored; paths outside the harness homes dropped). */
+  missionWorktrees: (paths: string[]) =>
+    ipcRenderer.invoke('mission:worktrees', paths) as Promise<WorktreeEntry[] | { error: string }>,
   /** The last startup purge of this session, or null if none ran. */
   storageLastAutoPurge: () =>
     ipcRenderer.invoke('storage:lastAutoPurge') as Promise<{ at: number; count: number; freedBytes: number } | null>,
