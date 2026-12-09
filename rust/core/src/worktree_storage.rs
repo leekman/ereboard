@@ -249,6 +249,22 @@ fn base_branches(wt_path: &str, repo: &str) -> Vec<String> {
     out
 }
 
+/// True when HEAD is reachable from some remote-tracking branch (as last fetched).
+fn on_remote_branch(wt_path: &str) -> bool {
+    let (ok, out) = git(
+        wt_path,
+        &[
+            "for-each-ref",
+            "--count=1",
+            "--contains",
+            "HEAD",
+            "--format=%(refname)",
+            "refs/remotes",
+        ],
+    );
+    ok && !out.trim().is_empty()
+}
+
 /// State of one worktree; precedence active > orphan > unknown > dirty > unmerged > safe.
 /// `size_bytes` is left at 0.
 pub fn classify_worktree(wt_path: &str, live_cwds: &[String]) -> WorktreeEntry {
@@ -315,6 +331,10 @@ pub fn classify_worktree(wt_path: &str, live_cwds: &[String]) -> WorktreeEntry {
         ) {
             ahead = Some(ahead.map_or(n, |a| a.min(n)));
         }
+    }
+    // Already on a remote branch (an open PR, a pushed detached HEAD): nothing is lost.
+    if on_remote_branch(wt_path) {
+        return with(e, WorktreeState::Safe);
     }
     e.ahead_count = ahead.unwrap_or(0).max(0) as u64;
     with(e, WorktreeState::Unmerged)
@@ -433,6 +453,41 @@ fn under_worktrees(p: &str, homes: &[String]) -> bool {
         && !basename(p).is_empty()
 }
 
+/// Removed worktrees land here (`<home>/.worktrees-trash`) by an instant rename; the slow
+/// delete then runs off the caller's path ([`empty_trash`]).
+pub const TRASH_DIR: &str = ".worktrees-trash";
+
+static TRASH_SEQ: AtomicUsize = AtomicUsize::new(0);
+
+/// Move `p` (a direct child of `<home>/worktrees`) into its home's trash. False when the
+/// rename is impossible (another volume…): the caller deletes in place.
+fn move_to_trash(p: &str) -> bool {
+    let home = dirname(&dirname(&resolve1(p)));
+    let trash = join(&[home.as_str(), TRASH_DIR]);
+    if std::fs::create_dir_all(&trash).is_err() {
+        return false;
+    }
+    let stamp = chrono::Utc::now().timestamp_millis();
+    let seq = TRASH_SEQ.fetch_add(1, Ordering::SeqCst);
+    let dest = join(&[trash.as_str(), &format!("{}-{stamp}-{seq}", basename(p))]);
+    std::fs::rename(p, dest).is_ok()
+}
+
+/// Delete everything in `home`'s trash. Slow on big worktrees: run it off the UI's path.
+pub fn empty_trash(home: &str) {
+    let trash = join(&[home, TRASH_DIR]);
+    if let Ok(rd) = std::fs::read_dir(&trash) {
+        for e in rd.flatten() {
+            let _ = rm_recursive_force(&join(&[trash.as_str(), &e.file_name().to_string_lossy()]));
+        }
+    }
+}
+
+/// [`empty_trash`] of every home, on a background thread.
+pub fn empty_trash_in_background(homes: Vec<String>) {
+    std::thread::spawn(move || homes.iter().for_each(|h| empty_trash(h)));
+}
+
 /// Remove worktrees, re-checking each one's state first. `dirty`, `unmerged` and `unknown`
 /// need the path in `confirmed`; `active` never goes. Branches are kept.
 pub fn remove_worktrees(paths: &[String], opts: &RemoveOpts) -> RemoveResult {
@@ -463,14 +518,15 @@ pub fn remove_worktrees(paths: &[String], opts: &RemoveOpts) -> RemoveResult {
             continue;
         }
         if let Some(repo) = &e.repo {
-            git(repo, &["worktree", "remove", "--force", "--force", p]);
+            // A locked entry survives `prune`: unlock it first.
+            git(repo, &["worktree", "unlock", p]);
         }
-        if Path::new(p).exists() {
+        // A rename is instant where `git worktree remove` deletes file by file (seconds on
+        // a monorepo, with the UI waiting); `prune` then drops the dangling entry.
+        if !move_to_trash(p) && Path::new(p).exists() {
             let _ = rm_recursive_force(p);
         }
         if let Some(repo) = &e.repo {
-            // A locked entry survives `prune`: unlock it first.
-            git(repo, &["worktree", "unlock", p]);
             git(repo, &["worktree", "prune"]);
         }
         if Path::new(p).exists() {
@@ -482,7 +538,34 @@ pub fn remove_worktrees(paths: &[String], opts: &RemoveOpts) -> RemoveResult {
     result
 }
 
-/// Ignored files other than `node_modules` (a symlink the app re-creates).
+/// Ignored folders an install or a build re-creates: losing them loses no work.
+const DISPOSABLE: &[&str] = &[
+    "node_modules",
+    "vendor",
+    ".phpunit.cache",
+    ".phpunit.result.cache",
+    ".gradle",
+    ".kotlin",
+    "build",
+    "dist",
+    "target",
+    "coverage",
+    ".next",
+    ".nuxt",
+    ".turbo",
+    ".cache",
+    "__pycache__",
+    ".pytest_cache",
+    ".venv",
+];
+
+fn is_disposable(porcelain_line: &str) -> bool {
+    let rest: String = porcelain_line.chars().skip(3).collect();
+    let rest = rest.trim_matches('"');
+    rest.split('/').any(|seg| DISPOSABLE.contains(&seg))
+}
+
+/// Ignored files other than disposable ones (`node_modules`, `vendor`, build caches…).
 fn holds_ignored_files(wt_path: &str) -> bool {
     let (ok, out) = git(
         wt_path,
@@ -497,7 +580,7 @@ fn holds_ignored_files(wt_path: &str) -> bool {
         return true;
     }
     out.split('\n')
-        .any(|l| l.starts_with("!! ") && !touches_node_modules(l))
+        .any(|l| l.starts_with("!! ") && !is_disposable(l))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -991,5 +1074,82 @@ mod tests {
         let r = auto_purge(std::slice::from_ref(&s.home), &none);
         assert_eq!(r.removed, vec![with_deps]);
         assert!(Path::new(&join(&[with_env.as_str(), ".env"])).exists());
+    }
+
+    fn with_remote(s: &Setup) -> String {
+        let remote = join(&[s.home.as_str(), "remote.git"]);
+        g(&s.home, &["clone", "-q", "--bare", &s.repo, &remote]);
+        g(&s.repo, &["remote", "add", "origin", &remote]);
+        g(&s.repo, &["fetch", "-q", "origin"]);
+        remote
+    }
+
+    #[test]
+    fn pushed_commits_are_safe() {
+        let s = setup();
+        with_remote(&s);
+        let br = s.add("pushed-branch");
+        commit_in(&br, "p.txt");
+        g(&br, &["push", "-q", "origin", "pushed-branch"]);
+        let e = classify_worktree(&br, &[]);
+        assert_eq!(e.state, WorktreeState::Safe);
+        let det = s.add("det-pushed");
+        g(&det, &["checkout", "-q", "--detach"]);
+        commit_in(&det, "q.txt");
+        g(&det, &["push", "-q", "origin", "HEAD:refs/heads/elsewhere"]);
+        assert_eq!(classify_worktree(&det, &[]).state, WorktreeState::Safe);
+        let local = s.add("det-local");
+        g(&local, &["checkout", "-q", "--detach"]);
+        commit_in(&local, "r.txt");
+        assert_eq!(
+            classify_worktree(&local, &[]).state,
+            WorktreeState::Unmerged
+        );
+    }
+
+    #[test]
+    fn auto_purge_treats_vendor_and_caches_as_disposable() {
+        let s = setup();
+        std::fs::write(
+            join(&[s.repo.as_str(), ".gitignore"]),
+            ".env\nvendor/\n.phpunit.cache/\n",
+        )
+        .unwrap();
+        g(&s.repo, &["add", "."]);
+        g(&s.repo, &["commit", "-q", "-m", "ignore"]);
+        let php = s.add("php1");
+        for d in ["vendor", ".phpunit.cache"] {
+            std::fs::create_dir(join(&[php.as_str(), d])).unwrap();
+            std::fs::write(join(&[php.as_str(), d, "x"]), "x").unwrap();
+        }
+        let with_env = s.add("env2");
+        std::fs::write(join(&[with_env.as_str(), ".env"]), "SECRET=1").unwrap();
+        let r = auto_purge(std::slice::from_ref(&s.home), &none);
+        assert_eq!(r.removed, vec![php]);
+        assert!(Path::new(&with_env).exists());
+    }
+
+    #[test]
+    fn removal_goes_through_the_trash_which_empties() {
+        let s = setup();
+        let wt = s.add("t1");
+        let homes = [s.home.clone()];
+        let r = remove_worktrees(
+            std::slice::from_ref(&wt),
+            &RemoveOpts {
+                homes: &homes,
+                confirmed: &[],
+                live_cwds: &none,
+            },
+        );
+        assert_eq!(r.removed, vec![wt.clone()]);
+        assert!(!g(&s.repo, &["worktree", "list", "--porcelain"]).contains("t1"));
+        let trash = join(&[s.home.as_str(), TRASH_DIR]);
+        assert_eq!(std::fs::read_dir(&trash).unwrap().count(), 1);
+        // The trash is not a worktree: the scan ignores it.
+        let scan = scan_storage(&homes, &[]);
+        assert!(scan.harnesses[0].worktrees.is_empty());
+        empty_trash(&s.home);
+        assert_eq!(std::fs::read_dir(&trash).unwrap().count(), 0);
     }
 }

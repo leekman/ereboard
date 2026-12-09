@@ -382,6 +382,7 @@
       },
       "delete": "delete",
       "confirm": "confirm",
+      "removing": "removing…",
       "lossDirty": "{{count}} uncommitted changes will be lost",
       "lossUnmerged": "{{count}} commits stay on branch {{branch}}",
       "activeHint": "An agent is running in this folder.",

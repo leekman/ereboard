@@ -14,7 +14,8 @@ use crate::git::{
 };
 use crate::ipc::{Ctx, IpcResult, arg};
 use crate::worktree_storage::{
-    RemoveOpts, auto_purge, classify_paths, harness_homes, remove_worktrees, scan_storage,
+    RemoveOpts, auto_purge, classify_paths, empty_trash_in_background, harness_homes,
+    remove_worktrees, scan_storage,
 };
 use serde_json::{Value, json};
 
@@ -55,12 +56,20 @@ fn live_cwds() -> Vec<String> {
 const AUTO_PURGE_DELAY_MS: u64 = 2 * 60_000;
 
 pub fn schedule_auto_purge() {
+    // Leftovers of a removal interrupted by a quit.
+    empty_trash_in_background(storage_homes());
     tauri::async_runtime::spawn(async {
         tokio::time::sleep(std::time::Duration::from_millis(AUTO_PURGE_DELAY_MS)).await;
         if STATE.lock().app_quitting || read_config().auto_purge_worktrees != Some(true) {
             return;
         }
-        let r = blocking(|| auto_purge(&storage_homes(), &live_cwds)).await;
+        let r = blocking(|| {
+            let homes = storage_homes();
+            let r = auto_purge(&homes, &live_cwds);
+            empty_trash_in_background(homes);
+            r
+        })
+        .await;
         match r {
             Some(r) => {
                 let at = chrono::Utc::now().timestamp_millis();
@@ -233,14 +242,16 @@ pub async fn handle(_ctx: &Ctx, channel: &str, args: &[Value]) -> Option<IpcResu
             };
             let r = blocking(move || {
                 let homes = storage_homes();
-                remove_worktrees(
+                let r = remove_worktrees(
                     &paths,
                     &RemoveOpts {
                         homes: &homes,
                         confirmed: &confirmed,
                         live_cwds: &live_cwds,
                     },
-                )
+                );
+                empty_trash_in_background(homes);
+                r
             })
             .await;
             match r {

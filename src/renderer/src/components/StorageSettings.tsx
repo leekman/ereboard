@@ -33,7 +33,10 @@ export function StorageSettings({ config }: { config: HarnessConfig }) {
   const { t } = useTranslation();
   const [scan, setScan] = useState<ScanOk | null>(null);
   const [error, setError] = useState('');
+  /** A scan is running (it re-measures everything: only on open and on refresh). */
   const [busy, setBusy] = useState(false);
+  /** Rows whose removal is in flight; the others stay usable meanwhile. */
+  const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
   const [note, setNote] = useState('');
   /** The at-risk row whose delete button currently reads "confirm". */
   const [arming, setArming] = useState<string | null>(null);
@@ -65,23 +68,33 @@ export function StorageSettings({ config }: { config: HarnessConfig }) {
 
   useEffect(() => { void load(); }, [load]);
 
+  /** Drop removed rows from the scan already shown: no full re-scan after a removal. */
+  const dropRows = (gone: ReadonlySet<string>) => setScan((s) => {
+    if (!s) return s;
+    const harnesses = s.harnesses.map((h) => {
+      const freed = h.worktrees.filter((w) => gone.has(w.path)).reduce((n, w) => n + w.sizeBytes, 0);
+      return { ...h, sizeBytes: h.sizeBytes - freed, worktrees: h.worktrees.filter((w) => !gone.has(w.path)) };
+    });
+    return { ...s, harnesses, totalBytes: harnesses.reduce((n, h) => n + h.sizeBytes, 0) };
+  });
+
   const remove = async (paths: string[], confirmed: string[]) => {
-    setBusy(true);
     setArming(null);
+    setRemoving((cur) => new Set([...cur, ...paths]));
     try {
       const r = await window.cth.storageRemove(paths, confirmed);
       if ('error' in r) { setNote(r.error); return; }
+      dropRows(new Set(r.removed));
       const reasons = r.refused.map((x) => `${x.path.split(/[\\/]/).pop()}: ${t(`settings.storage.refused.${
         x.reason === 'needs-confirmation' ? 'needsConfirmation' : x.reason === 'outside-harness' ? 'outsideHarness' : x.reason}`)}`);
       setNote([t('settings.storage.result', { removed: r.removed.length, refused: r.refused.length }), ...reasons].join(' · '));
     } finally {
-      setBusy(false);
-      await load();
+      setRemoving((cur) => new Set([...cur].filter((p) => !paths.includes(p))));
     }
   };
 
   const all = scan?.harnesses.flatMap((h) => h.worktrees) ?? [];
-  const safe = all.filter(purgeable);
+  const safe = all.filter((e) => purgeable(e) && !removing.has(e.path));
   const safeBytes = safe.reduce((s, e) => s + e.sizeBytes, 0);
 
   const lossText = (e: Entry) => {
@@ -148,6 +161,7 @@ export function StorageSettings({ config }: { config: HarnessConfig }) {
                 {h.worktrees.length === 0 && <div style={small}>{t('settings.storage.empty')}</div>}
                 {h.worktrees.map((e) => {
                   const armed = arming === e.path;
+                  const going = removing.has(e.path);
                   const atRisk = e.state === 'dirty' || e.state === 'unmerged' || e.state === 'unknown';
                   return (
                     <div key={e.path} style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 16 }}>
@@ -162,14 +176,14 @@ export function StorageSettings({ config }: { config: HarnessConfig }) {
                       <span style={{ ...small, minWidth: 64, textAlign: 'right' }}>{formatBytes(e.sizeBytes)}</span>
                       <PixelButton
                         variant={armed ? 'destructive' : 'secondary'} size="sm"
-                        disabled={busy || e.state === 'active'}
+                        disabled={busy || going || e.state === 'active'}
                         title={e.state === 'active' ? t('settings.storage.activeHint') : atRisk ? lossText(e) : undefined}
                         onClick={() => {
                           if (!atRisk) { void remove([e.path], []); return; }
                           if (!armed) { setArming(e.path); return; }
                           void remove([e.path], [e.path]);
                         }}>
-                        {armed ? t('settings.storage.confirm') : t('settings.storage.delete')}
+                        {going ? t('settings.storage.removing') : armed ? t('settings.storage.confirm') : t('settings.storage.delete')}
                       </PixelButton>
                     </div>
                   );
